@@ -27,6 +27,18 @@ GF180 documents the effect of clock mismatch and its investigations of oversampl
 - **Supply grid.** Literal 3.3 V ±10% gives 2.97 and 3.63 V. Use the README's explicit 3.0–3.6 V USB window for VDD33 qualification and ±10% for VDD. Any wider stress run is labeled separately. The cited PDK revision supplies the three 1.2 V family Liberty views used by STA. Lock the chosen PDK revision and recheck model coverage when implementing the benches. [README targets](../../README.md) · [IHP standard-cell timing libraries](https://github.com/IHP-GmbH/IHP-Open-PDK/tree/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib)
 - **USB and project limits.** USB Tables 7-7 and 7-9 define the DC and FS timing conditions. The Suspend Current Limit Changes ECN updates §7.2.3 to 2.5 mA for this device at VBUS. USB leaves the internal rails, clock architecture, µA allocation, die area and area efficiency to the designer. EE review should assess the retained wake path, timing margin at 4× and the proposed macro boundary. Market review should assess the power and area budgets at that boundary. [USB-IF Revision 2.0 and ECNs](https://www.usb.org/document-library/usb-20-specification) · [AREA-EFF convention](https://github.com/2AMLogic/klayout-tools/blob/a0a34f104b4bd54c9d03b1ee0062cc9ea615c19d/docs/design-evidence-tiers.md#area-efficiency-spec-convention-area-eff)
 
+## Review responses and exclusions
+
+The EE key's request at `af4fb6c` produced these changes. Each tightens or clarifies a row. None relaxes a bound.
+
+- **ATTACH.** The ±5% bound stands. The PDK resistor corners cannot reach it untrimmed, so the row now requires trim or a regulated source and checks the resistor corners.
+- **SUP, TX-OFF.** The 3.0–3.6 V window stands. Both rows now require the design to name the HV stress topology and record per-device terminal stress.
+- **SUP, IF-PAD.** Both stay open. Exclude both by row ID from any ratification until the assembled-path stress evidence exists.
+- **RX-DIFF, RX-SE, ATTACH mismatch evidence.** The campaign grows to 400 trials at TT and at each row's binding corner, with a negative control.
+- **IF-CLK, FS-CDR.** The spec now derives the 4× sampling budget and leaves about 8.1 ns for analog receiver delay variation. If the macro cannot meet it, a later record changes the ratio.
+- **PWR-ACT, PWR-SUSP, AREA-EFF.** Power binds the full grid including 125 °C fast. AREA-EFF has no utilization floor and passes on its three stated limits.
+- **RX-CAP.** The macro gets a 50 pF per line ceiling from the 75/25 pF split.
+
 ## Ratification
 
 The operator ratifies the proposed rows after distinct EE and market reviewers, independent of the PR and design authors, follow the centrally pinned instructions and review the ratifying PR head. Record any partial ratification by row ID. The status change belongs in the ratifying PR before those reviews. A new head requires fresh reviews and operator ratification before merge with a green `2am/ratification` status. [Repository ratification procedure](../../CLAUDE.md)
