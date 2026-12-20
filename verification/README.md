@@ -108,7 +108,11 @@ terminates and scores as a failure. The zero-offset control starts SYNC
 between a rising and falling edge and checks every pattern. A separate
 control drives the same long runs at nominal rate and 20% fast, requiring a
 pass and a failure respectively.
-The matrix requires all 216 cases to pass.
+The matrix requires all 216 cases to pass at the nominal 48 MHz DUT
+reference (20834 ps period). Independent DUT clock extremes at 47.88
+and 48.12 MHz, including opposing host and DUT rates, remain to be
+qualified along with wire jitter and reference-clock duty cycle and
+edge displacement under the [target specification](../spec/target-spec.md#qualification-and-evidence).
 
 `USB_RXTOL_GRID=full` adds 1024-byte packets to the matrix and
 `USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON, including

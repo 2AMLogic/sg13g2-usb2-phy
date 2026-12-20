@@ -130,12 +130,16 @@ with the ten RTL files above and runs:
 - A stuff violation in an RX packet. The seventh consecutive one is
   recovered once and raises `RxError` while `RxActive` is high at phases 0.2, 0.4 and 0.7.
 
-On 2026-12-20, Icarus 13.0 passed all 5,936 checks at nominal rates with
-zero receiver skew. Each valid RX packet delivered its four bytes without
-`RxError`. The controller observed completion 63.7–80.6 ns after SE0-to-J. Scratch runs
-driving `DataIn` unknown or moving the falling-edge synchronizer to the
-rising edge each failed the smoke test, as did restoring `TxReady` during
-reset and limiting the sampler to seven captures.
+On 2026-12-20, Icarus 13.0 passed 5,902 checks with zero errors at
+`0557a21` on the repaired RTL and leading-ones payloads at nominal rates with zero receiver
+skew. Each valid RX packet delivered its four bytes without `RxError`.
+The controller observed completion 63.7–80.6 ns after SE0-to-J.
+
+The earlier 5,936-check run preceded the SYNC stuffing and active-packet
+error reporting repairs. That earlier evidence also recorded failures of
+the smoke test in scratch builds driving `DataIn` unknown, moving the
+falling-edge synchronizer to the rising edge, restoring `TxReady`
+during reset and limiting the sampler to seven captures.
 
 ## Reuse check
 
@@ -158,9 +162,10 @@ checker with `--siblings-root`, and update the commit in this page.
 
 ## Gaps carried to the protocol and synthesis issues
 
-- **RX completion margin.** The protocol regression checks the 127 ns
-  allocation across source and reference clock tolerances, jitter and
-  receiver delays.
+- **RX completion margin.** The 127 ns allocation still needs qualification
+  across independent source and reference clock tolerances, jitter and
+  receiver delays. The cocotb clock-offset regression holds the reference
+  clock at nominal 48 MHz.
 - **TX during bus reset and between packets.** The framer continues to transmit
   during `bus_reset`. TX abort, the minimum inter-packet gap and the
   two-response-bit guard remain with the protocol regression.

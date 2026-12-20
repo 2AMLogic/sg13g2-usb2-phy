@@ -31,7 +31,7 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 | Wire stimulus | One cell per clock | Four clocks per cell in the packet bench; absolute-deadline host in the clock bench |
 | Stuffing at SYNC | Both benches start a new count at the first payload bit. | Both include the final SYNC one per FS-CODEC. An initial `0xFF` requires a stuffed zero after five payload ones. |
 | Abort and recovery | `RxError` pulses during active reception | Each stuffing and babble control requires at least one sampling edge with `RxActive` and `RxError` high together (IF-BYTE), packet termination, and exact bytes with clear error on the following clean packet. |
-| Clock grid | Recorded for characterization | Every case at 11.970, 12.000 and 12.030 Mb/s must pass. At each rate the first SYNC transition is swept across eight phases of one DUT clock period. |
+| Clock grid | Recorded for characterization | Every case at 11.970, 12.000 and 12.030 Mb/s must pass with the DUT fixed at nominal 48 MHz (20834 ps period). At each host rate the first SYNC transition is swept across eight phases of one DUT clock period. |
 | Cases removed | UTMI `Reset` injection, raw `OpMode`, `pu_en`, `trim`, pin inertness | No such port or behaviour on this top |
 | Cases added | — | PID round trip, a corrupted stuffed bit, overlong and missing-EOP controls with recovery |
 
@@ -41,7 +41,7 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 
 - `reuse.lock.json` carries the upstream SHA-256 of each entry and names this record under `diverged` for the three adapted files.
 - The consumer re-pins to a shared bench revision when one supports the 48 MHz integration and removes this record's divergence entries at that time. Until then the benches are maintained here.
-- The framing tests and the 216-case rate and phase sweep establish digital behavior at the tested host rates and phases. Electrical qualification requires separate pad-level jitter, skew and turnaround measurements.
+- The framing tests and the 216-case sweep establish digital behavior at three host rates and eight phases with one nominal DUT reference clock. Qualification of the [IF-CLK and FS-CDR envelope](../target-spec.md#qualification-and-evidence) still requires independent DUT clocks at 47.88 and 48.12 MHz, completing all nine source/DUT mean-rate combinations including opposing frequency extremes (approximately 5000 ppm relative error), plus the specified wire jitter and clock duty-cycle and displacement limits. Electrical qualification requires separate pad-level jitter, skew and turnaround measurements.
 
 ## Evidence
 
@@ -49,4 +49,4 @@ The benches run under Icarus Verilog and cocotb 2.0.1 in [`.github/workflows/ci.
 
 **Before the RTL repairs (`fddeb327`).** TX inserted the first stuffed transition one cell late, and RX delivered `0xDF` for a correctly stuffed initial `0xFF`. In all five abort controls, the first error coincided with the first inactive clock. [FS-CODEC finding #21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) · [IF-BYTE finding #22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22)
 
-**After the repairs (`23e5ba6`).** TX inserted the transition after five payload ones, and the independent RX vector delivered `0xFF`. All five abort controls sampled `RxError` during the affected packet and received the next clean packet. All 18 packet tests, six clock tests and 216 matrix cases passed. [Recorded runs](../../verification/README.md#recorded-runs)
+**After the repairs (`23e5ba6`).** TX inserted the transition after five payload ones, and RX delivered `0xFF` from the literal five-K, four-J post-SYNC wire vector described in [DR-0005](DR-0005-sync-stuffing-divergence.md#verification). All five abort controls sampled `RxError` during the affected packet and received the next clean packet. All 18 packet tests, six clock tests and 216 matrix cases passed. [Recorded runs](../../verification/README.md#recorded-runs)
