@@ -157,7 +157,9 @@
     "iv_hi_p_excess": "python:iv_hi_p_excess",
     "iv_hi_m_excess": "python:iv_hi_m_excess",
     "iv_lo_p_excess": "python:iv_lo_p_excess",
-    "iv_lo_m_excess": "python:iv_lo_m_excess"
+    "iv_lo_m_excess": "python:iv_lo_m_excess",
+    "state_high_min": "python:state_high_min",
+    "state_low_max": "python:state_low_max"
   },
   "checks": {
     "voh_p": {
@@ -320,6 +322,14 @@
     "iv_lo_m_excess": {
       "max": 0.0,
       "description": "Worst signed fractional current excess over the Fig. 7-4 envelope (positive fails)"
+    },
+    "state_high_min": {
+      "min": 2.8,
+      "description": "Minimum settled voltage on a pad driven high in J or K"
+    },
+    "state_low_max": {
+      "max": 0.3,
+      "description": "Maximum settled voltage on a pad driven low in J, K or SE0"
     }
   },
   "evidence": {

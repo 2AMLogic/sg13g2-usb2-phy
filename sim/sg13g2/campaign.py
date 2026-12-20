@@ -61,7 +61,7 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze, load
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, REQUIRED, evaluate
+from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
 from sg13g2.deck import compose_deck
 from sg13g2.pdk import find_sg13g2_pdk
 
@@ -143,6 +143,13 @@ def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[
     """Turn klt units into harness point results, deriving waveform metrics."""
     experiment = tb.experiment
     extractor = EXTRACTORS[experiment]
+    # Named stress and rail-current prints in the analysis block are also
+    # evidence, even when the manifest assigns them no numerical limit.
+    required = set(tb.measure)
+    for command in tb.analyses:
+        tokens = command.lower().split()
+        if tokens[:1] == ["print"]:
+            required.update(name[2:] for name in tokens[1:] if name.startswith("m_") and name.isidentifier())
     results = []
     for index, point in enumerate(points):
         cid = point.corner_id
@@ -169,7 +176,7 @@ def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[
         nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
         if nonfinite:
             problems.append("nonfinite measurement(s): " + ", ".join(nonfinite))
-        missing = [n for n in REQUIRED[experiment] if n not in measurements]
+        missing = sorted(required - measurements.keys())
         if missing:
             problems.append("measurements missing: " + ", ".join(missing))
         status = "ok" if not problems else "failed"

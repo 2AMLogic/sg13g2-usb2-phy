@@ -16,8 +16,11 @@ temperature and supply, requires every graded metric to agree (3 % on
 impedances, edge times and ratios, 5 mV on levels, 0.1 V on crossover), and
 reads the sheet resistance the mismatch deck measured through its divider
 (it must match the resistor section's value at that temperature within
-2 %). With `--draws` it also requires two enabled seeds to produce different
-waveforms, which shows the model perturbs the intended instances.
+2 %). Supply the log that belongs to the disabled unit. The replay checks
+the model sections, temperature, rail settings, DUT, stimulus and analysis
+commands against the archived decks and frozen fixtures. With `--draws`,
+the two enabled units must differ only in seed and produce different
+waveforms.
 
 ```sh
 python3 -m sg13g2.parameter_check \

@@ -17,8 +17,9 @@ Status: schematic-level simulation only (no layout, no extraction).
 | `tx_dp`, `tx_dm`, `tx_en` | 1.2 V `sg13_lv` inputs referenced to `vss` | With `tx_en` = 1 the pads carry J = (1,0), K = (0,1) and SE0 = (0,0) in (`tx_dp`, `tx_dm`) order; with `tx_en` = 0 both pads are released whatever the data pins hold |
 | `vdd33`, `vdd`, `vss` | supplies | 3.0–3.6 V analog rail, 1.08–1.32 V digital rail, common ground |
 
-SE1 = (1,1) is never driven: the interface forbids it, and the TX-OFF bench
-holds those data pins at (1,1) with `tx_en` = 0 to show they are ignored.
+The interface forbids driving SE1 = (1,1). The TX-OFF bench keeps `tx_en`
+low. It sets the data pins to (1,1) for the D+ sweep, (0,0) for the D−
+sweep, and (1,1) for rail sequencing.
 
 Instance parameters `mm_en` (1 draws mismatch, 0 forces every instance to
 its nominal point), `rser_scale` (scales the series termination) and
@@ -75,9 +76,10 @@ in series with each pad. With `rsh_rppd` = 260 Ω/□ the body is
 (`rc = rz = 35 µm² / w` = 3.5 Ω) shows up twice in the simulated value, so a
 lonely resistor measures 27.0 Ω (checked at the typical resistor section).
 The resistor corners are 234 Ω/□ (best) and 286 Ω/□ (worst), so the body
-moves ±10 % while the end resistance does not: 24.3 Ω to 29.7 Ω in total.
+moves ±10 %. Including both fixed ends gives 25.01–29.01 Ω at the
+reference temperature.
 With the driver at 8.2 Ω nominal that gives the TX-Z budget
-28 Ω < 24.3 + R_drv,min … 29.7 + R_drv,max < 44 Ω, with per-corner verification pending the corrected grid.
+28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with per-corner verification pending the corrected grid.
 
 ### HV stress topology
 

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.report import matrix_conformance
+from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze, load
 from sg13g2 import campaign
@@ -74,6 +74,31 @@ class CampaignTests(unittest.TestCase):
                 name: {k: v for k, v in spec.items() if k in ("min", "max")}
                 for name, spec in checks.items()
             })
+
+    def test_collection_requires_all_declared_measurements_in_both_modes(self):
+        for experiment in LIMITS:
+            tb = load(campaign.SIM_DIR / experiment)
+            points = campaign.build_points(tb, ["tt"], [25], [3.3])
+            cid = points[0].corner_id
+            # All electrically graded metrics are present. Only report-only
+            # measurements have been lost from stdout or the waveforms.
+            with self.subTest(experiment=experiment), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                outdir = root / "units"
+                (outdir / cid).mkdir(parents=True)
+                (root / "decks").mkdir()
+                (root / "decks" / (cid + ".spice")).touch()
+                bundle = root / "record"
+                bundle.mkdir()
+                graded = dict.fromkeys(tb.checks, 1.0)
+                self.assertLess(graded.keys(), tb.measure.keys())
+                with patch.dict(campaign.EXTRACTORS, {experiment: lambda unit: graded}):
+                    for destination in (None, bundle):
+                        result, = campaign.collect(tb, points, {cid: {"status": "pass"}}, outdir, destination)
+                        self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
+                        self.assertIn("st_p_nd_vds_max", result.missing)
+                        self.assertEqual(result.status, "failed")
+                        self.assertEqual(analyze_results(tb, points, [result])["n_ok"], 0)
 
     def test_no_write_fails_on_limits_and_execution_errors(self):
         tb = load(campaign.SIM_DIR / "tx-off")

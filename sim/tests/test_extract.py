@@ -155,6 +155,25 @@ class GateTests(unittest.TestCase):
             metrics[name.replace("z_", "iv_") + "_excess"] = -0.1
         self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
 
+    def test_other_pad_high_during_either_se0_fails(self):
+        for start, stop, stuck_pad in ((450, 560, "m"), (783, 900, "p")):
+            with self.subTest(start=start):
+                vp, vm = line(STATES_P, VDD), line(STATES_M, 0.0)
+                stuck = vm if stuck_pad == "m" else vp
+                for i, t in enumerate(T):
+                    if start <= t < stop:
+                        stuck[i] = VDD
+                metrics = benches.edge_metrics(T, vp, vm)
+                self.assertIn("state_low_max", [f["measurement"] for f in limit_failures(metrics)])
+
+    def test_high_plateau_and_direction_are_checked(self):
+        vp, vm = line(STATES_P, VDD), line(STATES_M, 0.0)
+        weak_high = [min(v, 2.5) for v in vp]
+        metrics = benches.edge_metrics(T, weak_high, vm)
+        self.assertIn("state_high_min", [f["measurement"] for f in limit_failures(metrics)])
+        with self.assertRaisesRegex(MeasurementError, "t_p_jk"):
+            benches.edge_metrics(T, vm, vp)
+
     def test_slow_second_j_to_k_fails_duration_and_matching_on_both_pads(self):
         vp = line(STATES_P, VDD)
         vm = line(STATES_M, 0.0)

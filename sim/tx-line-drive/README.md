@@ -28,6 +28,7 @@ one K→J differential transitions.
 | `z_hi_*`, `z_lo_*` | fitted output impedance from zero to 8 mA on each isolated pad |
 | `iv_hi_*_excess`, `iv_lo_*_excess` | worst signed fractional excess outside the USB 2.0 Fig. 7-4 envelope, normalized to the unloaded swing on that pad. A positive value fails. The comparison interpolates the 0.25 mA steps at the envelope knees and ends at 30% of unloaded swing or 10.71 mA/V |
 | `t_<line>_<transition>` | 10–90 % of the settled swing, linear interpolation, `wrdata` at 0.25 ns |
+| `state_high_min`, `state_low_max` | lowest high and highest low across both pads in the eight driven plateaus (median over a 20 ns settled window). Highs must reach 2.8 V and lows must be at or below 0.3 V. Each named edge must also move in its expected direction. |
 | `rf_ratio_*_min/max` | every rise/fall pair of one line; 0.90–1.11 (Table 7-9 ratio) |
 | `xc_*` | voltage where D+ and D− cross on a differential transition |
 | `reversal_frac_max` | largest excursion from a preceding extremum against the edge direction between the 10 % and 90 % crossings, as a fraction of the swing. Any positive value fails. |

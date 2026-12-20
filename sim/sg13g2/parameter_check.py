@@ -13,6 +13,8 @@ divider (one square of `rppd` against an ideal 260 ohm).
 from __future__ import annotations
 
 import argparse
+import filecmp
+import hashlib
 import json
 import re
 import sys
@@ -21,6 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_LIMITS, edge_metrics, extract_line_drive
+from sg13g2.corners import FAMILY_LIBS
+from sg13g2.deck import DUT_NETLIST
 from sg13g2.extract import level, read_wrdata, slope_ohms
 
 SHEET_SECTIONS_V: dict[str, float] = {"res_typ": 260.0, "res_bcs": 234.0, "res_wcs": 286.0}
@@ -33,11 +37,11 @@ RPPD_END_OHM = 7.0
 REFERENCE_TOLERANCE = 0.02
 
 #: Per-metric agreement required of the mismatch-disabled deck: a relative
-#: tolerance, an absolute tolerance and a floor below which the relative
-#: test uses the floor instead of the value (so a 0.09 V level is not
-#: judged by a 2 % band).
+#: tolerance, an absolute tolerance and a floor for the relative term.
+#: Voltage levels use the absolute tolerance alone.
 AGREEMENT: dict[str, tuple[float, float, float]] = {
-    "vol": (0.03, 5e-3, 1.0), "voh": (0.03, 5e-3, 1.0), "z_": (0.03, 0.5, 30.0),
+    "vol_": (0, 0.005, 0), "voh_": (0, 0.005, 0), "state_": (0, 0.005, 0),
+    "z_": (0.03, 0.5, 30.0),
     "t_": (0.03, 0.1, 5.0), "rf_ratio": (0.03, 0.01, 1.0), "xc_": (0.05, 0.1, 1.0),
 }
 
@@ -57,11 +61,126 @@ def compare(pvt: dict, check: dict, names=LINE_DRIVE_LIMITS) -> list[tuple[str, 
             rows.append((name, float("nan"), float("nan"), 0.0))
             continue
         relative, absolute, floor = _tolerances(name)
-        gap = abs(check[name] - pvt[name])
         allowed = max(absolute, relative * max(abs(pvt[name]), floor))
-        if gap > allowed:
+        if not pvt[name] - allowed <= check[name] <= pvt[name] + allowed:
             rows.append((name, pvt[name], check[name], allowed))
     return rows
+
+
+def spice_lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("*")]
+
+
+def recorded_circuit(unit: Path, frozen: Path, fixture_name: str):
+    """Bind the replay to the successful unit's deck and included netlists."""
+    record = json.loads((unit / "unit.json").read_text())
+    key = record["key"]
+    deck_file = unit.parent / (unit.name + ".spice")
+    deck_bytes = deck_file.read_bytes()
+    if (record["result"]["id"] != unit.name or record["result"]["status"] != "pass"
+            or key["deck"] != deck_file.name or key["deck_sha256"] != hashlib.sha256(deck_bytes).hexdigest()):
+        raise ValueError(f"{unit}: expected a successful unit with its recorded deck")
+    deck = deck_bytes.decode()
+    includes = re.findall(r'^\.include "([^"]+)"$', deck, re.MULTILINE)
+    if includes != [DUT_NETLIST, fixture_name] or Path(fixture_name).name != fixture_name:
+        raise ValueError(f"{unit}: generated deck and frozen inputs disagree")
+    fixture_bytes = (frozen / fixture_name).read_bytes()
+    hashes = {fixture_name: hashlib.sha256(fixture_bytes).hexdigest(),
+              DUT_NETLIST: hashlib.sha256((unit.parent / DUT_NETLIST).read_bytes()).hexdigest()}
+    if hashes != key["includes"]:
+        raise ValueError(f"{unit}: frozen DUT or stimulus differs from the recorded include")
+    return deck, spice_lines(fixture_bytes.decode()), hashes, (key["engine"], key["engine_version"])
+
+
+def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
+    """Compare generated campaign decks, including their frozen DUT and stimulus."""
+    frozen = unit.parent / "_batch/frozen"
+    manifest = json.loads((frozen / "tb.json").read_text())
+    benches = {"PVT": ("tx-line-drive",), "baseline": ("tx-param-check",),
+               "draw": ("tx-param-check", "tx-mismatch")}
+    bench = manifest["name"]
+    if bench not in benches[role]:
+        raise ValueError(f"{unit}: {role} requires {' or '.join(benches[role])}, got {bench}")
+
+    deck, fixture, hashes, engine = recorded_circuit(unit, frozen, manifest["netlist"])
+    lines = spice_lines(deck)
+    params = dict(re.findall(r"^\.param (\w+)=(.+)$", deck, re.MULTILINE))
+    if len(params) != sum(line.startswith(".param ") for line in lines):
+        raise ValueError(f"{unit}: malformed or duplicate generated parameter")
+    if not {"vdd_nom", "vdd_val", "rser_scale", "ramp_scale"} <= params.keys():
+        raise ValueError(f"{unit}: missing rail or DUT parameters")
+    seeds = re.findall(r"^setseed (\d+)$", deck, re.MULTILINE)
+    expected_seeds = [] if role == "PVT" else [params.pop("mc_seed")]
+    if seeds != expected_seeds or params.pop("mm_en") != ("0" if role == "baseline" else "1"):
+        raise ValueError(f"{unit}: invalid seed or mm_en for {role}")
+    seed = int(seeds[0]) if seeds else None
+    if float(params["temp_c"]) != temp_c or f".temp {params['temp_c']}" not in lines:
+        raise ValueError(f"{unit}: deck temperature differs from {temp_c:g} C")
+
+    sections = {}
+    for lib, section in re.findall(r'^\.lib "([^"]+)" (\w+)$', deck, re.MULTILINE):
+        if section.endswith("_mismatch") != (role != "PVT"):
+            raise ValueError(f"{unit}: wrong model section {section} for {role}")
+        sections[lib] = section.removesuffix("_mismatch")
+    by_family = {Path(lib).name: section for lib, section in sections.items()}
+    if (len(by_family) != sum(line.startswith(".lib ") for line in lines)
+            or by_family.keys() != set(FAMILY_LIBS.values()) or by_family[FAMILY_LIBS["res"]] != resistor):
+        raise ValueError(f"{unit}: unexpected model libraries or resistor section")
+
+    # Preserve every executable statement except the explicit role differences.
+    # The reference divider and its readout occur only on the parameter bench.
+    tx_fixture = [line for line in fixture if bench != "tx-param-check"
+                  or line.split()[0].upper() not in ("XREF", "RREF")]
+    controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
+    if seed is not None:
+        i = controls.index(f"setseed {seed}")
+        if controls[i + 1:i + 2] != ["reset"]:
+            raise ValueError(f"{unit}: missing reset after setseed")
+        del controls[i:i + 2]
+    tx_controls = [line for line in controls if bench != "tx-param-check"
+                   or not line.startswith(("let m_ref_rppd_ohm =", "print m_ref_rppd_ohm"))]
+    # SPICE accepts 1 and 1.0 for the same parameter.
+    for name, value in params.items():
+        try:
+            params[name] = float(value)
+        except ValueError:
+            pass
+    release = re.search(r" pdk=(\S+)", deck)
+    if not release:
+        raise ValueError(f"{unit}: missing PDK release")
+    common = {
+        "model sections": sections,
+        "PDK release": release[1],
+        "engine": engine,
+        "rails and DUT parameters": params,
+        "DUT": hashes[DUT_NETLIST],
+        "stimulus circuit": tx_fixture,
+        "analysis commands": tx_controls,
+        "checks": {name: {k: v for k, v in limits.items() if k != "description"}
+                   for name, limits in manifest["checks"].items()},
+    }
+    # For enabled draws even the reference divider and its readout must match.
+    draw_deck = [line for line in lines if not line.startswith(("setseed ", ".param mc_seed="))]
+    return common, (draw_deck, hashes), seed
+
+
+def validate_inputs(pvt: Path, baseline: Path, log: Path, draws, temp_c: float, resistor: str):
+    if not filecmp.cmp(log, baseline.parent / (baseline.name + ".log"), shallow=False):
+        raise ValueError("supply the stdout log from the mismatch-disabled baseline")
+    reference, _, _ = recorded_setup(pvt, "PVT", temp_c, resistor)
+
+    def match_pvt(unit, role):
+        settings, draw_setup, seed = recorded_setup(unit, role, temp_c, resistor)
+        differences = [name for name in reference if settings[name] != reference[name]]
+        if differences:
+            raise ValueError(f"{unit}: {', '.join(differences)} differ from the PVT unit")
+        return draw_setup, seed
+
+    match_pvt(baseline, "baseline")
+    if draws:
+        (first, seed_a), (second, seed_b) = [match_pvt(unit, "draw") for unit in draws]
+        if seed_a == seed_b or first != second:
+            raise ValueError("enabled draws must use identical fixtures and differ only by seed")
 
 
 def recorded_metrics(unit: Path):
@@ -129,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("pvt_unit", type=Path, help="tx-line-drive unit directory (waveform files)")
     parser.add_argument("check_unit", type=Path, help="tx-param-check unit directory")
     parser.add_argument("check_log", type=Path, help="tx-param-check unit stdout log")
-    parser.add_argument("--resistor-section", default="res_typ")
+    parser.add_argument("--resistor-section", choices=SHEET_SECTIONS_V, default="res_typ")
     parser.add_argument("--temp-c", type=float, required=True, help="the binding point's temperature")
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
                         help="unit directories of two enabled mismatch seeds")
@@ -140,13 +259,13 @@ def main(argv: list[str] | None = None) -> int:
     def say(text: str) -> None:
         print(text)
         report.append(text)
-    baseline_deck = (args.check_unit.parent / (args.check_unit.name + ".spice")).read_text()
-    if not re.search(r"^\.param mm_en=0$", baseline_deck, re.MULTILINE):
-        parser.error("the parameter-check baseline must have mismatch disabled")
+    try:
+        validate_inputs(args.pvt_unit, args.check_unit, args.check_log, args.draws,
+                        args.temp_c, args.resistor_section)
+    except (OSError, KeyError, ValueError) as exc:
+        parser.error(str(exc))
     names, pvt = recorded_metrics(args.pvt_unit)
-    check_names, check = recorded_metrics(args.check_unit)
-    if names != check_names:
-        parser.error("PVT and mismatch-disabled units must use matching fixture checks")
+    _, check = recorded_metrics(args.check_unit)
     disagreements = compare(pvt, check, names)
     for name in names:
         if name in pvt and name in check:
@@ -160,15 +279,6 @@ def main(argv: list[str] | None = None) -> int:
     if measured is None or abs(measured - expected) / expected > REFERENCE_TOLERANCE:
         disagreements.append(("ref_rppd_ohm", expected, measured or float("nan"), expected * REFERENCE_TOLERANCE))
     if args.draws:
-        seeds = []
-        for unit in args.draws:
-            deck = (unit.parent / (unit.name + ".spice")).read_text()
-            seed = re.search(r"^setseed (\d+)$", deck, re.MULTILINE)
-            if not seed or not re.search(r"^\.param mm_en=1$", deck, re.MULTILINE):
-                parser.error(f"{unit.name} must be an enabled, seeded mismatch draw")
-            seeds.append(seed[1])
-        if seeds[0] == seeds[1]:
-            parser.error("the two enabled draws must use distinct seeds")
         say(f"Enabled draws: {args.draws[0]} and {args.draws[1]}")
         gap = perturbation(*args.draws)
         say(f"largest pad-voltage gap between the two seeds: {gap:.3e} V (must exceed {PERTURBATION_FLOOR_V:g})")

@@ -2,8 +2,8 @@
 *
 * Both pads are released (tx_en = 0) with the terminations removed. VFP / VFM
 * force each pad across the bus range 0 to 3.6 V (dc sweeps) and hold it at
-* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). The data
-* pins sit at SE1 = (1,1), the forbidden state a released driver must ignore.
+* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). Data pins
+* are (1,1) during the D+ sweep, (0,0) during the D- sweep and (1,1) during sequencing.
 .param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
 .param pad_max=3.6
 

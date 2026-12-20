@@ -201,8 +201,8 @@
   "evidence": {
     "record_kind": "corner-matrix",
     "extra": {
-      "Fixture": "terminations removed; each pad forced by an ideal source, 0 to 3.6 V in 0.1 V steps; data pins at (1,1), tx_en = 0",
-      "Sequencing": "pads held at 3.6 V while VDD33 and VDD ramp 0 to their values between 100 and 900 ns (PWL), tx_en = 0 throughout",
+      "Fixture": "terminations removed; each pad forced by an ideal source, 0 to 3.6 V in 0.1 V steps; data pins at (1,1) for D+ and (0,0) for D-, tx_en = 0",
+      "Sequencing": "pads held at 3.6 V while VDD33 and VDD ramp 0 to their values between 100 and 900 ns (PWL), data pins restored to (1,1), tx_en = 0 throughout",
       "Leakage sign": "leak_* and seq_leak_* are positive for current into the DUT at the pad; backpower_* is positive for current driven into a rail from the pad"
     }
   }

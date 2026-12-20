@@ -9,9 +9,10 @@ currents and back-power.
 ## Fixture and stimulus
 
 Terminations removed. Each pad is forced by an ideal source, swept 0 to
-3.6 V in 0.1 V steps, with the data pins at (1,1) and `tx_en` = 0. A
-transient then holds both pads at 3.6 V while VDD33 and VDD ramp from zero
-(100 to 900 ns) with `tx_en` = 0 throughout. The mandated grid includes
+3.6 V in 0.1 V steps, with `tx_en` = 0 throughout. The data pins are at
+(1,1) for the D+ sweep and (0,0) for the D− sweep. The bench restores
+(1,1) for the transient, which holds both pads at 3.6 V while VDD33 and
+VDD ramp from zero (100 to 900 ns). The mandated grid includes
 VDD33 = 3.0 V, which is the "3.6 V released pad with a 3.0 V local supply"
 case.
 

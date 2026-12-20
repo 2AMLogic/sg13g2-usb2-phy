@@ -18,21 +18,23 @@ from sg13g2.extract import (
     edge,
     incremental_impedance_ohms,
     iv_envelope_excess,
+    level,
     read_wrdata,
     slope_ohms,
     value_at,
     worst_pad_impedance,
 )
 
-#: Transitions of tb_line_drive.spice: (time ns, D+ edge or None, D- edge or None).
-LINE_DRIVE_EDGES: tuple[tuple[float, str | None, str | None], ...] = (
-    (150.0, "t_p_jk", "t_m_jk"),
-    (300.0, "t_p_kj", "t_m_kj"),
-    (450.0, "t_p_jse0", None),
-    (560.0, "t_p_se0j", None),
-    (670.0, "t_p_jk2", "t_m_jk2"),
-    (783.0, None, "t_m_kse0"),
-    (900.0, None, "t_m_se0k"),
+# Stimulus start, settled sample (ns), bus state, named D+ and D- edges.
+LINE_DRIVE_STATES = (
+    (20, 130, "J", None, None),
+    (150, 265, "K", "t_p_jk", "t_m_jk"),
+    (300, 410, "J", "t_p_kj", "t_m_kj"),
+    (450, 530, "SE0", "t_p_jse0", None),
+    (560, 630, "J", "t_p_se0j", None),
+    (670, 740, "K", "t_p_jk2", "t_m_jk2"),
+    (783, 860, "SE0", None, "t_m_kse0"),
+    (900, 970, "K", None, "t_m_se0k"),
 )
 CROSSOVERS: tuple[tuple[str, float], ...] = (("xc_jk", 150.0), ("xc_kj", 300.0), ("xc_jk2", 670.0))
 RISES = ("t_p_kj", "t_p_se0j", "t_m_jk", "t_m_jk2", "t_m_se0k")
@@ -55,6 +57,7 @@ LINE_DRIVE_LIMITS: dict[str, dict] = {
     "rf_ratio_m_min": {"min": 0.9}, "rf_ratio_m_max": {"max": 1.1111},
     "xc_jk": {"min": 1.3, "max": 2.0}, "xc_kj": {"min": 1.3, "max": 2.0}, "xc_jk2": {"min": 1.3, "max": 2.0},
     "reversal_frac_max": {"max": 0.0},
+    "state_high_min": {"min": 2.8}, "state_low_max": {"max": 0.3},
 }
 for _state in ("hi", "lo"):
     for _pad in ("p", "m"):
@@ -102,11 +105,18 @@ def extract_line_drive(unit_dir: Path) -> dict[str, float]:
 def edge_metrics(t, vp, vm) -> dict[str, float]:
     out = {}
     edges = {}
-    for t_edge, p_edge, m_edge in LINE_DRIVE_EDGES:
-        if p_edge:
-            edges[p_edge] = edge(t, vp, t_edge)
-        if m_edge:
-            edges[m_edge] = edge(t, vm, t_edge)
+    highs, lows = [], []
+    for start, settled, state, p_edge, m_edge in LINE_DRIVE_STATES:
+        for trace, high, name in ((vp, state == "J", p_edge), (vm, state == "K", m_edge)):
+            plateau = level(t, trace, settled)
+            (highs if high else lows).append(plateau)
+            if name:
+                item = edge(t, trace, start)
+                if item.rise != high:
+                    raise MeasurementError(f"{name} at {start} ns: expected a {'rise' if high else 'fall'}")
+                edges[name] = item
+    out["state_high_min"] = min(highs)
+    out["state_low_max"] = max(lows)
     reversals = []
     for name, item in edges.items():
         out[name] = item.duration_ns
@@ -171,10 +181,6 @@ LIMITS: dict[str, dict] = {
     "tx-mismatch": LINE_DRIVE_LIMITS,
     "tx-param-check": LINE_DRIVE_LIMITS,
     "tx-off": TX_OFF_LIMITS,
-}
-#: Metrics a complete unit must carry; an absent one is a failed point.
-REQUIRED: dict[str, tuple[str, ...]] = {
-    name: tuple(limits) for name, limits in LIMITS.items()
 }
 
 
