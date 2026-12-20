@@ -120,8 +120,10 @@ are 1.26130 at SS / −40 °C / 3.0 V and 0.869437 at FS / +125 °C / 3.0 V.
 At a released 3.6 V pad with VDD33 at 3.0 V, the minimum incremental
 impedance on each pad is **103.36 Ω**, below the 300 kΩ requirement.
 One forced pad draws 1.492 mA, of which 1.344 mA flows back into VDD33.
+With both pads held at 3.6 V during rail sequencing, peak current into
+each pad is 65.648 mA.
 The released-pad grid and the assembled protection path remain open.
-[TX-OFF record](../sim/tx-off/records/20261220-044328-6df87bb.md)
+[TX-OFF record](../sim/tx-off/records/20261220-051154-43477ef.md)
 
 The original nominal mismatch population completed 399 of 400 seeds.
 Under its frozen fixture and limits, 371 passed, 28 violated rise/fall
