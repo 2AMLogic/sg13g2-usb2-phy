@@ -6,7 +6,7 @@
 // the driver controls (IF-TX) and the analog controls (IF-CTRL). This is the
 // local integration layer around the vendored PDK-independent modules in
 // rtl/common/; it adds the clock and port adapters, the reset synchronizer,
-// the attach and suspend controls, and nothing else. Sky130's 144/30 MHz
+// the attach and suspend controls, and the RX status adapter. Sky130's 144/30 MHz
 // integration top and CDC module are not imported.
 //
 // Receiver qualification (IF-RX): rx_diff carries the data level and the two
@@ -15,9 +15,7 @@
 // a two-flop synchronizer on each clock edge.
 //
 // Not implemented here, tracked by the protocol regression and synthesis
-// issues: the response-turnaround guard time, TX abort on bus reset, and
-// the IF-BYTE RxError window (the vendored framer holds RxError until the
-// next start of packet).
+// issues: the response-turnaround guard time and TX abort on bus reset.
 `default_nettype none
 
 module sg13g2_usb_utmi_phy #(
@@ -157,9 +155,19 @@ module sg13g2_usb_utmi_phy #(
         .line_state (LineState)
     );
 
+    // The framer drops rx_active when it raises rx_error on an abort.
+    // Extend the controller-facing active window by one cycle on that edge
+    // so the controller can sample the error. Clean EOP timing and internal
+    // framing still follow rx_active directly.
+    reg rx_active_prev;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m) rx_active_prev <= 1'b0;
+        else            rx_active_prev <= rx_active;
+    end
+
     assign RxValid  = rx_byte_valid;
     assign DataIn   = rx_byte;
-    assign RxActive = rx_active;
+    assign RxActive = rx_active || (rx_active_prev && rx_error);
     assign RxError  = rx_error;
     assign bus_reset = bus_reset_detected;
 

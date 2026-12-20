@@ -17,7 +17,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
 | IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
-| IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` high, while `RxActive` is high. `RxError` marks a packet aborted on a bit-stuff violation or a missing EOP. |
+| IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` and `RxActive` high. After a bit-stuff or missing-EOP abort, `RxActive` stays high for one controller sampling edge with `RxError` high. `RxError` clears at the next start of packet. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. While suspended it reports the synchronized single-ended receiver pair, because the differential receiver bias is off. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
 | IF-RX | `rx_diff`, `rx_dp`, `rx_dm` | in | Translated receiver outputs, asynchronous. `rx_diff` supplies the data level; `rx_dp` and `rx_dm` qualify SE0 and SE1, where `rx_diff` is ignored. |
@@ -161,8 +161,6 @@ checker with `--siblings-root`, and update the commit in this page.
 - **RX completion margin.** The protocol regression checks the 127 ns
   allocation across source and reference clock tolerances, jitter and
   receiver delays.
-- **RxError window.** The framer holds `RxError` until the next start of
-  packet; IF-BYTE asks for it during the affected packet.
 - **TX during bus reset and between packets.** The framer continues to transmit
   during `bus_reset`. TX abort, the minimum inter-packet gap and the
   two-response-bit guard remain with the protocol regression.
