@@ -4,8 +4,8 @@
 // FS-FRAME). One 12 Mb/s bit is four clk_48m cycles, so the bit strobe is a
 // /4 divide of the single 48 MHz reference. Sky130's rtl/usb_tx_serializer.v
 // hard-codes a /12 divide of a 144 MHz clock and is not imported; the packet
-// framer, bit stuffer and NRZI encoder it wires are the vendored, unmodified
-// modules in rtl/common/.
+// framer, bit stuffer and NRZI encoder it wires are the vendored modules in
+// rtl/common/, with their recorded divergences (rtl/README.md).
 //
 // UTMI TX handshake: a byte is accepted on the rising edge with TxValid and
 // TxReady high and is held in one register until the framer's byte slot.

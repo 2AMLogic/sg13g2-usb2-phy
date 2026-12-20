@@ -8,6 +8,11 @@
 //     rising edge with TxValid and TxReady high.
 //   - RX: decoded bytes and packet status for a wire packet whose timing is
 //     generated from real delays, independent of clk_48m.
+//   - Stuffing count: both wire models open the count on the final SYNC one
+//     (FS-CODEC). A packet opening with 0xFF is checked on TX and on an
+//     independently driven RX vector as five K cells then four J cells after
+//     SYNC, and a final run of six ones is sent with its stuffed zero before
+//     EOP and received without it.
 //   - Capture schedule: each strobe's sample equals the line at the falling
 //     edge after rising edge capture_index, capture_index is 4j past the
 //     anchor for j = 0..7, the anchor's R0 is the first rising edge after the
@@ -28,7 +33,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     localparam integer MAX_CELLS     = 512;
     localparam integer MAX_CYCLES    = 4096;
     localparam integer TX_N          = 4;
-    localparam integer TX_PACKETS    = 7;
+    localparam integer TX_PACKETS    = 8;
     localparam integer RX_N          = 4;
 
     // wire cells are {dp, dm}; LineState is {D-, D+}
@@ -215,6 +220,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     integer   rx_n = 0;
     reg [7:0]  rx_got [0:RX_N-1];
     reg        rx_error_seen = 1'b0;
+    reg        rx_error_after_sop = 1'b0;
+    reg        rx_sop_passed = 1'b0;
     reg        prev_rxactive = 1'b0;
     real       rxactive_rise_t = 0.0;
     real       rxactive_fall_t = 0.0;
@@ -251,7 +258,11 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             rx_n = rx_n + 1;
         end
         if (RxError) rx_error_seen = 1'b1;
-        if (RxActive && !prev_rxactive) rxactive_rise_t = t_neg;
+        if (RxError && rx_sop_passed) rx_error_after_sop = 1'b1;
+        if (RxActive && !prev_rxactive) begin
+            rxactive_rise_t = t_neg;
+            rx_sop_passed = 1'b1;
+        end
         if (!RxActive && prev_rxactive) rxactive_fall_t = t_neg;
         prev_rxactive = RxActive;
     end
@@ -303,7 +314,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 check(st[g] != 2'b11, "TX never drives SE1");
             check((st[nb-3] == SE0) && (st[nb-2] == SE0) && (st[nb-1] == J), "TX EOP is SE0, SE0, J");
             level = 0;
-            ones = 0;
+            // The final SYNC one opens the stuffing count.
+            ones = 1;
             bits_n = 0;
             for (g = 8; g < nb - 3; g = g + 1) begin
                 s = st[g];
@@ -332,6 +344,20 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
+    // FS-CODEC opens the stuffing count on the final SYNC one. A packet
+    // opening with 0xFF holds K for the five cells after SYNC, turns to J
+    // at the stuffed zero and holds J for four cells. Checked on the
+    // captured cells, independent of the decoder in tx_check_packet.
+    task tx_check_leading_ones(input integer packet);
+        integer g;
+        begin
+            for (g = 8; g < 13; g = g + 1)
+                check(tx_line[packet][4*g] == K, "TX 0xFF after SYNC holds K for five cells");
+            for (g = 13; g < 17; g = g + 1)
+                check(tx_line[packet][4*g] == J, "TX 0xFF after SYNC turns to J at the stuffed zero");
+        end
+    endtask
+
     // ---- independent RX wire generator ----
     task rx_drive(input [1:0] state, input real ns);
         begin
@@ -355,7 +381,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 seq_n = seq_n + 1;
             end
             level = 0;
-            ones = 0;
+            // The final SYNC one opens the stuffing count.
+            ones = 1;
             for (b = 0; b < n; b = b + 1) begin
                 for (i = 0; i < 8; i = i + 1) begin
                     bitv = rx_bytes[b][i];
@@ -372,6 +399,12 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                     ones = (bitv == 1) ? ones + 1 : 0;
                 end
             end
+            // A final run of six ones owes a stuffed zero before EOP.
+            if (ones == 6) begin
+                level = (level == 1) ? 0 : 1;
+                seq[seq_n] = (level == 1) ? J : K;
+                seq_n = seq_n + 1;
+            end
             seq[seq_n] = SE0; seq_n = seq_n + 1;
             if (!short_eop) begin
                 seq[seq_n] = SE0; seq_n = seq_n + 1;
@@ -380,15 +413,20 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
-    task rx_run_packet(input real phase_frac, input bit reanchor_case,
-                       input bit short_eop, input bit crossover_se0);
+    // Drive the prepared `seq` cells from a rising edge plus `phase_frac`
+    // of a clock and check `n` received bytes. `recovery` marks the packet
+    // after an abort: the inherited framer holds RxError until the next
+    // start of packet, so only the packet itself must be free of error.
+    task rx_play_packet(input integer n, input real phase_frac, input bit reanchor_case,
+                        input bit short_eop, input bit crossover_se0, input bit recovery);
         integer i;
         real cell_ns, t_eop_j, t_done;
         begin
-            rx_build_packet(RX_N, short_eop);
             for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
             rx_n = 0;
             rx_error_seen = 1'b0;
+            rx_error_after_sop = 1'b0;
+            rx_sop_passed = 1'b0;
             rxactive_rise_t = 0.0;
             rxactive_fall_t = 0.0;
             @(posedge clk_48m);
@@ -419,10 +457,13 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             repeat (40) @(negedge clk_48m);
             #2;
             rx_window_active = 1'b0;
-            check(rx_n == RX_N, "RX byte count");
-            for (i = 0; i < RX_N; i = i + 1)
+            check(rx_n == n, "RX byte count");
+            for (i = 0; i < n; i = i + 1)
                 check((i < rx_n) && (rx_got[i] == rx_bytes[i]), "RX payload byte, LSB first");
-            check(!rx_error_seen, "no RxError on a valid packet");
+            if (recovery)
+                check(!rx_error_after_sop, "no RxError from SOP on the packet after an abort");
+            else
+                check(!rx_error_seen, "no RxError on a valid packet");
             for (i = 0; i < seq_n; i = i + 1)
                 check(cell_count[i] == 1, "exactly one recovered strobe for every cell of the packet");
             check((rxactive_rise_t > rx_window_start + 7 * BIT_PERIOD_NS) &&
@@ -439,13 +480,48 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
+    task rx_run_packet(input integer n, input real phase_frac, input bit reanchor_case,
+                       input bit short_eop, input bit crossover_se0, input bit recovery);
+        begin
+            rx_build_packet(n, short_eop);
+            rx_play_packet(n, phase_frac, reanchor_case, short_eop, crossover_se0, recovery);
+        end
+    endtask
+
+    // The literal wire vector for a packet opening with 0xFF (FS-CODEC):
+    // SYNC, five K cells, four J cells, then 0x00 as eight transitions and
+    // EOP. Written out here rather than built, independent of the packet
+    // builder, and the same vector tx_check_leading_ones expects from TX.
+    task rx_run_leading_ones(input real phase_frac);
+        integer g;
+        begin
+            seq_n = 0;
+            for (g = 0; g < 8; g = g + 1) begin
+                seq[seq_n] = sync_state(g);
+                seq_n = seq_n + 1;
+            end
+            for (g = 0; g < 5; g = g + 1) begin seq[seq_n] = K; seq_n = seq_n + 1; end
+            for (g = 0; g < 4; g = g + 1) begin seq[seq_n] = J; seq_n = seq_n + 1; end
+            for (g = 0; g < 8; g = g + 1) begin
+                seq[seq_n] = ((g % 2) == 0) ? K : J;
+                seq_n = seq_n + 1;
+            end
+            seq[seq_n] = SE0; seq_n = seq_n + 1;
+            seq[seq_n] = SE0; seq_n = seq_n + 1;
+            seq[seq_n] = J;   seq_n = seq_n + 1;
+            rx_bytes[0] = 8'hFF;
+            rx_bytes[1] = 8'h00;
+            rx_play_packet(2, phase_frac, 0, 0, 0, 0);
+        end
+    endtask
+
     // A seventh consecutive one inside a packet must reach the destuffer
     // as a recovered strobe and raise RxError.
-    task rx_run_stuff_violation(input real phase_frac);
+    task rx_run_stuff_violation(input integer n, input real phase_frac);
         integer i;
         begin
             corrupt_stuff = 1'b1;
-            rx_build_packet(RX_N, 1'b0);
+            rx_build_packet(n, 1'b0);
             corrupt_stuff = 1'b0;
             check(corrupt_cell > 8, "stuff-violation cell lies inside the packet");
             for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
@@ -551,20 +627,41 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         tx_bytes[0] = 8'hD2;
         tx_check_packet(3, 1);
 
-        for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 0, 0);
-        rx_run_packet(0.95, 1, 0, 0);
-        for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 1, 0);
-        rx_run_packet(0.4, 0, 0, 1);
+        for (p = 0; p < 3; p = p + 1) rx_run_packet(RX_N, phase_fracs[p], 0, 0, 0, 0);
+        rx_run_packet(RX_N, 0.95, 1, 0, 0, 0);
+        for (p = 0; p < 3; p = p + 1) rx_run_packet(RX_N, phase_fracs[p], 0, 1, 0, 0);
+        rx_run_packet(RX_N, 0.4, 0, 0, 1, 0);
         for (p = 0; p < 3; p = p + 1) begin
-            rx_run_stuff_violation(phase_fracs[p]);
+            rx_run_stuff_violation(RX_N, phase_fracs[p]);
         end
         // The inherited framer holds RxError until the next start of packet
-        // and may false-lock on the remainder of the corrupted packet. An
-        // EOP flushes that state; a clean packet then shows recovery.
+        // and may false-lock on the remainder of the corrupted packet or on
+        // the idle J after it. Either way the next clean packet locks on
+        // its own SYNC, clears the error and shows recovery.
         rx_drive(SE0, 2.0 * BIT_PERIOD_NS);
         rx_drive(J, 8.0 * BIT_PERIOD_NS);
-        rx_run_packet(0.2, 0, 0, 0);
+        rx_run_packet(RX_N, 0.2, 0, 0, 0, 1);
         check(different_edge_samples > 0, "wire stimulus distinguishes rising from falling samples");
+
+        // FS-CODEC opens the stuffing count on the final SYNC one: a first
+        // byte of 0xFF is five K cells then four J cells after SYNC, on a
+        // wire vector driven literally.
+        for (p = 0; p < 3; p = p + 1) rx_run_leading_ones(phase_fracs[p]);
+        // A final run of six ones carries its stuffed zero before EOP,
+        // and the receiver delivers the two bytes without it.
+        rx_bytes[0] = 8'h00; rx_bytes[1] = 8'hFC;
+        for (p = 0; p < 3; p = p + 1) rx_run_packet(2, phase_fracs[p], 0, 0, 0, 0);
+        // Six K cells after SYNC, the count without the SYNC one, is a
+        // seventh consecutive one: RxError, then a clean packet recovers.
+        rx_bytes[0] = 8'hFF; rx_bytes[1] = 8'h00;
+        for (p = 0; p < 3; p = p + 1) rx_run_stuff_violation(2, phase_fracs[p]);
+        rx_drive(SE0, 2.0 * BIT_PERIOD_NS);
+        rx_drive(J, 8.0 * BIT_PERIOD_NS);
+        rx_run_packet(2, 0.2, 0, 0, 0, 1);
+        // The recovery packet cleared the framer's error at its SOP. The
+        // control sequences below must raise none.
+        check(!RxError, "RxError is low after the recovery packet");
+        rx_error_seen = 1'b0;
 
         // Start a fresh idle interval at the pins. After two synchronizer
         // edges and the full idle count, offer ACK on the suspend-entry edge.
@@ -713,6 +810,18 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         check(tx_starts == 7 && tx_ends == 7, "held ACK drives one complete packet after reset and host K");
         tx_bytes[0] = 8'hD2;
         tx_check_packet(6, 1);
+
+        // A packet opening with 0xFF: the final SYNC one counts, so the
+        // stuffed zero follows five data ones (tx_check_leading_ones).
+        tx_bytes[0] = 8'hFF; tx_bytes[1] = 8'h00;
+        tx_accept_n_before = tx_accept_n;
+        for (i = 0; i < 2; i = i + 1) tx_offer_byte(tx_bytes[i]);
+        tx_end_packet;
+        wait (tx_ends == 8);
+        check(tx_accept_n == tx_accept_n_before + 2, "one transfer per byte of the leading-ones TX packet");
+        check(tx_starts == 8 && tx_ends == 8, "the leading-ones packet drives one complete wire packet");
+        tx_check_leading_ones(7);
+        tx_check_packet(7, 2);
 
         $display("checks=%0d errors=%0d recovered_strobes=%0d", checks, errors, strobe_total);
         if (errors == 0) $display("PASS: sg13g2_usb_utmi_phy 48 MHz TX/RX smoke");

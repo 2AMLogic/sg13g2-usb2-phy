@@ -38,10 +38,10 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | File | Origin | Role in this partition |
 |---|---|---|
 | `common/usb_nrzi_encoder.v` | upstream `rtl/usb_nrzi_encoder.v`, unmodified | TX NRZI encode |
-| `common/usb_bit_stuffer.v` | upstream `rtl/usb_bit_stuffer.v`, unmodified | TX bit stuffing |
+| `common/usb_bit_stuffer.v` | upstream `rtl/usb_bit_stuffer.v`, diverged in [DR-0005](../spec/decision-records/DR-0005-sync-stuffing-count-divergence.md) | TX bit stuffing, with the count opened on the final SYNC one |
 | `common/usb_tx_framer.v` | upstream `rtl/usb_tx_framer.v`, unmodified | TX SYNC/EOP framing, byte handshake, line-state outputs |
 | `common/usb_nrzi_decoder.v` | upstream `rtl/usb_nrzi_decoder.v`, unmodified | RX NRZI decode, gated to J/K samples |
-| `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, unmodified | RX bit destuffing and stuff-violation detection |
+| `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, diverged in [DR-0005](../spec/decision-records/DR-0005-sync-stuffing-count-divergence.md) | RX bit destuffing and stuff-violation detection, with the count opened on the final SYNC one |
 | `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly and bus reset timing |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
 | `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
@@ -129,6 +129,13 @@ with the ten RTL files above and runs:
   19-bit packet after the bus returns to J.
 - A stuff violation in an RX packet. The seventh consecutive one is
   recovered once and raises `RxError` at phases 0.2, 0.4 and 0.7.
+- The stuffing count at SYNC. Both wire models open the count on the final
+  SYNC one. A TX packet `FF 00` is checked cell by cell as five K cells then
+  four J cells after SYNC, the same vector is driven literally into RX at
+  three phases and delivered as `FF 00`, `00 FC` is received with its
+  stuffed zero before EOP, and `FF 00` with a sixth K cell after SYNC
+  raises `RxError` at three phases. Each violation sequence ends with a
+  clean packet that locks, clears the error and delivers its bytes.
 
 On 2026-12-20, Icarus 13.0 passed all 5,936 checks at nominal rates with
 zero receiver skew. Each valid RX packet delivered its four bytes without
@@ -136,6 +143,19 @@ zero receiver skew. Each valid RX packet delivered its four bytes without
 driving `DataIn` unknown or moving the falling-edge synchronizer to the
 rising edge each failed the smoke test, as did restoring `TxReady` during
 reset and limiting the sampler to seven captures.
+
+Later on 2026-12-20, with the stuffing count opened on the final SYNC one
+([DR-0005](../spec/decision-records/DR-0005-sync-stuffing-count-divergence.md)),
+the same bench passed 8,172 checks on Icarus 13.0. Run against the pinned
+stuffer and destuffer, it fails 14: the J cell at the stuffed zero and the
+decoded payload of the `FF 00` TX packet, both bytes of each of the four
+leading-ones RX packets, and the missing `RxError` on a sixth K cell after
+SYNC at three phases. The `00 FC` packets pass on either count. A packet
+that follows an abort is checked from its own start of packet, because the
+framer holds `RxError` until then and may false-lock on the tail of the
+corrupted packet or on the idle J after it. The cocotb benches of PR #17
+replayed with this change are recorded in
+[verification](../verification/README.md#recorded-runs).
 
 ## Reuse check
 

@@ -19,12 +19,14 @@
         {
           "upstream": "rtl/usb_bit_stuffer.v",
           "local": "rtl/common/usb_bit_stuffer.v",
-          "sha256": "8987568b5bf36d0bfa649c2cb8bfbe7c06a2a3c22df3491d5548820a917ce0c4"
+          "sha256": "8987568b5bf36d0bfa649c2cb8bfbe7c06a2a3c22df3491d5548820a917ce0c4",
+          "diverged": "spec/decision-records/DR-0005-sync-stuffing-count-divergence.md"
         },
         {
           "upstream": "rtl/usb_bit_destuffer.v",
           "local": "rtl/common/usb_bit_destuffer.v",
-          "sha256": "03fc67bcec9eaece476ed46a7cb41fab4000bcd49e18cc7c7bf60f016f1ffc51"
+          "sha256": "03fc67bcec9eaece476ed46a7cb41fab4000bcd49e18cc7c7bf60f016f1ffc51",
+          "diverged": "spec/decision-records/DR-0005-sync-stuffing-count-divergence.md"
         },
         {
           "upstream": "rtl/usb_tx_framer.v",
