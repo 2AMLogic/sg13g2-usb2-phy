@@ -9,8 +9,15 @@
 *   XLS_*    balanced LV-to-HV level shifters (tx_dp, tx_dm, tx_en)
 *   XDRV_*   per-line tri-state NAND gates and slew-controlled gate drivers
 *   output   complementary sg13_hv stage behind a poly series termination;
-*            the low side is a two-device series stack
+*            the low side is a two-device series stack and the high side
+*            is one pmos in a pad-referenced well (XWP)
 *   bias     two resistor-referenced current sources that set the gate ramps
+*
+* Each output device is turned on by a gate that ramps linearly at
+* I_bias / C_gate. The opposite device of the line is released only after
+* that ramp has started (XN3C / XNB6 on the high side, the XRA3 / XNA3C
+* delay on the low side), so both edges start from a held pad and the
+* rise/fall ratio does not follow temperature.
 *
 * mm_en        1 draws mismatch (monte_carlo sections), 0 forces every
 *              instance to its nominal point (parameter check)
@@ -60,22 +67,34 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 *   gp = ~(d & en)     (high side pmos on when gp = 0)
 * so with en = 0 every gate rests at its off rail whatever d holds.
 *
-* Each output device is turned ON by a gate that ramps linearly at
+* High side: XPD sits in its own n-well wp, which XWP (4.7 MOhm) ties to the
+* pad. With the pad released above VDD33 the well charges to the pad and the
+* XPD drain-body junction stays reverse biased, so the pad no longer drives
+* current back into VDD33 through the substrate.
+*
+* Turn-on: each output device is driven by a gate that ramps linearly at
 * I_bias / C_gate (a current-limited inverter: the ON edge ramps, the OFF
-* edge is a plain switch) and reaches its rail about 35 ns later, so the
-* device delivers most of the edge in saturation with I rising as the square
-* of the ramp. The pad swing is then cubic in time: its 10-90 % width scales
-* as the cube root of drive and ramp rate, which keeps rise/fall matching and
-* the D+/D- crossover close to mid-scale when the N and P drives differ by a
-* corner. Both lines are identical, so D+ / D- skew is mismatch only.
+* edge is a plain switch). The pad swing is then cubic in time and its
+* 10-90 % width scales as the cube root of drive and ramp rate.
+*
+* Release: the opposite device of the line stays on until the turning-on
+* ramp is under way. On the high side the n3 fall (XN3C discharged by the
+* small XNB6) delays XGPP, so the pmos holds the pad while the low-side
+* stack ramps up. On the low side the na3 rise is an RC (XRA3 into XNA3C,
+* XNA7 is the switch), so the stack holds the pad while the pmos ramps up.
+* Both edges therefore start from a held pad, which removes the D+ pull-up
+* ramp ahead of the rise and keeps the rise/fall ratio flat over the
+* temperature range. XNB5 (n3 rise) sets where the two edges of a
+* differential transition cross.
 .subckt usb2_fs_tx_slewstage pad d db en vbp vbn vdd33 vss
 + mm_en=1 rser_scale=1 ramp_scale=1
 
 * output devices: low side is a two-device series stack whose pad-side gate
-* is the enable (off-state Vds splits between the two), high side one pmos
+* is the enable, high side one pmos in the pad-referenced well wp
 XND nmid gn  vss vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
 XNC pad  en nmid vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
-XPD pad  gp  vdd33 vdd33 sg13_hv_pmos w=630u l=0.45u ng=63 m=1 mm_ok={mm_en}
+XPD pad  gp  vdd33 wp sg13_hv_pmos w=630u l=0.45u ng=63 m=1 mm_ok={mm_en}
+XWP wp pad vss rhigh w=0.93u l=3076u m=1 mm_ok={mm_en}
 
 * gn = db & en : NAND, inverter pair, then the current-limited inverter
 XNA1 n1 db vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
@@ -85,21 +104,24 @@ XNA4 na en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XGNB vdd33 vbp gnb vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNA5 na2 n1 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNA6 na2 n1 vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNA7 na3 na2 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNA8 na3 na2 vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+* na3 falls fast (XNA8) and rises through XRA3 into XNA3C (XNA7 is the
+* switch): the low-side release waits for the pmos ramp, its turn-on does not
+XNA7 nrx na2 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XRA3 na3 nrx vss rhigh w=0.93u l=20u m=1 mm_ok={mm_en}
+XNA3C na3 vss vss vss sg13_hv_nmos w=600u l=0.45u ng=60 m=1 mm_ok={mm_en}
+XNA8 na3 na2 vss vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGNS gnb na3 gn vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGND gn na3 vss vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 
-* gp = ~(d & en) : NAND, an inverter whose n3 drain capacitance delays this
-* side onto the n-side start time (crossover centring), then the mirrored
-* current-limited inverter
+* gp = ~(d & en) : NAND, an inverter whose n3 load delays this side onto
+* the low-side start time, then the mirrored current-limited inverter
 XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB2 n2 en vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB3 n2 d  nb    vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB4 nb en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB6 n3 n2 vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XN3C n3 vss vss vss sg13_hv_nmos w=1500u l=0.45u ng=150 m=1 mm_ok={mm_en}
+XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.4u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNB6 n3 n2 vss   vss sg13_hv_nmos w=0.5u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XN3C n3 vss vss vss sg13_hv_nmos w=1200u l=0.45u ng=120 m=1 mm_ok={mm_en}
 XGPB gpb vbn vss vss sg13_hv_nmos w=5.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XGPS gp n3 gpb vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGPP gp n3 vdd33 vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
