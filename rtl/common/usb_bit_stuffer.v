@@ -1,22 +1,12 @@
 // usb_bit_stuffer.v -- inserts a 0 after six consecutive 1s.
 //
-// DIVERGED COPY (workspace REUSE.md). The master is 2AMLogic/sky130-usb2-phy
-// rtl/usb_bit_stuffer.v at ef284b24ec15caae163c05d7c2505a583d0b526c. This
-// copy opens each packet's count on the final SYNC one. See
-// spec/decision-records/DR-0005-sync-stuffing-count-divergence.md.
-//
 // USB 2.0 Spec Rev 2.0 section 7.1.9: "a zero is inserted after every six
 // consecutive ones in the data stream before the data is NRZI encoded.
 // This guarantees at least one transition every seven bit times." Matches
-// verification/usbfs/stuffing.py's `stuff()` bit for bit once the count is
-// open -- see that module's docstring for the stuff-bit-immediately-before-
-// EOP edge case this module's `stuff_pending_after` output exists to let a
-// caller detect without wasting a bit-time (see usb_tx_framer.v).
-//
-// Count at the start of the field: the final SYNC bit is a one and counts
-// toward the first stuffed zero (the ratified FS-CODEC row), so `sof`
-// reopens the run at one and the first payload bit continues it. The
-// master and `stuffing.py` open the count at zero after SYNC.
+// verification/usbfs/stuffing.py's `stuff()` with the default initial run.
+// SG13G2 enables COUNT_SYNC_ONE to include the last SYNC bit per FS-CODEC.
+// `stuff_pending_after` lets the framer detect when EOP needs a preceding
+// stuff bit without wasting a bit-time.
 //
 // Clock domain: 144 MHz oversampling-clock domain (spec/decision-records/
 // 0001, Decision 3), gated by `bit_stb` (the bit-time strobe), same as
@@ -43,16 +33,15 @@
 
 `default_nettype none
 
-module usb_bit_stuffer (
+module usb_bit_stuffer #(
+    parameter COUNT_SYNC_ONE = 1'b0
+) (
     input  wire clk,
     input  wire rst_n,
 
     input  wire bit_stb,             // one-cycle pulse: evaluate this bit-time
     input  wire bypass,              // 1 = stuffing disabled (raw/transparent mode)
-    input  wire sof,                 // pulse (coincident with bit_stb): reopen the
-                                      // consecutive-ones run counter on the final
-                                      // SYNC one -- start of a new packet's
-                                      // stuffable field (post-SYNC)
+    input  wire sof,                 // pulse with bit_stb on the first bit after SYNC
     input  wire bit_in,              // candidate next real bit (LSB-first stream)
 
     output wire bit_out,             // this bit-time's bit in the stuffed domain
@@ -64,9 +53,7 @@ module usb_bit_stuffer (
 );
 
     reg [2:0] run; // consecutive-ones counter, 0..6
-
-    // The final SYNC one opens the field's count.
-    localparam [2:0] SYNC_RUN = 3'd1;
+    localparam [2:0] FIRST_DATA_ONE_RUN = COUNT_SYNC_ONE ? 3'd2 : 3'd1;
 
     wire run_maxed = (run == 3'd6);
     wire do_stuff  = !bypass && !sof && run_maxed;
@@ -82,7 +69,7 @@ module usb_bit_stuffer (
             if (bypass) begin
                 run <= 3'd0;
             end else if (sof) begin
-                run <= bit_in ? (SYNC_RUN + 3'd1) : 3'd0;
+                run <= bit_in ? FIRST_DATA_ONE_RUN : 3'd0;
             end else if (do_stuff) begin
                 run <= 3'd0;
             end else begin

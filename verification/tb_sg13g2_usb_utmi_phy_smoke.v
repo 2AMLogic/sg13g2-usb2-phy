@@ -222,6 +222,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     reg        rx_error_seen = 1'b0;
     reg        rx_error_after_sop = 1'b0;
     reg        rx_sop_passed = 1'b0;
+    reg        rx_waiting_for_fault = 1'b0;
+    reg        rx_fault_reported = 1'b0;
     reg        prev_rxactive = 1'b0;
     real       rxactive_rise_t = 0.0;
     real       rxactive_fall_t = 0.0;
@@ -258,10 +260,16 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             rx_n = rx_n + 1;
         end
         if (RxError) rx_error_seen = 1'b1;
-        if (RxError && rx_sop_passed) rx_error_after_sop = 1'b1;
         if (RxActive && !prev_rxactive) begin
             rxactive_rise_t = t_neg;
             rx_sop_passed = 1'b1;
+        end
+        if (rx_sop_passed && RxError) rx_error_after_sop = 1'b1;
+        // Once the faulty cell starts, only this uninterrupted active
+        // interval may report its error to the controller.
+        if (rx_waiting_for_fault && (RxError || !RxActive)) begin
+            rx_fault_reported = RxActive && RxError;
+            rx_waiting_for_fault = 1'b0;
         end
         if (!RxActive && prev_rxactive) rxactive_fall_t = t_neg;
         prev_rxactive = RxActive;
@@ -526,7 +534,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             check(corrupt_cell > 8, "stuff-violation cell lies inside the packet");
             for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
             rx_n = 0;
-            rx_error_seen = 1'b0;
+            rxactive_rise_t = 0.0;
+            rx_fault_reported = 1'b0;
             @(posedge clk_48m);
             #(CLK_PERIOD_NS * phase_frac);
             wire_trans_n = 0;
@@ -537,6 +546,12 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             for (i = 0; i < seq_n; i = i + 1) begin
                 cell_start[i] = $realtime;
                 cells_started = i + 1;
+                if (i == corrupt_cell) begin
+                    check(rxactive_rise_t > rx_window_start + 7 * BIT_PERIOD_NS &&
+                          rxactive_rise_t < rx_window_start + 10 * BIT_PERIOD_NS &&
+                          RxActive && !RxError, "receiver locked on this SYNC and clear before the seventh one");
+                    rx_waiting_for_fault = 1'b1;
+                end
                 rx_drive(seq[i], BIT_PERIOD_NS);
             end
             rx_window_end = $realtime;
@@ -544,8 +559,9 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             #2;
             rx_window_active = 1'b0;
             check(cell_count[corrupt_cell] == 1, "the seventh consecutive one is recovered once");
-            check(rx_error_seen, "RxError for a stuff violation");
-            $display("RX stuff violation phase %0.2f: cell %0d, RxError=%0b", phase_frac, corrupt_cell, rx_error_seen);
+            check(rx_fault_reported, "fresh RxError while active for this seventh one");
+            rx_waiting_for_fault = 1'b0;
+            $display("RX stuff violation phase %0.2f: cell %0d, RxError=%0b", phase_frac, corrupt_cell, rx_fault_reported);
             #(BIT_PERIOD_NS * 6.0);
         end
     endtask
@@ -562,8 +578,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
     initial begin
         for (i = 0; i < TX_PACKETS; i = i + 1) tx_line_n[i] = 0;
-        tx_bytes[0] = 8'h12; tx_bytes[1] = 8'hFF; tx_bytes[2] = 8'hFF; tx_bytes[3] = 8'hFC;
-        rx_bytes[0] = 8'h5A; rx_bytes[1] = 8'hFF; rx_bytes[2] = 8'hFF; rx_bytes[3] = 8'h03;
+        tx_bytes[0] = 8'hFF; tx_bytes[1] = 8'hFF; tx_bytes[2] = 8'hFF; tx_bytes[3] = 8'hFC;
+        rx_bytes[0] = 8'hFF; rx_bytes[1] = 8'hFF; rx_bytes[2] = 8'hFF; rx_bytes[3] = 8'h03;
         phase_fracs[0] = 0.2; phase_fracs[1] = 0.4; phase_fracs[2] = 0.7;
         for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
 
@@ -631,6 +647,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         rx_run_packet(RX_N, 0.95, 1, 0, 0, 0);
         for (p = 0; p < 3; p = p + 1) rx_run_packet(RX_N, phase_fracs[p], 0, 1, 0, 0);
         rx_run_packet(RX_N, 0.4, 0, 0, 1, 0);
+        // Corrupt a later stuff bit as well as the one just after SYNC.
+        rx_bytes[0] = 8'h5A;
         for (p = 0; p < 3; p = p + 1) begin
             rx_run_stuff_violation(RX_N, phase_fracs[p]);
         end
