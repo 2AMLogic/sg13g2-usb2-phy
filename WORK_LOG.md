@@ -1,0 +1,16 @@
+# Work Log
+
+Chronological record of completed work in this repository, maintained by the Guide role.
+
+Entries are grouped by date, newest first. Each entry references the merged PR or closed issue.
+
+<!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
+
+## Archives
+
+## Entries
+
+### 2026-12-20
+
+- **PR #10**: docs: specify the SG13G2 Full-Speed PHY targets and partition
+- **Issue #1** (closed): Draft SG13G2 USB 2.0 Full-Speed PHY target specification and analog/digital partition boundary (spec/target-spec.md + DR-0001)
