@@ -21,8 +21,8 @@ Adapted: the device bit period is four `clk_48m` cycles (83336 ps) rather than
 GF180's 12 MHz bit-time clock (83334 ps); the receiver inputs are
 `rx_diff`/`rx_dp`/`rx_dm`; reset goes through the shared helper; the grid is the
 three asserted offsets instead of a wider characterization list; and the matrix
-is a pass/fail regression. The harness's "must fail" control is the all-ones
-pattern at an offset far outside the specified window: because every transition
+is a pass/fail regression. The harness's "must fail" control uses long runs of
+ones at an offset far outside the specified window: because every transition
 re-anchors the capture, a line that toggles each cell is nearly rate-insensitive,
 while a six-ones run is the first thing to lose its capture.
 
@@ -41,9 +41,9 @@ Conventions (stated once, used everywhere):
   period from an observed rising edge. At phase 0 the host write and DUT
   rising edge share a simulator time step. Later host edges follow the
   independent bit period.
-* Frame per case: idle J, unstuffed SYNC (KJKJKJKK), payload-only bit stuffing
-  (incl. the #7.1.9 trailing stuff bit), two host bit periods of SE0, one host
-  bit period of J. The PHY treats payload bytes as opaque.
+* Frame per case: idle J, unstuffed SYNC (KJKJKJKK), stuffing counted from the
+  final SYNC one through the payload (including any trailing stuff bit), two
+  host bit periods of SE0, and one of J. The PHY treats payload bytes as opaque.
 * Pass = RxValid only occurs with RxActive, transferred DataIn bytes exactly
   equal the payload, RxActive rises and returns low, and RxError stays low.
 
@@ -90,8 +90,8 @@ PATTERNS = ["ones", "zeros", "mixed"]
 LENGTHS_REDUCED = [1, 8, 64]
 LENGTHS_FULL = [1, 8, 64, 1024]
 # Harness sensitivity control: a host 20% fast closes the sixth cell of a
-# six-ones run before the falling-edge capture reads it, so the all-ones
-# pattern cannot pass. Far outside the specified +/-2500 ppm window.
+# six-ones run before the falling-edge capture reads it, corrupting the
+# long-run control. Far outside the specified +/-2500 ppm window.
 CONTROL_FAST = Fraction(120, 100)
 
 
@@ -121,10 +121,11 @@ def payload_bits(payload):
 
 def host_states(payload):
     """Per-host-bit-period (dp, dm) list: idle, SYNC, payload, SE0 x2, J."""
-    stuffed, _flags = bit_stuff(payload_bits(payload))
-    line = nrzi_encode(byte_bits(SYNC_BYTE) + stuffed)
-    to_dpdm = lambda b: J if b else K
-    return ([J] * IDLE_BITS + [to_dpdm(b) for b in line] + [SE0, SE0, J]), len(stuffed)
+    sync = byte_bits(SYNC_BYTE)
+    stuffed, _flags = bit_stuff(sync + payload_bits(payload))
+    line = nrzi_encode(stuffed)
+    states = [J] * IDLE_BITS + [J if b else K for b in line] + [SE0, SE0, J]
+    return states, len(stuffed) - len(sync)
 
 
 def schedule(states, host_period_ps, t0_ps):
@@ -277,15 +278,17 @@ async def test_stimulus_model(dut):
         for nbytes in (1, 8, 64):
             payload = make_payload(pattern, nbytes)
             states, stuffed_len = host_states(payload)
-            # Ideal-center decode: strip idle, SE0 tail; SYNC; destuff.
+            # Decode between idle and EOP, keeping SYNC in the destuffer history.
             body = states[IDLE_BITS:-3]
             assert all(s in (J, K) for s in body)
             line = [1 if s == J else 0 for s in body]
             decoded = nrzi_decode(line)
             assert decoded[:8] == byte_bits(SYNC_BYTE)
-            data, errs = bit_destuff(decoded[8:])
+            data, errs = bit_destuff(decoded)
             assert not errs
-            assert data == payload_bits(payload), (pattern, nbytes)
+            assert data == byte_bits(SYNC_BYTE) + payload_bits(payload), (pattern, nbytes)
+            if pattern == "ones":
+                assert body[8:17] == [K] * 5 + [J] * 4
             assert len(decoded) - 8 == stuffed_len
             assert states[-3:] == [SE0, SE0, J]
     # Check all transition deadlines against the three wire rates in the spec,
@@ -333,7 +336,7 @@ async def test_missing_sync_terminates(dut):
 @cocotb.test()
 async def test_zero_offset_control(dut):
     """Control: zero offset at a noncoincident phase must match every byte.
-    A failure here means the harness (not the tolerance) is broken."""
+    This also checks the nominal-rate receiver against the wire model."""
     await start_clock(dut)
     for pattern in PATTERNS:
         for nbytes in LENGTHS_REDUCED:
@@ -342,9 +345,17 @@ async def test_zero_offset_control(dut):
             )
             assert 0 < res["sop_phase_ps"] < CLK_PERIOD_PS // 2, res
             assert res["pass"], (pattern, nbytes, res)
-    # Control for the control: the harness must also be able to see a
-    # failure -- a host 20% fast cannot deliver the all-ones pattern.
-    res = await run_case(dut, make_payload("ones", 64), CONTROL_FAST, phase_eighths=2)
+
+
+@cocotb.test()
+async def test_excessive_host_rate_loses_data(dut):
+    """Use the same long runs at both rates to isolate sampling sensitivity."""
+    await start_clock(dut)
+    # The initial zero separates these runs from the final SYNC one.
+    payload = [0xFE] + [0xFF] * 63
+    nominal = await run_case(dut, payload, Fraction(1), phase_eighths=2)
+    assert nominal["pass"], nominal
+    res = await run_case(dut, payload, CONTROL_FAST, phase_eighths=2)
     assert not res["pass"], res
 
 
@@ -405,10 +416,6 @@ async def test_tolerance_matrix(dut):
         for r in results
         if not r["pass"]
     ]
-    assert not failures, (
-        f"{len(failures)} of {len(results)} cases failed: {failures[:10]}"
-    )
-
     out = os.environ.get("USB_RXTOL_OUT")
     if out:
         doc = {
@@ -426,6 +433,10 @@ async def test_tolerance_matrix(dut):
             "cases": results,
         }
         _write_matrix(out, doc)
+
+    assert not failures, (
+        f"{len(failures)} of {len(results)} cases failed: {failures[:10]}"
+    )
 
 
 def _write_matrix(out, doc):

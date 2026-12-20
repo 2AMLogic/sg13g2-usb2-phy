@@ -26,9 +26,11 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 | Device under test | `rtl/usb_utmi_phy.v`, 12 MHz bit-time interface clock, one bit per clock | `rtl/sg13g2_usb_utmi_phy.v`, one 48 MHz reference, four clocks per bit, falling-edge capture |
 | Clock period | 83334 ps (`CLK_PERIOD_PS` in `cocotb_helpers.py`) | 20834 ps DUT reference. The packet bench uses four DUT cycles per bit (83336 ps). The clock bench derives host bit periods from nominal 12 Mb/s. |
 | Receiver and driver ports | `rxdp`/`rxdm`; `txdp`/`txdm`/`txoe` | `rx_diff`/`rx_dp`/`rx_dm`; `tx_en`/`tx_dp`/`tx_dm`, released to idle J when `tx_en` is low |
-| Reset and link inputs | UTMI `Reset`, `OpMode`, `TermSelect`, `XcvrSelect`, `SuspendM`, `trim`, `pu_en` | `rst_n`, `attach_req`, `rpu_en`, `suspend_en`; a shared `reset` helper waits for `TxReady` |
+| Reset and link inputs | UTMI `Reset`, `OpMode`, `TermSelect`, `XcvrSelect`, `SuspendM`, `trim` | The helper drives `rst_n` and `attach_req`. |
+| Control outputs | `pu_en` | The PHY drives `rpu_en` and `suspend_en`. During reset release the helper waits for both `rpu_en` and `TxReady` to read high. |
 | Wire stimulus | One cell per clock | Four clocks per cell in the packet bench; absolute-deadline host in the clock bench |
-| Error semantics | `RxError` pulses during active reception | `RxError` rises with the abort and is held to the next start of packet; a stuff violation or the missing-EOP watchdog ends `RxActive` at once |
+| Stuffing at SYNC | Both benches start a new count at the first payload bit. | Both include the final SYNC one per FS-CODEC. An initial `0xFF` requires a stuffed zero after five payload ones. |
+| Abort and recovery | `RxError` pulses during active reception | Each stuffing and babble control requires at least one sampling edge with `RxActive` and `RxError` high together (IF-BYTE), packet termination, and exact bytes with clear error on the following clean packet. |
 | Clock grid | Recorded for characterization | Every case at 11.970, 12.000 and 12.030 Mb/s must pass. At each rate the first SYNC transition is swept across eight phases of one DUT clock period. |
 | Cases removed | UTMI `Reset` injection, raw `OpMode`, `pu_en`, `trim`, pin inertness | No such port or behaviour on this top |
 | Cases added | — | PID round trip, a corrupted stuffed bit, overlong and missing-EOP controls with recovery |
@@ -39,8 +41,10 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 
 - `reuse.lock.json` carries the upstream SHA-256 of each entry and names this record under `diverged` for the three adapted files.
 - The consumer re-pins to a shared bench revision when one supports the 48 MHz integration and removes this record's divergence entries at that time. Until then the benches are maintained here.
-- The benches remain PDK-independent. The analog transceiver, the pad-level receiver skew seam and the IF-BYTE `RxError` window are not exercised by these benches.
+- The benches cover the digital IF-BYTE error window. The analog transceiver and pad-level receiver skew require separate verification.
 
 ## Evidence
 
 The benches run under Icarus Verilog and cocotb 2.0.1 in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and replay locally with `make -C verification cocotb` ([`verification/README.md`](../../verification/README.md)). The packet bench checks the TX wire cell for cell against the independent model, loops it back through the receiver, and drives the stuffing and babble controls from the model. The clock bench checks the accepted bytes, the `RxActive`/`RxValid` handshake and packet status against a host whose edge deadlines are computed in exact rational arithmetic.
+
+On the integrated RTL at `fddeb327`, the FS-CODEC vectors expose a one-cell-late TX transition and a first RX byte of `0xDF` for a correctly stuffed `0xFF`. All five abort controls recover, but the first error coincides with the first inactive clock in every case. The earlier passing runs and the corrected measurements are recorded together in the [verification log](../../verification/README.md#recorded-runs). RTL repairs are tracked in [#21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) and [#22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22).

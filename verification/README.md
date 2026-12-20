@@ -72,26 +72,24 @@ is a whole picosecond. The smoke and packet benches use four DUT clocks per
 bit, or 83336 ps. The clock-tolerance bench derives host deadlines from the
 exact nominal 12 Mb/s period and applies offsets of −2500, 0 and +2500 ppm.
 
-Packet bench, 17 tests:
+The packet bench runs 18 tests.
 
 - Reset state; the SYNC cells K,J,K,J,K,J,K,K; an EOP tail of SE0, SE0, J with
   the line at idle J afterwards.
 - Loopback of one byte, of a stuffing-heavy payload, of a payload opening with
-  a run of ones (the stuffing scope starts after SYNC), of a payload ending on
+  a run of ones (the count includes the final SYNC one), of a payload ending on
   six ones (the trailing stuff bit is sent and removed), and of packets opening
-  with the NAK, ACK, STALL and DATA0 PIDs. Every TX packet's wire cells equal
-  the model, SYNC through EOP; every byte is accepted on its own rising edge;
-  the received bytes equal the sent bytes with no `RxError`.
+  with the NAK, ACK, STALL and DATA0 PIDs. The bench compares TX cells against
+  the model from SYNC through EOP and checks each byte transfer.
 - Two packets back to back: two wire packets, two receive packets with
   `RxActive` low between them.
 - A malformed SYNC never raises `RxActive` or `RxValid`.
-- Independently driven wire frames: a correct one is received exactly with
-  `LineState` following every cell; a stuffed 0 that is deleted, driven as a 1
-  inside a byte, or driven as a 1 in the trailing position raises `RxError`
-  six clocks after the violating cell begins, drops `RxActive` on the same
-  clock, delivers only the complete payload bytes, holds the error, and the
-  next packet is exact with the error cleared at its start of packet. Idle J
-  alone raises nothing.
+- Independent RX stimulus includes a literal first byte of `0xFF`. After SYNC
+  the wire must show five K cells, then four J cells. The K-to-J transition
+  is the stuffed zero. TX is checked against the same literal cells.
+- A missing, corrupted mid-byte, or corrupted trailing stuff bit must raise
+  `RxError` while `RxActive` is high. The bench checks the bytes before the
+  abort, termination, and exact recovery on the next packet.
 - Babble: a correctly stuffed stream of 2200 bytes is cut by the missing-EOP
   watchdog; a short body followed by idle J with no EOP is aborted as a stuff
   violation once the idle decodes as a seventh one. Each holds `RxActive` for
@@ -104,8 +102,9 @@ eighths of one DUT clock period from a rising edge. The scoreboard rejects
 `RxValid` outside `RxActive`, corrupt, truncated or extra bytes, missing SYNC,
 stuck `RxActive` and `RxError`. Idle J without SYNC terminates and scores as a
 failure. The zero-offset control starts SYNC between a rising and falling edge
-and passes every pattern. A host 20% fast fails the ones pattern. The matrix
-asserts that all 216 cases pass.
+and checks every pattern. A separate control drives the same long runs at
+nominal rate and 20% fast, requiring a pass and a failure respectively.
+The matrix requires all 216 cases to pass.
 
 `USB_RXTOL_GRID=full` adds 1024-byte packets to the matrix and
 `USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON, including
@@ -137,3 +136,15 @@ cases on Icarus Verilog 13.0 with cocotb 2.0.1. The matrix recorded 72 passing
 cases and eight distinct SYNC start phases at each host rate. A scratch RTL
 build that dropped `RxActive` on every `RxValid` failed all 216 clock cases
 and reported `rx_valid_outside_active`.
+
+**2026-12-20, after the EE review.** The preceding runs used a fresh stuffing
+count after SYNC and accepted an error first visible after packet completion.
+The corrected checks supersede those results for FS-CODEC and IF-BYTE. With
+the RTL at `fddeb327` (identical on main at `c010415`), Icarus 13.0 and
+cocotb 2.0.1, `make -C verification cocotb` ran both modules and failed.
+
+| Check | Observed on the pinned RTL |
+|---|---|
+| First `0xFF` after SYNC | TX emits six K cells followed by three J cells. The required first transition is one cell earlier. Independent RX stimulus with five K cells followed by four J cells delivers `0xDF`. [FS-CODEC issue #21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) |
+| IF-BYTE abort window | All five controls had zero clocks with both `RxActive` and `RxError` high. In each case the first asserted error coincided with completion. The next clean packet delivered the expected bytes with clear error. [IF-BYTE issue #22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22) |
+| Suite totals | 11/18 packet tests and 4/6 clock tests passed. The zero-offset control failed on the first all-ones byte. In the matrix, all 72 all-ones cases reported a corrupt byte. The other 144 cases passed across all three rates and all eight phases. |

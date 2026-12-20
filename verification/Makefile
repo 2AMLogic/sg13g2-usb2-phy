@@ -36,11 +36,11 @@ COCOTB_MODULES := test_usb_utmi_phy test_usb_rx_clock_tolerance
 cocotb:
 	@command -v cocotb-config >/dev/null 2>&1 || { \
 		echo "cocotb-config not on PATH: install cocotb 2.0.1 (python3 -m pip install cocotb==2.0.1), see verification/README.md" >&2; exit 1; }
-	@set -e; for m in $(COCOTB_MODULES); do \
+	@status=0; for m in $(COCOTB_MODULES); do \
 		echo "== cocotb $$m"; \
 		$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) \
-			COCOTB_MODULE=$$m sim; \
-	done
+			COCOTB_MODULE=$$m sim || status=1; \
+	done; exit $$status
 
 ifneq ($(COCOTB_MODULE),)
 COCOTB_TOPLEVEL      := sg13g2_usb_utmi_phy

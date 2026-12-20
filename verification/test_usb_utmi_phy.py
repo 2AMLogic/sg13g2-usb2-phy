@@ -12,11 +12,9 @@ wire-level input on `rx_diff`/`rx_dp`/`rx_dm` -> `DataIn[7:0]`/`RxValid`/
 Kept from the master: the self-loopback technique (each clock's driven wire is
 mirrored onto the receiver inputs, so the module under test is the real top and
 no second copy of it exists); the byte-level `TxValid`/`TxReady` convention of
-reading `ready` before the edge it governs; the wire-level expectations from
-the independent `usb_bit_model`, whose stuffing scope starts fresh at the
-first post-SYNC bit (SYNC is framing and is never bit-stuffed); the directed
-payload of every loopback case; and the independently driven wire frames for
-the stuffing-error cases, since TX can only emit correctly stuffed frames.
+reading `ready` before the edge it governs; the independent `usb_bit_model`;
+the directed loopback payloads; and the independently driven wire frames for
+the stuffing-error cases.
 
 Adapted to the SG13G2 integration:
 
@@ -26,9 +24,8 @@ Adapted to the SG13G2 integration:
   `txoe` become `tx_en`/`tx_dp`/`tx_dm`, released to idle J when `tx_en` is
   low; `rst_n` and `attach_req` replace UTMI `Reset`, `TermSelect` and the
   other link inputs this top does not have.
-* Error semantics of the delivered RTL (IF-BYTE; `rtl/README.md`): `RxError`
-  is held from the abort until the next start of packet, not pulsed, and a
-  bit-stuff violation or the missing-EOP watchdog ends `RxActive` at once.
+* FS-CODEC includes the final SYNC one in the stuffing count. IF-BYTE
+  requires the controller to sample RxError during the affected packet.
 * Removed, because the top has no such port or behaviour: UTMI `Reset`
   injection, raw `OpMode`, `pu_en`/`TermSelect`, `trim` and pin inertness.
 * Added: a PID round trip, a corrupted (not only deleted) stuffed bit, and the
@@ -95,22 +92,21 @@ def _line_to_cell(line_bit):
     return J if line_bit else K
 
 
+def _stuffed_payload(payload):
+    """Stuff SYNC and data as one stream, then return the post-SYNC bits and flags."""
+    bits, flags = bit_stuff(SYNC_BITS + _byte_to_bits_list(payload))
+    return bits[len(SYNC_BITS) :], flags[len(SYNC_BITS) :]
+
+
 def _expected_wire(payload_bytes):
-    """(dp,dm) cells for SYNC + payload: SYNC unstuffed, the payload bit
-    stuffed with a run counter that starts fresh at the first post-SYNC bit,
-    both as one NRZI stream from the idle-J reference. No EOP tail."""
-    stuffed, _flags = bit_stuff(_byte_to_bits_list(payload_bytes))
-    return [_line_to_cell(b) for b in nrzi_encode(SYNC_BITS + stuffed)]
+    """SYNC and stuffed payload as NRZI cells starting from idle J."""
+    body, _ = _stuffed_payload(payload_bytes)
+    return [_line_to_cell(b) for b in nrzi_encode(SYNC_BITS + body)]
 
 
 def _tx_full_wire(payload_bytes):
     """Model wire cells for one packet: SYNC + stuffed payload + EOP tail."""
     return _expected_wire(payload_bytes) + EOP_CELLS
-
-
-def _good_body(payload):
-    stuffed, _flags = bit_stuff(_byte_to_bits_list(payload))
-    return stuffed
 
 
 def _rx_frame_cells(body_bits, eop=True):
@@ -169,7 +165,7 @@ def _bad_body(payload, fault, where):
     #7.1.9 stuffed bit that ends the packet). The violating index is that of
     the seventh consecutive one in the resulting stream.
     """
-    stuffed, flags = bit_stuff(_byte_to_bits_list(payload))
+    stuffed, flags = _stuffed_payload(payload)
     if where == "mid":
         pos = flags.index(True)
         assert pos < len(stuffed) - 1, "payload must owe a mid-packet stuff bit"
@@ -182,7 +178,7 @@ def _bad_body(payload, fault, where):
         body = stuffed[:pos] + stuffed[pos + 1 :]
     else:
         body = stuffed[:pos] + [1] + stuffed[pos + 1 :]
-    ones = 0
+    ones = SYNC_BITS[-1]
     for i, bit in enumerate(body):
         ones = ones + 1 if bit else 0
         if ones == 7:
@@ -390,58 +386,35 @@ def _assert_rx_terminated(trace, what):
     )
 
 
-async def _assert_clean_packet(dut, payload, what, inherited_error=False):
-    """Drive a correct independent wire frame and require the exact bytes, no
-    RxError inside the packet, a rising and promptly falling RxActive. With
-    `inherited_error`, RxError reads high before the start of packet (held
-    from an earlier abort) and clears exactly when RxActive rises."""
-    trace = await _drive_rx_frame(dut, _good_body(payload))
+async def _assert_clean_packet(dut, payload, what, after_abort=False):
+    """Drive a correctly stuffed frame, check its bytes, EOP and packet status."""
+    body, _ = _stuffed_payload(payload)
+    trace = await _drive_rx_frame(dut, body)
     assert trace["bytes"] == payload, f"{what}: bytes {trace['bytes']} != {payload}"
     assert any(trace["active"]), f"{what}: RxActive never asserted"
     _check_handshake(trace, what)
     _assert_rx_terminated(trace, what)
-    sop = trace["active"].index(1)
-    if inherited_error:
-        assert trace["error"][0] == 1, (
-            f"{what}: RxError was not held from the aborted packet"
-        )
-        assert all(trace["error"][:sop]), (
-            f"{what}: RxError cleared before the start of packet"
-        )
-        assert not any(trace["error"][sop:]), f"{what}: RxError inside the clean packet"
-    else:
-        assert not any(trace["error"]), f"{what}: RxError on a clean packet"
+    # An earlier abort can leave RxError asserted in idle. From SOP onward
+    # the controller must see a clean recovery packet.
+    start = trace["active"].index(1) if after_abort else 0
+    assert not any(trace["error"][start:]), f"{what}: RxError on a clean packet"
     return trace
 
 
-def _assert_abort(trace, violating_cell, expected_bytes, what):
-    """Common expectations of a negative control: RxError rises a fixed few
-    clocks after the violating cell, RxActive falls on the same clock, the
-    error is held, nothing re-locks and no further byte is delivered."""
-    error = trace["error"]
-    rises = [i for i, e in enumerate(error) if e]
-    assert rises, f"{what}: RxError never asserted"
-    first = rises[0]
-    assert all(error[first:]), (
-        f"{what}: RxError did not stay high until the next packet"
-    )
-    latency = first - CLKS_PER_BIT * violating_cell
-    assert latency == STATUS_CLOCKS, (
-        f"{what}: RxError rose {latency} clocks after the violating cell began, "
-        f"expected the {STATUS_CLOCKS}-clock status chain"
-    )
+async def _check_abort_and_recovery(dut, trace, recovery, what):
+    """Check recovery even when the preceding abort missed its IF-BYTE window."""
+    await _assert_clean_packet(dut, recovery, f"{what} recovery", after_abort=True)
     active = trace["active"]
-    assert active[first] == 0 and active[first - 1] == 1, (
-        f"{what}: RxActive did not fall with RxError"
+    assert any(active), f"{what}: RxActive never asserted"
+    sop = active.index(1)
+    assert 0 in active[sop:], f"{what}: aborted packet did not terminate"
+    end = active.index(0, sop)
+    assert not any(active[end:]), f"{what}: the aborted frame re-activated RxActive"
+    _check_handshake(trace, what)
+    assert any(trace["error"][sop:end]), (
+        f"{what}: no active clock with RxError (first error at clock "
+        f"{trace['error'].index(1)}, RxActive fell at {end}); next packet recovered"
     )
-    assert not any(active[first:]), f"{what}: the aborted frame re-activated RxActive"
-    assert trace["bytes"] == expected_bytes, (
-        f"{what}: bytes before the abort {trace['bytes']} != {expected_bytes}"
-    )
-    assert all(c < first for c in trace["byte_clocks"]), (
-        f"{what}: a byte was delivered after the abort"
-    )
-    return first
 
 
 # ---------------------------------------------------------------------------
@@ -552,23 +525,36 @@ async def test_loopback_multi_byte_with_stuffing(dut):
 
 
 @cocotb.test()
-async def test_loopback_leading_ones_payload_canonical_stuff_scope(dut):
-    """The canonical stuffing scope, where it is observable: a payload opening
-    with a run of 1s stuffs after the SIXTH payload one, not after five (a
-    SYNC run carry-through). A 0xFF first byte opens with eight 1s, so the
-    stuff position lands inside it."""
+async def test_loopback_leading_ones_counts_final_sync_one(dut):
+    """For 0xFF, the final SYNC K and five data ones are followed by a J."""
     await start_clock(dut)
     await reset(dut)
 
     payload = [0xFF, 0x00]
     trace = await _drive_packets(dut, [payload], _cycles_for(payload))
+    (cells,) = _tx_packets(trace)
+    assert cells[8:17] == [K] * 5 + [J] * 4, (
+        f"TX 0xFF after SYNC: expected the stuffed transition at body cell 5 "
+        f"(zero-based), got {cells[8:17]}"
+    )
+    assert cells == _tx_full_wire(payload), "TX wire differs from FS-CODEC"
     assert trace["bytes"] == payload, f"round trip mismatch: {trace['bytes']}"
     assert not any(trace["error"]), "RxError asserted on a clean packet"
 
-    (cells,) = _tx_packets(trace)
-    assert cells == _tx_full_wire(payload), (
-        "wire trace disagrees with the canonical (fresh-at-PID) stuffing scope"
-    )
+
+@cocotb.test()
+async def test_rx_leading_ones_counts_final_sync_one(dut):
+    """Drive the literal 0xFF wire vector independently of TX and the bit model."""
+    await start_clock(dut)
+    await reset(dut)
+
+    sync = [K, J, K, J, K, J, K, K]
+    cells = [J] * IDLE_LEAD_CELLS + sync + [K] * 5 + [J] * 4 + EOP_CELLS
+    trace = await _drive_rx_cells(dut, cells + [J] * IDLE_TAIL_CELLS)
+    _check_handshake(trace, "RX 0xFF")
+    assert trace["bytes"] == [0xFF], f"RX 0xFF after SYNC: got {trace['bytes']}"
+    assert not any(trace["error"]), "RxError on the FS-CODEC wire vector"
+    _assert_rx_terminated(trace, "RX 0xFF")
 
 
 @cocotb.test()
@@ -617,7 +603,7 @@ async def test_loopback_pid_packets_round_trip(dut):
         )
         # Decode the first body byte back off the wire: NRZI from the last
         # SYNC level, then destuff.
-        level, ones, decoded = 0, 0, []
+        level, ones, decoded = 0, SYNC_BITS[-1], []
         for cell in cells[8 : -len(EOP_CELLS)]:
             bit = 1 if (cell == J) == (level == 1) else 0
             level = 1 if cell == J else 0
@@ -717,10 +703,8 @@ async def test_rx_bad_stuff_bit_raises_rxerror_and_recovers(dut, case):
     """A stuffed 0 that is missing (deleted) or corrupted (driven as a 1)
     inside a byte, or corrupted at the packet's trailing stuff bit: the
     decoded stream carries a seventh consecutive one while RxActive is high.
-    RxError must rise a fixed few clocks later, RxActive must fall with it and
-    stay low (no false re-lock on the remainder), the error is held, and the
-    next clean packet must receive exact bytes with the error cleared at its
-    start of packet."""
+    The abort must report RxError during the active packet and allow the
+    next clean packet through with the error cleared."""
     await start_clock(dut)
     await reset(dut)
 
@@ -733,15 +717,14 @@ async def test_rx_bad_stuff_bit_raises_rxerror_and_recovers(dut, case):
     )
 
     trace = await _drive_rx_cells(dut, cells)
-    first = _assert_abort(trace, violating_cell, payload[: violating // 8], case)
-    dut._log.info(
-        f"{case}: violating cell {violating_cell}, RxError {first - CLKS_PER_BIT * violating_cell} "
-        f"clocks later, {len(trace['bytes'])} byte(s) before the abort, held for "
-        f"{len(trace['error']) - first} clocks of EOP and idle"
+    assert any(trace["error"]), f"{case}: RxError never asserted"
+    first = trace["error"].index(1)
+    assert first >= CLKS_PER_BIT * violating_cell, f"{case}: RxError before violation"
+    assert trace["bytes"] == payload[: violating // 8], (
+        f"{case}: unexpected bytes before the abort {trace['bytes']}"
     )
-
-    # Recovery: nothing leaks into the following clean packet.
-    await _assert_clean_packet(dut, recovery, f"{case} recovery", inherited_error=True)
+    assert all(c < first for c in trace["byte_clocks"]), f"{case}: byte after abort"
+    await _check_abort_and_recovery(dut, trace, recovery, case)
 
 
 @cocotb.test()
@@ -796,23 +779,23 @@ async def test_rx_babble_terminates_and_recovers(dut, kind):
     watchdog, MAX_PACKET_CYCLES clocks after the start of packet. Missing EOP:
     a short body after which the line returns to idle J is aborted as a stuff
     violation within one run of ones, because the idle level decodes as the
-    seventh one. In both, RxError rises and RxActive falls on the same clock,
-    the bytes delivered before the cut are the payload prefix and nothing
-    follows, the error is held, and the next clean packet is received exactly
-    with the error cleared at its start of packet."""
+    seventh one. In both, the controller must see RxError during the packet,
+    receive only the payload prefix before the cut, and receive the next
+    clean packet exactly."""
     await start_clock(dut)
     await reset(dut)
 
     if kind == "overlong":
         # Runs of ones never decode to SYNC, so nothing can re-lock after the
         # cut. 2200 bytes is about 20500 cells, well past the 16667-cell watchdog.
-        payload = [0xFF] * 2200
+        # Start with a zero to isolate the watchdog from the SYNC-count test.
+        payload = [0xFE] + [0xFF] * 2199
         tail = EOP_CELLS + [J] * IDLE_TAIL_CELLS
     else:
         tail = [J] * 24
         payload = [0x5A, 0xFF, 0x00, 0x81]
 
-    body, flags = bit_stuff(_byte_to_bits_list(payload))
+    body, flags = _stuffed_payload(payload)
     head = _rx_frame_cells(body, eop=False)
     # After the cut the framer searches the remaining cells for SYNC: none may
     # match, or the aborted packet could re-lock and clear its own error. The
@@ -828,14 +811,6 @@ async def test_rx_babble_terminates_and_recovers(dut, kind):
     assert rises, f"{kind}: RxError never asserted"
     first = rises[0]
     sop = trace["active"].index(1)
-    assert all(error[first:]), (
-        f"{kind}: RxError did not stay high until the next packet"
-    )
-    active = trace["active"]
-    assert active[first] == 0 and active[first - 1] == 1, (
-        f"{kind}: RxActive did not fall with RxError"
-    )
-    assert not any(active[first:]), f"{kind}: RxActive re-rose after the abort"
     assert all(c < first for c in trace["byte_clocks"]), (
         f"{kind}: a byte was delivered after the abort"
     )
@@ -880,6 +855,4 @@ async def test_rx_babble_terminates_and_recovers(dut, kind):
             f"after the last payload cell, with all {delivered} bytes delivered"
         )
 
-    await _assert_clean_packet(
-        dut, BABBLE_RECOVERY, f"{kind} recovery", inherited_error=True
-    )
+    await _check_abort_and_recovery(dut, trace, BABBLE_RECOVERY, kind)
