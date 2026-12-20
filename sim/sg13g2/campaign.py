@@ -19,6 +19,7 @@ failure rather than dropping it.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as _dt
 import gzip
 import hashlib
@@ -47,6 +48,7 @@ from harness.evidence import BaseExtensions
 from harness.pdk import PdkNotFound
 from harness.report import (
     EVIDENCE_DIR,
+    analyze_results,
     build_record,
     finalize_bundle,
     git_provenance,
@@ -59,9 +61,8 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze, load
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, OUTPUTS, REQUIRED, evaluate
+from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, REQUIRED, evaluate
 from sg13g2.deck import compose_deck
-from sg13g2.extract import MeasurementError
 from sg13g2.pdk import find_sg13g2_pdk
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -163,7 +164,7 @@ def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[
             problems.append("missing outputs: " + ", ".join(unit["missing_outputs"]))
         try:
             measurements.update(extractor(unit_dir))
-        except (MeasurementError, OSError, ZeroDivisionError) as exc:
+        except (ValueError, OSError, ZeroDivisionError) as exc:
             problems.append(f"extraction: {exc}")
         nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
         if nonfinite:
@@ -198,12 +199,15 @@ def export_metrics(bundle: Path, experiment: str, results) -> Path:
 
     names = list(LIMITS[experiment])
     path = bundle / "metrics.csv"
-    with path.open("w") as handle:
-        handle.write("corner_id,status," + ",".join(names) + "\n")
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["corner_id", "status", "verdict", *names], lineterminator="\n")
+        writer.writeheader()
         for result in results:
-            row = [result.point.corner_id, result.status]
-            row += [repr(result.measurements[name]) if name in result.measurements else "" for name in names]
-            handle.write(",".join(row) + "\n")
+            row = {"corner_id": result.point.corner_id, "status": result.status, "verdict": "error"}
+            if result.status == "ok":
+                row["verdict"] = "fail" if evaluate(experiment, result.measurements) else "pass"
+                row.update({name: result.measurements[name] for name in names})
+            writer.writerow(row)
     return path
 
 
@@ -231,6 +235,21 @@ def archive_points(bundle: Path, points) -> Path | None:
         target = bundle / name
         shutil.rmtree(target) if target.is_dir() else target.unlink()
     return archive
+
+
+def report_disposable(tb, points, results) -> int:
+    """Grade a no-write run with the harness analysis used by build_record."""
+    analysis = analyze_results(tb, points, results)
+    failures = analysis["failures"]
+    for failure in failures:
+        print(f"FAIL {failure['at']}: {failure['measurement']} {failure['kind']} "
+              f"limit={failure['limit']} got={failure['value']}", file=sys.stderr)
+    for result in results:
+        if result.status != "ok":
+            print(f"ERROR {result.point.corner_id}: {result.message}", file=sys.stderr)
+    complete = analysis["reconciliation"]["complete"] and analysis["n_ok"] == len(points)
+    print(f"{analysis['n_ok']}/{len(points)} completed, {len(failures)} limit violations")
+    return 0 if complete and not failures else 1
 
 
 def run(
@@ -281,7 +300,7 @@ def run(
         record_id, bundle = reserve_record_id(REPO_ROOT, tb.experiment_dir, started, git)
         work_root = bundle / "_batch"
     else:
-        work_root = tb.experiment_dir / "_build" / f"nowrite-{started.strftime("%Y%m%dT%H%M%S")}-{time.time_ns() % 1000:03d}"
+        work_root = tb.experiment_dir / "_build" / f"nowrite-{time.time_ns()}"
     freeze(tb, work_root / "frozen")
     deck_dir = work_root / "decks"
     outdir = work_root / "units"
@@ -301,15 +320,10 @@ def run(
         report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write)
     units = {unit["id"]: unit for unit in report.get("units", [])}
     results = collect(tb, points, units, outdir, bundle)
-    if bundle is not None and len(points) > MAX_INLINE_POINTS:
+    if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
         export_metrics(bundle, tb.experiment, results)
     if record_id is None:
-        failures = [(r.point.corner_id, evaluate(tb.experiment, r.measurements), r.message) for r in results if r.status != "ok"]
-        bad = [r for r in results if r.status != "ok"]
-        print(f"{len(results) - len(bad)}/{len(results)} points ok; klt status {report.get('status')}")
-        for result in bad:
-            print(f"FAIL {result.point.corner_id}: {result.message}", file=sys.stderr)
-        return 0 if not bad else 1
+        return report_disposable(tb, points, results)
 
     remote = report.get("environment") or {}
     extra = {
@@ -322,13 +336,15 @@ def run(
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
-    extensions = replace(tb.evidence, extra=extra, notes=[*(tb.evidence.notes), *(notes or [])])
+    evidence_notes = [*tb.evidence.notes, *(notes or [])]
+    if len(points) > MAX_INLINE_POINTS:
+        evidence_notes.append(f"Original unit IDs and verdicts are in {EVIDENCE_DIR}/{record_id}/metrics.csv. "
+                              "points.tar.gz contains the per-unit decks and logs.")
+    extensions = replace(tb.evidence, extra=extra, notes=evidence_notes)
     wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
     for result in results:
         result.deck_path = bundle / result.deck
         result.log_path = bundle / result.log
-    if len(points) > MAX_INLINE_POINTS:
-        notes = [*(notes or []), f"Per-point decks, logs and waveform files are archived in {EVIDENCE_DIR}/{record_id}/points.tar.gz under their corner ids"]
     record = build_record(
         tb, pdk, points, results, ngspice, REPO_ROOT, record_id, started.isoformat(), wall,
         claim=tb.claim, supersedes=supersedes, subset_reason=subset_reason, git=git,
@@ -354,9 +370,62 @@ def _floats(text: str | None) -> list[float] | None:
     return [float(part) for part in text.split(",")] if text else None
 
 
+def binding_margin(group, metrics):
+    """Smallest signed clearance to a limit, with its metric and bound."""
+    prefixes, bounds = {
+        "TX-DC": (("voh_", "vol_"), ("min", "max")),
+        "TX-Z": (("z_", "iv_"), ("min", "max")),
+        "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
+        "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
+    }[group]
+    margins = []
+    for name, limits in LINE_DRIVE_LIMITS.items():
+        if not name.startswith(prefixes):
+            continue
+        for bound in bounds:
+            if bound in limits:
+                limit = limits[bound]
+                gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
+                # DC limits share volts. Else use relative clearance, with
+                # Fig. 7-4 excess already expressed as a fraction of current.
+                scale = 1 if group == "TX-DC" or limit == 0 else abs(limit)
+                margins.append((gap / scale, name, bound))
+    return min(margins)
+
+
+def resolve_bindings(populations, bundle: Path):
+    """Pin each binding population to the least margin on a corrected full grid."""
+    tb = load(SIM_DIR / "tx-line-drive")
+    frozen = bundle / "_batch/frozen"
+    for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
+                           (frozen / tb.netlist.name, tb.captured_netlist()),
+                           (bundle / DUT_PATH.name, DUT_PATH.read_bytes())):
+        if path.read_bytes() != expected:
+            raise CampaignError(f"{path} differs from the current TX fixture or DUT")
+    points = build_points(tb, None, None, None)
+    with (bundle / "metrics.csv").open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    by_id = {row["corner_id"]: row for row in rows}
+    if (len(rows) != len(points) or any(row["status"] != "ok" for row in rows)
+            or set(by_id) != {p.corner_id for p in points}):
+        raise CampaignError("binding selection requires a completed full TX PVT grid")
+    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in LINE_DRIVE_LIMITS})
+                for point in points]
+    if any(not math.isfinite(v) for _, metrics in measured for v in metrics.values()):
+        raise CampaignError("binding grid has a nonfinite measurement")
+    for pop in populations:
+        group = pop.get("binding")
+        if group:
+            margin, point = min(((binding_margin(group, m), p) for p, m in measured),
+                                key=lambda pair: pair[0])
+            gap, name, bound = margin
+            pop.update(corner=point.corner.name, temp_c=point.temp_c, vdd33=point.vdd,
+                       source=f"{bundle.name}: {point.corner_id}, {name} {bound}, margin {gap:.6g}")
+
+
 def mismatch(
     experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
-    label: str = "",
+    label: str = "", binding_grid: Path | None = None,
 ) -> int:
     """Monte-Carlo populations of ``config_path`` through the same gate.
 
@@ -371,10 +440,15 @@ def mismatch(
     """
     sg_corners.register_corners()
     config = json.loads(config_path.read_text())
+    populations = [p for p in config["populations"] if not label or p["label"] == label]
+    if not populations:
+        raise CampaignError(f"unknown population label {label!r}")
+    if binding_grid is not None and any("binding" in p for p in populations):
+        resolve_bindings(populations, binding_grid)
+    if any("corner" not in p for p in populations):
+        raise CampaignError("supply --binding-grid with the corrected 45-point line-drive bundle")
     rc = 0
-    for population in config["populations"]:
-        if label and population["label"] != label:
-            continue
+    for population in populations:
         corner = resolve_corners([population["corner"]])[0]
         mm = sg_corners.mismatch_corner(corner)
         temp = float(population["temp_c"])
@@ -397,7 +471,8 @@ def mismatch(
             subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
                    f"seeds {first}..{first + count - 1}, mm_en {mm_en}, rser_scale {scale}"],
-            extra={"Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
+            extra={**({"Binding grid": population["source"]} if "source" in population else {}),
+                   "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
                    "Sample count": str(count), "mm_en": str(mm_en), "rser_scale": repr(scale)},
         )
     return rc
@@ -428,7 +503,8 @@ def main(argv: list[str] | None = None) -> int:
     p_mc.add_argument("--no-write", action="store_true")
     p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
-    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label))
+    p_mc.add_argument("--binding-grid", type=Path, help="completed tx-line-drive corners/<record-id> bundle")
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label, binding_grid=a.binding_grid))
     args = parser.parse_args(argv)
     try:
         return args.func(args)

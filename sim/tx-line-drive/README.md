@@ -7,10 +7,11 @@ D+/D− crossover, monotonicity).
 
 ## Fixture
 
-Per line: 50 pF to ground and a 15 kΩ pull-down to ground (the host
-termination). D+ also carries the 1.5 kΩ pull-up to 3.6 V, so V_OL on D+ is
-measured against it. A second transient repeats the stimulus with the
-Table 7-7 note loads (14.25 kΩ to ground, 1.425 kΩ to 3.6 V).
+For TX-DC, each pad sees only the load for its driven state. Four operating
+points cover J and K with the nominal loads (15 kΩ to ground when high,
+1.5 kΩ to 3.6 V when low) and the table-note loads (14.25 kΩ and 1.425 kΩ).
+The load controls are zero during the four TX-Z current sweeps. The TX-EDGE
+transient has 50 pF and 15 kΩ to ground on each pad and the 1.5 kΩ D+ pull-up.
 
 ## Stimulus
 
@@ -23,12 +24,13 @@ one K→J differential transitions.
 
 | Metric | Definition |
 |---|---|
-| `voh_*`, `vol_*` | median pad level over the 20 ns before each state's end; `*_note` from the table-note transient |
-| `z_hi_*`, `z_lo_*` | least-squares dV/dI of a forced pad-current sweep, 0 to 8 mA loading a driven-high line and 0 to −8 mA injected into a driven-low line, 0.5 mA steps |
+| `voh_*`, `vol_*` | operating-point voltage under the state-dependent load, including a separate `*_note` reading |
+| `z_hi_*`, `z_lo_*` | fitted output impedance from zero to 8 mA on each isolated pad |
+| `iv_hi_*_excess`, `iv_lo_*_excess` | worst signed fractional excess outside the USB 2.0 Fig. 7-4 envelope, normalized to the unloaded swing on that pad. A positive value fails. The comparison interpolates the 0.25 mA steps at the envelope knees and ends at 30% of unloaded swing or 10.71 mA/V |
 | `t_<line>_<transition>` | 10–90 % of the settled swing, linear interpolation, `wrdata` at 0.25 ns |
 | `rf_ratio_*_min/max` | every rise/fall pair of one line; 0.90–1.11 (Table 7-9 ratio) |
 | `xc_*` | voltage where D+ and D− cross on a differential transition |
-| `reversal_frac_max` | largest step against the edge direction between the 10 % and 90 % crossings, as a fraction of the swing |
+| `reversal_frac_max` | largest excursion from a preceding extremum against the edge direction between the 10 % and 90 % crossings, as a fraction of the swing |
 | `st_<device>_<term>_min/max` | terminal stress (V_DS, V_GS, V_GD) extremes of each output device over the transient, including the released tail |
 
 Replay: `python3 -m sg13g2.campaign run tx-line-drive` from `sim/` (see

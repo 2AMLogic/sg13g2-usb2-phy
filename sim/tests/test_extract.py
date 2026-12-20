@@ -20,6 +20,9 @@ from sg13g2.extract import (
     crossover,
     edge,
     incremental_impedance_ohms,
+    iv_envelope_excess,
+    value_at,
+    worst_pad_impedance,
     level,
     slope_ohms,
 )
@@ -80,6 +83,17 @@ class EdgeTests(unittest.TestCase):
         item = edge(T, trace, 150.0)
         swing = abs(item.v_after - item.v_before)
         self.assertGreater(item.max_reversal / swing, 0.02)
+
+    def test_gradual_reversal_is_independent_of_sampling_and_polarity(self):
+        times = [0, 50, 55, 60, 68, 120]
+        volts = [0, 0, 2.0, 1.6, 3.3, 3.3]
+        for step in (0.1, 0.25, 0.5):
+            t = [i * step for i in range(round(120 / step) + 1)]
+            v = [value_at(times, volts, time) for time in t]
+            for trace in (v, [3.3 - sample for sample in v]):
+                item = edge(t, trace, 50)
+                self.assertAlmostEqual(item.max_reversal, 0.4)
+                self.assertGreater(item.max_reversal / 3.3, 0.02)
 
     def test_missing_edge_is_an_error(self):
         flat = [VDD] * len(T)
@@ -144,6 +158,7 @@ class GateTests(unittest.TestCase):
             metrics[name] = level(T, vp, 280.0) if "_p" in name else level(T, vm, 130.0)
         for name in ("z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m"):
             metrics[name] = 34.0
+            metrics[name.replace("z_", "iv_") + "_excess"] = -0.1
         benches._ratio_metrics(metrics, ("t_p_kj", "t_p_se0j"), ("t_p_jk", "t_p_jse0"), "p")
         benches._ratio_metrics(metrics, ("t_m_jk", "t_m_se0k"), ("t_m_kj", "t_m_kse0"), "m")
         self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
@@ -160,6 +175,34 @@ class GateTests(unittest.TestCase):
 
 
 class PadSweepTests(unittest.TestCase):
+    def test_worst_released_impedance_catches_a_local_clamp(self):
+        v = [i / 10 for i in range(37)]
+        current = [x / 1e6 + max(x - 3.4, 0) / 140 for x in v]
+        self.assertLess(worst_pad_impedance(v, current), 140)
+        self.assertGreater(incremental_impedance_ohms(v, current, 0.5, 2.5), 300000)
+        with self.assertRaises(MeasurementError):
+            worst_pad_impedance(v[:-1], current[:-1])
+        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 300000, "rin_m": 300000}))
+
+    def test_iv_envelope_checks_interior_points_and_coverage(self):
+        i = [k * 0.00025 for k in range(161)]
+        for high in (False, True):
+            sign = 1 if high else -1
+            current = [sign * amps for amps in i]
+            volts = [(3.3 if high else 0) - 34 * amps for amps in current]
+            self.assertLess(iv_envelope_excess(current, volts, 3.3, high=high), 0)
+            with self.assertRaises(MeasurementError):
+                iv_envelope_excess(current[:30], volts[:30], 3.3, high=high)
+            volts[22] += sign * 0.06
+            self.assertGreater(iv_envelope_excess(current, volts, 3.3, high=high), 0)
+
+    def test_iv_envelope_allows_a_current_limited_driver_beyond_the_knee(self):
+        i = [k * 0.00025 for k in range(161)]
+        # Driving high, the 44-ohm lower-current boundary flattens at
+        # 6.1 mA/V. A curve can saturate there and still meet Fig. 7-4.
+        v = [3.3 - 38 * amps - max(amps - 0.0202, 0) * 1500 for amps in i]
+        self.assertLessEqual(iv_envelope_excess(i, v, 3.3, high=True), 0)
+
     def test_slope_and_incremental_impedance(self):
         current = [-8e-3 + 0.5e-3 * i for i in range(17)]
         volts = [3.3 + 34.0 * i for i in current]

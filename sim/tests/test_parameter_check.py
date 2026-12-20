@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import sys
 import unittest
 from pathlib import Path
@@ -55,7 +56,9 @@ class PerturbationTests(unittest.TestCase):
     def test_shifted_draw_perturbs(self):
         lines = (self.b / "wave_main.txt").read_text().splitlines(keepends=True)
         lines[10] = lines[10].replace("2.000000", "2.010000")
-        (self.b / "wave_main.txt").write_text("".join(lines))
+        (self.b / "wave_main.txt").unlink()
+        with gzip.open(self.b / "wave_main.txt.gz", "wt") as handle:
+            handle.writelines(lines)
         self.assertAlmostEqual(perturbation(self.a, self.b), 0.01, places=6)
 
 

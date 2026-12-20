@@ -57,7 +57,7 @@ stress record that says so:
 
 | Experiment | Rows | Fixture |
 |---|---|---|
-| `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | 50 pF and 15 kΩ to ground per line, 1.5 kΩ from D+ to 3.6 V; forced pad current for TX-Z; table-note loads in a second transient |
+| `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
 
@@ -74,13 +74,13 @@ source sim/env.sh
 cd sim
 python3 -m sg13g2.campaign run tx-line-drive                    # 45-point grid, fleet, writes a record
 python3 -m sg13g2.campaign run tx-off
-python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json
-python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --scale 1.6   # negative control: must FAIL
+python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --label nominal
+python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.negative-control.json --scale 1.6   # negative control: must FAIL
 python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
 python3 -m unittest tests.test_extract
 ```
 
-Every `run` prints the record it wrote and exits with the record's verdict.
+Recorded and disposable runs use the same electrical limit checks and exit nonzero on a limit violation or simulation error. Binding-population selection is documented in `tx-mismatch/README.md`.
 A run whose points fall short of the 45-point grid needs `--subset-reason`.
 `--supersedes <record-id>` links a corrected record to the one it replaces.
 

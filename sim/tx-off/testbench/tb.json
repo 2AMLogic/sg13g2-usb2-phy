@@ -175,22 +175,25 @@
   "measure": {
     "leak_p_3v6": "python:leak_p_3v6",
     "leak_m_3v6": "python:leak_m_3v6",
-    "backpower_3v6": "python:backpower_3v6",
-    "i33_off_3v6": "python:i33_off_3v6",
-    "ivdd_off_3v6": "python:ivdd_off_3v6",
     "rin_p": "python:rin_p",
     "rin_m": "python:rin_m",
     "rin_p_above_rail": "python:rin_p_above_rail",
-    "rin_m_above_rail": "python:rin_m_above_rail"
+    "rin_m_above_rail": "python:rin_m_above_rail",
+    "backpower_p_3v6": "python:backpower_p_3v6",
+    "backpower_m_3v6": "python:backpower_m_3v6",
+    "i33_off_p_3v6": "python:i33_off_p_3v6",
+    "i33_off_m_3v6": "python:i33_off_m_3v6",
+    "ivdd_off_p_3v6": "python:ivdd_off_p_3v6",
+    "ivdd_off_m_3v6": "python:ivdd_off_m_3v6"
   },
   "checks": {
     "rin_p": {
-      "min": 300000.0,
-      "description": "TX-OFF incremental input impedance, D+, 0.5 to 2.5 V forced"
+      "min": 300000.00000000006,
+      "description": "TX-OFF incremental input impedance, D+, minimum over all 0.1 V steps from 0 to 3.6 V (>300 kOhm)"
     },
     "rin_m": {
-      "min": 300000.0,
-      "description": "TX-OFF incremental input impedance, D-, 0.5 to 2.5 V forced"
+      "min": 300000.00000000006,
+      "description": "TX-OFF incremental input impedance, D-, minimum over all 0.1 V steps from 0 to 3.6 V (>300 kOhm)"
     }
   },
   "evidence": {

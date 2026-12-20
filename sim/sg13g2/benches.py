@@ -9,6 +9,7 @@ metric grades; the Monte-Carlo gate reuses them unchanged.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from sg13g2.extract import (
@@ -16,10 +17,11 @@ from sg13g2.extract import (
     crossover,
     edge,
     incremental_impedance_ohms,
-    level,
+    iv_envelope_excess,
     read_wrdata,
     slope_ohms,
     value_at,
+    worst_pad_impedance,
 )
 
 #: Transitions of tb_line_drive.spice: (time ns, D+ edge or None, D- edge or None).
@@ -36,14 +38,16 @@ RISES = ("t_p_kj", "t_p_se0j", "t_m_jk", "t_m_se0k")
 FALLS = ("t_p_jk", "t_p_jse0", "t_m_kj", "t_m_kse0")
 
 LINE_DRIVE_OUTPUTS: tuple[str, ...] = (
-    "wave_main.txt", "wave_note.txt", "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt",
+    "wave_main.txt", "dc_j.txt", "dc_k.txt", "dc_j_note.txt", "dc_k_note.txt",
+    "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt",
 )
 TX_OFF_OUTPUTS: tuple[str, ...] = ("off_p.txt", "off_m.txt", "seq.txt")
 
 LINE_DRIVE_LIMITS: dict[str, dict] = {
     "voh_p": {"min": 2.8, "max": 3.6}, "voh_m": {"min": 2.8, "max": 3.6},
     "voh_p_note": {"min": 2.8, "max": 3.6}, "voh_m_note": {"min": 2.8, "max": 3.6},
-    "vol_p": {"max": 0.3}, "vol_m": {"max": 0.3}, "vol_p_note": {"max": 0.3}, "vol_m_note": {"max": 0.3},
+    "vol_p": {"min": 0.0, "max": 0.3}, "vol_m": {"min": 0.0, "max": 0.3},
+    "vol_p_note": {"min": 0.0, "max": 0.3}, "vol_m_note": {"min": 0.0, "max": 0.3},
     "z_hi_p": {"min": 28.0, "max": 44.0}, "z_hi_m": {"min": 28.0, "max": 44.0},
     "z_lo_p": {"min": 28.0, "max": 44.0}, "z_lo_m": {"min": 28.0, "max": 44.0},
     "rf_ratio_p_min": {"min": 0.9}, "rf_ratio_p_max": {"max": 1.1111},
@@ -51,11 +55,16 @@ LINE_DRIVE_LIMITS: dict[str, dict] = {
     "xc_jk": {"min": 1.3, "max": 2.0}, "xc_kj": {"min": 1.3, "max": 2.0}, "xc_jk2": {"min": 1.3, "max": 2.0},
     "reversal_frac_max": {"max": 0.02},
 }
+for _state in ("hi", "lo"):
+    for _pad in ("p", "m"):
+        LINE_DRIVE_LIMITS[f"iv_{_state}_{_pad}_excess"] = {"max": 0.0}
 for _name in RISES + FALLS:
     LINE_DRIVE_LIMITS[_name] = {"min": 4.0, "max": 20.0}
 
+# The harness uses inclusive minima. TX-OFF specifies strictly above 300 kΩ.
+MIN_RELEASED_OHMS = math.nextafter(300_000.0, math.inf)
 TX_OFF_LIMITS: dict[str, dict] = {
-    "rin_p": {"min": 300000.0}, "rin_m": {"min": 300000.0},
+    "rin_p": {"min": MIN_RELEASED_OHMS}, "rin_m": {"min": MIN_RELEASED_OHMS},
 }
 
 
@@ -67,35 +76,42 @@ def _ratio_metrics(metrics: dict, rises: tuple[str, ...], falls: tuple[str, ...]
 
 
 def extract_line_drive(unit_dir: Path) -> dict[str, float]:
-    """TX-DC, TX-Z and TX-EDGE metrics from one tx-line-drive unit."""
+    """TX-DC, TX-Z and TX-EDGE metrics from the isolated-load fixture."""
     unit_dir = Path(unit_dir)
-    out: dict[str, float] = {}
+    out = {}
+    for suffix in ("", "_note"):
+        for state, names in (("j", ("voh_p", "vol_m")), ("k", ("vol_p", "voh_m"))):
+            _, (p, m) = read_wrdata(unit_dir / f"dc_{state}{suffix}.txt")
+            out[names[0] + suffix], out[names[1] + suffix] = p[0], m[0]
+    for pad in ("p", "m"):
+        high_current, (high_voltage,) = read_wrdata(unit_dir / f"z_hi_{pad}.txt")
+        low_current, (low_voltage,) = read_wrdata(unit_dir / f"z_lo_{pad}.txt")
+        swing = high_voltage[0] - low_voltage[0]
+        for state, current, voltage in (("hi", high_current, high_voltage),
+                                        ("lo", low_current, low_voltage)):
+            near_count = sum(abs(i) <= 0.008 for i in current)
+            out[f"z_{state}_{pad}"] = -slope_ohms(current[:near_count], voltage[:near_count])
+            out[f"iv_{state}_{pad}_excess"] = iv_envelope_excess(
+                current, voltage, swing, high=state == "hi")
     t, (vp, vm) = read_wrdata(unit_dir / "wave_main.txt", 1e9)
-    out["voh_p"] = level(t, vp, 130.0)
-    out["vol_m"] = level(t, vm, 130.0)
-    out["voh_m"] = level(t, vm, 280.0)
-    out["vol_p"] = level(t, vp, 280.0)
-    tn, (vpn, vmn) = read_wrdata(unit_dir / "wave_note.txt", 1e9)
-    out["voh_p_note"] = level(tn, vpn, 130.0)
-    out["vol_m_note"] = level(tn, vmn, 130.0)
-    out["voh_m_note"] = level(tn, vmn, 280.0)
-    out["vol_p_note"] = level(tn, vpn, 280.0)
-    for name, line in (("z_hi_p", "z_hi_p"), ("z_hi_m", "z_hi_m"), ("z_lo_p", "z_lo_p"), ("z_lo_m", "z_lo_m")):
-        current, (volts,) = read_wrdata(unit_dir / f"{line}.txt")
-        out[name] = -slope_ohms(current, volts)
-    edges: dict[str, object] = {}
+    out.update(edge_metrics(t, vp, vm))
+    return out
+
+
+def edge_metrics(t, vp, vm) -> dict[str, float]:
+    out = {}
+    edges = {}
     for t_edge, p_edge, m_edge in LINE_DRIVE_EDGES:
         if p_edge:
             edges[p_edge] = edge(t, vp, t_edge)
         if m_edge:
             edges[m_edge] = edge(t, vm, t_edge)
-    swings = []
+    reversals = []
     for name, item in edges.items():
         out[name] = item.duration_ns
         swing = abs(item.v_after - item.v_before)
-        swings.append(swing)
-        out.setdefault("_reversal", []).append(item.max_reversal / swing)
-    out["reversal_frac_max"] = max(out.pop("_reversal"))
+        reversals.append(item.max_reversal / swing)
+    out["reversal_frac_max"] = max(reversals)
     _ratio_metrics(out, ("t_p_kj", "t_p_se0j"), ("t_p_jk", "t_p_jse0"), "p")
     _ratio_metrics(out, ("t_m_jk", "t_m_se0k"), ("t_m_kj", "t_m_kse0"), "m")
     for name, t_edge in CROSSOVERS:
@@ -109,7 +125,9 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     out: dict[str, float] = {}
     for tag, member in (("p", "off_p.txt"), ("m", "off_m.txt")):
         volts, series = read_wrdata(unit_dir / member)
-        i_pad, i_33, i_vdd = series[0], series[1], series[2]
+        if len(series) < 3:
+            raise MeasurementError(f"{member}: missing pad or rail current")
+        i_pad, i_33, i_vdd = series[:3]
         out[f"leak_{tag}_3v6"] = -value_at(volts, i_pad, 3.6)
         out[f"backpower_{tag}_3v6"] = value_at(volts, i_33, 3.6)
         out[f"i33_off_{tag}_3v6"] = -value_at(volts, i_33, 3.6)
@@ -117,11 +135,8 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
         if len(series) >= 5:
             out[f"vdd33_{tag}"] = value_at(volts, series[3], 3.6)
             out[f"vdd_{tag}"] = value_at(volts, series[4], 3.6)
-        try:
-            out[f"rin_{tag}"] = incremental_impedance_ohms(volts, i_pad, 0.5, 2.5)
-            out[f"rin_{tag}_above_rail"] = incremental_impedance_ohms(volts, i_pad, 3.4, 3.6)
-        except ZeroDivisionError as exc:
-            raise MeasurementError(f"rin_{tag}: pad current does not change") from exc
+        out[f"rin_{tag}"] = worst_pad_impedance(volts, i_pad)
+        out[f"rin_{tag}_above_rail"] = incremental_impedance_ohms(volts, i_pad, 3.4, 3.6)
     _, (v33, vdd, i_p, i_m, i_33) = read_wrdata(unit_dir / "seq.txt", 1e9)
     out["seq_vdd33_final"] = v33[-1]
     out["seq_vdd_final"] = vdd[-1]

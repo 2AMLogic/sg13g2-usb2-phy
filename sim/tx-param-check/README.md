@@ -16,17 +16,17 @@ temperature and supply, requires every graded metric to agree (3 % on
 impedances, edge times and ratios, 5 mV on levels, 0.1 V on crossover), and
 reads the sheet resistance the mismatch deck measured through its divider
 (it must match the resistor section's value at that temperature within
-2 %). With `--other-draw` it also requires two seeds to produce different
+2 %). With `--draws` it also requires two enabled seeds to produce different
 waveforms, which shows the model perturbs the intended instances.
 
 ```sh
 python3 -m sg13g2.parameter_check \
-    tx-line-drive/corners/<pvt-record>/ss_125c_3.00v \
-    tx-param-check/corners/<check-record>/ss_mm_s1_125c_3.00v \
-    tx-param-check/corners/<check-record>/ss_mm_s1_125c_3.00v.log \
-    --resistor-section res_typ --temp-c 125 \
-    --other-draw tx-param-check/corners/<check-record>/ss_mm_s20002_125c_3.00v \
-    --out tx-param-check/records/<check-record>.parameter-check.txt
+    tx-line-drive/corners/20261220-040132-1c2a9a2/ss_125c_3.00v \
+    tx-param-check/corners/20261220-034926-1c2a9a2/ss_mm_s1_125c_3.00v \
+    tx-param-check/corners/20261220-034926-1c2a9a2/ss_mm_s1_125c_3.00v.log \
+    --resistor-section res_typ --temp-c 125 --draws \
+    tx-param-check/corners/20261220-034932-1c2a9a2/ss_mm_s20001_125c_3.00v \
+    tx-param-check/corners/20261220-034939-1c2a9a2/ss_mm_s20002_125c_3.00v
 ```
 
-Reports are appended under `records/<check-record>.parameter-check.txt`.
+The retained enabled draws differ by 70.17 mV. The disabled reference measures 271.77 Ω against 272.3 Ω expected. The corrected replay is in `records/20261220-034926-1c2a9a2.enabled-draws.txt`.

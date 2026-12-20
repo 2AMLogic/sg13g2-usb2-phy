@@ -58,7 +58,7 @@ without it the crossover sits about 0.2 V above mid-scale.
 
 | Devices | Size | Why |
 |---|---|---|
-| `XND`, `XNC` (low-side stack) | 360 µm / 0.45 µm, 36 fingers each | About 4.1 Ω each at `VDD33` = 3.3 V, 8.2 Ω in series. Small enough that the poly resistor dominates the output impedance, large enough that the corner spread of the driver stays inside the TX-Z budget. |
+| `XND`, `XNC` (low-side stack) | 360 µm / 0.45 µm, 36 fingers each | About 4.1 Ω each at `VDD33` = 3.3 V, 8.2 Ω in series. The poly resistor supplies most of the nominal output impedance. |
 | `XPD` (high side) | 630 µm / 0.45 µm, 63 fingers | About 8.2 Ω, matched to the stack at the typical corner. |
 | `XGNB`, `XGPB` (ramp current sources) | 2 µm and 5.0 µm | Mirror ratios that put the PMOS gate ramp (about 1.8 pF) on the same duration as the NMOS ramp (about 1 pF). |
 | `XRBP`, `XRBN` | `rhigh`, 0.93 µm × 14 µm | About 21 kΩ, roughly 100 µA of ramp bias. |
@@ -76,8 +76,7 @@ lonely resistor measures 27.0 Ω (checked at the typical resistor section).
 The resistor corners are 234 Ω/□ (best) and 286 Ω/□ (worst), so the body
 moves ±10 % while the end resistance does not: 24.3 Ω to 29.7 Ω in total.
 With the driver at 8.2 Ω nominal that gives the TX-Z budget
-28 Ω < 24.3 + R_drv,min … 29.7 + R_drv,max < 44 Ω, and the record under
-`sim/tx-line-drive/records/` shows where the corners actually land.
+28 Ω < 24.3 + R_drv,min … 29.7 + R_drv,max < 44 Ω, with per-corner verification pending the corrected grid.
 
 ### HV stress topology
 
@@ -100,46 +99,32 @@ assumes:
 Row SUP stays open on this evidence; the assembled pad-ring path (IF-PAD) is
 not owned here.
 
-## Recorded results (schematic level, the record names the netlist hash)
+## Recorded results
 
-`sim/tx-line-drive/records/20261220-040132-1c2a9a2.md` is the 45-point grid
-(five MOS sections × −40 / 25 / 125 °C × 3.0 / 3.3 / 3.6 V, taken on the EDA
-batch fleet, ngspice 47, IHP-Open-PDK 0.3.0). All 45 points completed.
+The corrected TT / 25 °C / 3.3 V line-drive run passes TX-DC, TX-Z and
+TX-EDGE at this point. On both pads, VOH/VOL are 3.2922/0.0814 V under
+the nominal loads and 3.2918/0.0856 V under the table-note loads. The
+isolated high/low slopes are 35.50/34.76 Ω. All four normalized I–V
+traces stay inside the Fig. 7-4 envelope. [Nominal record](../sim/tx-line-drive/records/20261220-044840-6df87bb.md)
 
-| Row | Limit | Grid range | Points inside |
-|---|---|---|---|
-| TX-DC | V_OH 2.8–3.6 V, 15 kΩ and 14.25 kΩ to ground | 3.007–3.592 V | 45 / 45 |
-| TX-DC | V_OL ≤ 0.3 V, 1.5 kΩ and 1.425 kΩ to 3.6 V | 0.077–0.095 V | 45 / 45 |
-| TX-Z | 28–44 Ω per line, both driven states | 32.1–40.5 Ω | 45 / 45 |
-| TX-EDGE | 10–90 % rise and fall 4–20 ns into 50 pF | 6.2–9.6 ns | 45 / 45 |
-| TX-EDGE | monotonic edges | no reversal | 45 / 45 |
-| TX-EDGE | D+/D− crossover 1.3–2.0 V | 1.40–1.94 V | 45 / 45 |
-| TX-EDGE | rise/fall match 0.90–1.11 | 0.87–1.26 | 24 / 45 |
+The original 45-point fleet grid used mixed loads. Its TX-DC and TX-Z
+coverage claims are withdrawn pending a corrected fleet grid. Re-extracting
+the retained TX-EDGE waveforms gives 4–20 ns and crossover compliance
+at all 45 points, with rise/fall matching at 24/45. The limiting ratios
+are 1.26130 at SS / −40 °C / 3.0 V and 0.869437 at FS / +125 °C / 3.0 V.
+[Grid correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md)
 
-The record's verdict is **fail** on the last row. The mismatch is a
-temperature trend: at −40 °C the D+ rise is up to 26 % slower than its fall,
-at 125 °C the D− rise is up to 13 % faster than its fall, and at 25 °C every
-point passes. Each side's ramp current is referenced to the other
-polarity's diode (`XGNB` mirrors the PMOS reference, `XGPB` the NMOS one),
-so the ramp-rate ratio drifts with temperature independently of the output
-devices. Closing it needs a per-side bias whose ratio is
-temperature-stable; that is the first open item below.
+At a released 3.6 V pad with VDD33 at 3.0 V, the minimum incremental
+impedance on each pad is **103.36 Ω**, below the 300 kΩ requirement.
+One forced pad draws 1.492 mA, of which 1.344 mA flows back into VDD33.
+The released-pad grid and the assembled protection path remain open.
+[TX-OFF record](../sim/tx-off/records/20261220-044328-6df87bb.md)
 
-Mismatch, nominal population (`sim/tx-mismatch/records/20261220-040517-1c2a9a2.md`,
-400 seeds at TT / 25 °C / 3.3 V on `mos_tt_mismatch` + `res_typ_mismatch`):
-372 of 400 trials meet every TX-DC / TX-Z / TX-EDGE limit; 28 fail only the
-rise/fall match (26 on D−, 2 on D+) and 2 errored in the simulator, so the
-400/400 gate is not met. Impedance (34.4–35.5 Ω), levels and edge times
-(7.1–8.1 ns) stay well inside their limits; crossover reaches 1.93 V. The
-per-trial values are in the bundle's `metrics.csv`. The binding-corner
-population (400 seeds at ss / 125 °C / 3.0 V) did not run: the batch fleet
-refused its launch for capacity after the nominal population. The parameter
-check and the negative control (scale 1.6, one seed) are recorded beside it.
-
-`sim/tx-off/records/` holds the released-pad evidence at the 3.6 V pad with
-VDD33 = 3.0 V (leakage, rail currents, back-power, per-device terminal
-stress, the input-impedance grade); its 45-point grid did not run for the
-same fleet reason. Each record's own status line is its verdict.
+The original nominal mismatch population completed 399 of 400 seeds.
+Under its frozen fixture and limits, 371 passed, 28 violated rise/fall
+matching and seed 10119 errored. Replaying its archived deck reproduced
+the simulator error. Corrected-fixture population yield is pending.
+[Per-seed reconciliation](../sim/tx-mismatch/records/20261220-040517-1c2a9a2-reconciliation.md)
 
 ## Open items
 

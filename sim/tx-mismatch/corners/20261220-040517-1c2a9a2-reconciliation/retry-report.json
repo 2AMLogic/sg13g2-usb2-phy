@@ -1,0 +1,62 @@
+{
+  "schema_version": 3,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "error",
+  "unit_count": 1,
+  "passed": 0,
+  "errored": 1,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "tt_mm_s10119_25c_3.30v",
+      "status": "error",
+      "exit_code": 1,
+      "timed_out": false,
+      "duration_s": 5.912,
+      "engine_version": "47",
+      "deck": "tt_mm_s10119_25c_3.30v.spice",
+      "deck_sha256": "492adcfd76c92cf87910ed853c59d95e6b6e19d57a51fae76da83b2c7de79575",
+      "stdout": "tt_mm_s10119_25c_3.30v/stdout.bin",
+      "stderr": "tt_mm_s10119_25c_3.30v/stderr.bin",
+      "outputs": [
+        "wave_main.txt",
+        "wave_note.txt",
+        "z_hi_p.txt",
+        "z_hi_m.txt",
+        "z_lo_p.txt",
+        "z_lo_m.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOShv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerRES.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi"
+      ],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "engine_exit",
+          "message": "ngspice exited with code 1"
+        },
+        {
+          "severity": "error",
+          "code": "engine_output_tail",
+          "message": "ngspice stderr tail: Unknown model type pspnqs103va - ignored\nWarning: Model issue on line 788 :\n  .model xdut.xdrv_m.xgpp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...\nUnknown model type pspnqs103va - ignored\nWarning: Model issue on line 809 :\n  .model xdut.xdrv_m.xgpp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...\nUnknown model type pspnqs103va - ignored\ndoAnalyses: TRAN:  Timestep too small; time = 1.00442e-06, timestep = 6.25e-22: trouble with node \"xdut.vbp\"\ntran simulation(s) aborted\nError: incomplete or empty netlist\n       or no \".plot\", \".print\", or \".fourier\" lines in batch mode;\nno simulations run!"
+        }
+      ]
+    }
+  ],
+  "outdir": "/tmp/pr12-usb-FvEWv9/retry/units",
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.9.2.dev111+g978f7464fae1",
+    "max_workers": 1,
+    "engine_host": "local"
+  }
+}

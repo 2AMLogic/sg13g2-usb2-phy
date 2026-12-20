@@ -3,9 +3,9 @@
 * XREF is one square of rppd against an ideal 260 ohm resistor, so the
 * divider reports the sheet resistance the deck actually loaded.
 *
-* Fixture per line: 50 pF to ground (TX-EDGE), a host pull-down to ground
-* (TX-DC, 15 kΩ or the 14.25 kΩ table note) and, on D+ only, the 1.5 kΩ
-* pull-up to VPU (3.6 V). IFP / IFM force pad current for the TX-Z sweeps.
+* Host and pull-up controls apply each pad's test load independently.
+* All four controls at zero isolate the driver for the TX-Z sweep.
+* Vnote selects the Table 7-7 note values (95% of the nominal resistance).
 * VDD is derived from the swept VDD33 (vdd_val) on the mandated rail pairs.
 .param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
 .param vpu_val=3.6
@@ -22,10 +22,13 @@ XDUT  padp padm tx_dp tx_dm tx_en vdd33 vdd 0 usb2_fs_tx
 
 Cdp padp 0 50p
 Cdm padm 0 50p
-Rdp padp 0 {r_host}
-Rdm padm 0 {r_host}
-Rpu padp vpu {r_pullup}
-VPU vpu 0 {vpu_val}
+Vhostp hostp 0 0
+Vhostm hostm 0 0
+Vpup pup 0 0
+Vpum pum 0 0
+Vnote note 0 0
+Bloadp padp 0 I={(v(hostp)*v(padp)/r_host + v(pup)*(v(padp)-vpu_val)/r_pullup)/(1-0.05*v(note))}
+Bloadm padm 0 I={(v(hostm)*v(padm)/r_host + v(pum)*(v(padm)-vpu_val)/r_pullup)/(1-0.05*v(note))}
 IFP padp 0 0
 IFM padm 0 0
 

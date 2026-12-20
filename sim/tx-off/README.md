@@ -20,7 +20,7 @@ case.
 | Metric | Definition |
 |---|---|
 | `leak_*_3v6` | current into the driver at a 3.6 V pad; no pull-up is fitted, so this is the driver alone |
-| `rin_*` | incremental pad impedance over 0.5 to 2.5 V (graded); `rin_*_above_rail` over 3.4 to 3.6 V (reported) |
+| `rin_*` | minimum incremental impedance across all 36 adjacent 0.1 V intervals (must exceed 300 kΩ). `rin_*_above_rail` also reports the 3.4–3.6 V secant |
 | `i33_off_*`, `ivdd_off_*` | rail currents supplied at a 3.6 V pad |
 | `backpower_*_3v6` | current driven back into VDD33 from the pad at 3.6 V (the `XPD` drain-body junction) |
 | `st_*` | terminal stress extremes of each output device over the pad sweep |
