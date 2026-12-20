@@ -19,6 +19,9 @@ IHP-Open-PDK and to the fleet's deck transport:
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
+
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
 from harness.runner import absolute_path
@@ -28,6 +31,7 @@ from harness.testbench import (
     reserved_param_collisions,
     validate_fragment_param_ownership,
 )
+
 from sg13g2.corners import MODELS_DIR, lib_sections, osdi_lines
 
 DUT_NETLIST = "usb2_fs_tx.spice"
@@ -41,6 +45,11 @@ DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "rser_scale": 1, "ramp_scale":
 #: bench extractor derives that metric from the unit's waveform files.
 PYTHON_METRIC = "python:"
 
+_METRIC_ASSIGNMENT = re.compile(r"\s*let\s+(m_\w+)\s*=", re.IGNORECASE)
+# Match a list of vectors (e.g. "print v(out) m_probe"). An arithmetic
+# expression such as "print m_probe + 1" does not report m_probe itself.
+_PRINT_VECTORS = re.compile(r"\s*print((?:\s+[\w.]+(?:\(\S*\))?)+)\s*(?:[;$].*)?", re.IGNORECASE)
+
 
 def model_lines(pdk: Pdk, point: PvtPoint, style: str) -> list[str]:
     """The corner's ``.lib`` lines: one IHP library per device family."""
@@ -49,6 +58,35 @@ def model_lines(pdk: Pdk, point: PvtPoint, style: str) -> list[str]:
         f'.lib "{root}/{MODELS_DIR}/{library}" {section}'
         for library, section in lib_sections(point.corner)
     ]
+
+
+def _analysis_commands(tb: Testbench) -> Iterator[str]:
+    """Emit the analyses and supply any missing scalar measurement commands."""
+    remaining = {
+        f"m_{name}": expr for name, expr in tb.measure.items() if not expr.startswith(PYTHON_METRIC)
+    }
+    printed = set()
+    for command in tb.analyses:
+        match = _PRINT_VECTORS.fullmatch(command)
+        if match:
+            printed.update(match[1].lower().split())
+
+    for command in tb.analyses:
+        yield command
+        assignment = _METRIC_ASSIGNMENT.match(command)
+        if not assignment:
+            continue
+        vector = assignment[1].lower()
+        if vector in remaining:
+            del remaining[vector]
+            if vector not in printed:
+                # The next analysis can switch plots and hide this vector.
+                yield f"print {vector}"
+
+    for vector, expr in remaining.items():
+        yield f"let {vector} = {expr}"
+    for vector in remaining:
+        yield f"print {vector}"
 
 
 def compose_deck(
@@ -106,17 +144,6 @@ def compose_deck(
     lines += osdi_lines(style, variant=pdk.variant)
     if seed is not None:
         lines += [f"setseed {seed}", "reset"]
-    lines += [f"  {analysis}" for analysis in tb.analyses]
-    in_analyses = {
-        line.strip().split()[1].removeprefix("m_")
-        for line in tb.analyses if line.strip().startswith("let m_")
-    }
-    for name, expr in tb.measure.items():
-        if name in in_analyses or expr.startswith(PYTHON_METRIC):
-            continue
-        lines.append(f"  let m_{name} = {expr}")
-    for name, expr in tb.measure.items():
-        if name not in in_analyses and not expr.startswith(PYTHON_METRIC):
-            lines.append(f"  print m_{name}")
+    lines.extend(f"  {command}" for command in _analysis_commands(tb))
     lines += [".endc", ".end", ""]
     return "\n".join(lines)

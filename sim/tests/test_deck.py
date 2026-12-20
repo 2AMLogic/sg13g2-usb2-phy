@@ -28,7 +28,12 @@ def control_commands(deck: str) -> list[str]:
 
 
 def metric_names(commands: list[str], verb: str) -> list[str]:
-    return [command.split()[1] for command in commands if command.startswith(f"{verb} m_")]
+    names = []
+    for command in commands:
+        words = command.lower().partition("=")[0].split()
+        if words[:1] == [verb]:
+            names.extend(word for word in words[1:] if word.startswith("m_"))
+    return names
 
 
 class ComposeDeckTests(unittest.TestCase):
@@ -45,13 +50,18 @@ class ComposeDeckTests(unittest.TestCase):
         return control_commands(compose_deck(tb, PDK, POINT))
 
     def test_measure_defined_in_analyses_is_defined_and_printed_once(self):
-        commands = self.compose(
-            ["dc VFP 0 3.6 0.1", "let m_rin_p = vecmin(v(fp))", "print m_rin_p", "tran 1n 1u"],
-            {"rin_p": "vecmin(v(fp)) * 2"},
-        )
-        self.assertEqual(metric_names(commands, "let"), ["m_rin_p"])
-        self.assertEqual([c for c in commands if c.startswith("let m_rin_p")], ["let m_rin_p = vecmin(v(fp))"])
-        self.assertEqual(metric_names(commands, "print"), ["m_rin_p"])
+        for definition in ("let m_probe = 1", "let m_probe=1", "let    m_probe = 1", "LET M_PROBE = 1"):
+            with self.subTest(definition=definition):
+                analyses = ["op", definition, "let m_other = 3", "PRINT  v(out) m_other M_PROBE", "op"]
+                commands = self.compose(analyses, {"probe": "2"})
+                self.assertEqual(commands[commands.index("op"):], analyses)
+
+    def test_analysis_definition_without_a_print_is_reported_on_its_own_plot(self):
+        for diagnostics in ([], ["print m_probe + 1"]):
+            with self.subTest(diagnostics=diagnostics):
+                commands = self.compose(["op", "let m_probe = 1", *diagnostics, "op"], {"probe": "2"})
+                self.assertEqual(commands[commands.index("op"):],
+                                 ["op", "let m_probe = 1", "print m_probe", *diagnostics, "op"])
 
     def test_measure_absent_from_analyses_is_defined_and_printed_once(self):
         commands = self.compose(
