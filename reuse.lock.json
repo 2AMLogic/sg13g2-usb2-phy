@@ -49,6 +49,36 @@
           "diverged": "spec/decision-records/DR-0002-falling-edge-sampler-divergence.md"
         }
       ]
+    },
+    {
+      "from": "2AMLogic/gf180-usb2-phy",
+      "commit": "f47c6a04754112e1411bd291d5d1a2dcc73795af",
+      "mode": "vendored",
+      "files": [
+        {
+          "upstream": "verification/usb_bit_model.py",
+          "local": "verification/usb_bit_model.py",
+          "sha256": "0467fc82c9b6ca60f584e251c9e4729b3e6c2959d8209d19b1e99b5cb9d50637"
+        },
+        {
+          "upstream": "verification/cocotb_helpers.py",
+          "local": "verification/cocotb_helpers.py",
+          "sha256": "f0dee5683c7171b84da3b9ba17a911b3b5dcca28579086c7421adf3236c6ccc1",
+          "diverged": "spec/decision-records/DR-0004-cocotb-bench-adaptation.md"
+        },
+        {
+          "upstream": "verification/test_usb_utmi_phy.py",
+          "local": "verification/test_usb_utmi_phy.py",
+          "sha256": "19f9f6f58f808bdf18b329a16687a07dcf4f83947c470e36121100be564962c7",
+          "diverged": "spec/decision-records/DR-0004-cocotb-bench-adaptation.md"
+        },
+        {
+          "upstream": "verification/test_usb_rx_clock_tolerance.py",
+          "local": "verification/test_usb_rx_clock_tolerance.py",
+          "sha256": "67388fed2069bcca3bf6598310f34ffcc9944231957aba9b09b6cc08290704b7",
+          "diverged": "spec/decision-records/DR-0004-cocotb-bench-adaptation.md"
+        }
+      ]
     }
   ]
 }
