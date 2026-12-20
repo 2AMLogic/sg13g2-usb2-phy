@@ -20,7 +20,9 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 - `pdk.json` — `name` `sg13g2`, variant `ihp-sg13g2`; resolved through
   `SG13G2_PDK_PATH`, `PDK_ROOT`, `pdk.local.json` or `~/share/pdk` (see
   `harness/pdk.py`). `source sim/env.sh` exports `PDK_ROOT`/`PDK` the same
-  way the sibling SG13G2 repos do.
+  way the sibling SG13G2 repos do. A local campaign passes the resolved
+  installation to the simulator subprocess, including when only
+  `SG13G2_PDK_PATH` is set.
 - `toolchain.json` — pins PDK release `0.3.0` (the `.fetched-version` a
   fetched IHP-Open-PDK tree carries), ngspice ≥ 46 (the PSP103 / r3_cmc OSDI
   binaries target ABI v0.4) and Python ≥ 3.11. Checked on the submitting
@@ -80,7 +82,7 @@ python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corner
 python3 -m unittest tests.test_extract
 ```
 
-Recorded and disposable runs use the same electrical limit checks and exit nonzero on a limit violation or simulation error. Binding-population selection is documented in `tx-mismatch/README.md`.
+Recorded and disposable runs use the same electrical limit checks and exit nonzero on a limit violation, simulation error, or duplicate, missing or unexpected simulator result ID. Binding-population selection is documented in `tx-mismatch/README.md`.
 A run whose points fall short of the 45-point grid needs `--subset-reason`.
 `--supersedes <record-id>` links a corrected record to the one it replaces.
 

@@ -133,6 +133,12 @@ matching and seed 10119 errored. Replaying its archived deck reproduced
 the simulator error. Corrected-fixture population yield is pending.
 [Per-seed reconciliation](../sim/tx-mismatch/records/20261220-040517-1c2a9a2-reconciliation.md)
 
+The updated [mismatch parameter check](../sim/tx-param-check/README.md)
+passes the PVT-to-disabled comparison with the reference resistor substrate
+grounded. At SS / 125 °C / 3.0 V the reference measures 271.768 Ω and
+the two enabled seeds differ by 70.17 mV. The records still report the
+observed rise/fall-matching failures.
+
 ## Open items
 
 - Rise/fall matching over temperature (24 / 45 points pass): a

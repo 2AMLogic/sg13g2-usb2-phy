@@ -1,0 +1,40 @@
+voh_p              pvt      2.992  mismatch-disabled     2.9919
+voh_m              pvt      2.992  mismatch-disabled     2.9919
+vol_m              pvt   0.090736  mismatch-disabled   0.091127
+vol_p              pvt   0.090736  mismatch-disabled   0.091127
+voh_p_note         pvt     2.9915  mismatch-disabled     2.9915
+voh_m_note         pvt     2.9915  mismatch-disabled     2.9915
+vol_m_note         pvt   0.095393  mismatch-disabled   0.095803
+vol_p_note         pvt   0.095393  mismatch-disabled   0.095803
+z_hi_p             pvt     40.567  mismatch-disabled     40.739
+z_hi_m             pvt     40.567  mismatch-disabled     40.739
+z_lo_p             pvt     38.944  mismatch-disabled     39.115
+z_lo_m             pvt     38.944  mismatch-disabled     39.115
+t_p_jk             pvt     7.9989  mismatch-disabled     8.0414
+t_p_kj             pvt     8.6969  mismatch-disabled     8.7505
+t_p_jk2            pvt     8.0128  mismatch-disabled     8.0538
+t_p_jse0           pvt     8.2298  mismatch-disabled     8.2707
+t_p_se0j           pvt     8.7121  mismatch-disabled     8.7683
+t_m_jk             pvt     7.2516  mismatch-disabled     7.2933
+t_m_kj             pvt     8.0172  mismatch-disabled     8.0573
+t_m_jk2            pvt     7.2518  mismatch-disabled     7.2945
+t_m_kse0           pvt      8.157  mismatch-disabled     8.1974
+t_m_se0k           pvt     7.2649  mismatch-disabled     7.3026
+rf_ratio_p_min     pvt     1.0568  mismatch-disabled      1.058
+rf_ratio_p_max     pvt     1.0892  mismatch-disabled     1.0904
+rf_ratio_m_min     pvt    0.88901  mismatch-disabled    0.88972
+rf_ratio_m_max     pvt    0.90616  mismatch-disabled    0.90633
+xc_jk              pvt     1.4647  mismatch-disabled     1.4664
+xc_kj              pvt      1.614  mismatch-disabled     1.6162
+xc_jk2             pvt     1.4889  mismatch-disabled     1.4906
+reversal_frac_max  pvt          0  mismatch-disabled          0
+iv_hi_p_excess     pvt  -0.065031  mismatch-disabled  -0.061243
+iv_hi_m_excess     pvt  -0.065031  mismatch-disabled  -0.061243
+iv_lo_p_excess     pvt    -0.1097  mismatch-disabled   -0.10592
+iv_lo_m_excess     pvt    -0.1097  mismatch-disabled   -0.10592
+state_high_min     pvt      2.992  mismatch-disabled     2.9919
+state_low_max      pvt   0.090512  mismatch-disabled   0.090901
+rppd reference: 271.76754269 ohm; expected 272.3 ohm (res_typ 260 ohm/sq at 27 C, temperature coefficients to 125 C, plus 7 ohm ends)
+Enabled draws: tx-param-check/corners/20261220-055109-d56fd7d/ss_mm_s20001_125c_3.00v and tx-param-check/corners/20261220-055115-d56fd7d/ss_mm_s20002_125c_3.00v
+largest pad-voltage gap between the two seeds: 7.017e-02 V (must exceed 0.001)
+PARAMETER CHECK: PASS

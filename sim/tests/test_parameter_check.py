@@ -68,6 +68,28 @@ class RecordedReplayTests(unittest.TestCase):
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
 
+    def test_grounded_reference_and_current_outputs_pass(self):
+        pvt = self.sim / "tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v"
+        baseline = self.param / "20261220-055104-d56fd7d/ss_mm_s1_125c_3.00v"
+        first = self.param / "20261220-055109-d56fd7d/ss_mm_s20001_125c_3.00v"
+        second = self.param / "20261220-055115-d56fd7d/ss_mm_s20002_125c_3.00v"
+
+        def check(unit):
+            args = [str(pvt), str(unit), str(unit) + ".log", "--temp-c", "125",
+                    "--draws", str(first), str(second)]
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                return main(args)
+
+        self.assertEqual(check(baseline), 0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "baseline"
+            shutil.copytree(baseline.parent, root, ignore=shutil.ignore_patterns("units", "decks"))
+            unit = root / baseline.name
+            shutil.copyfile(unit / "dc_k.txt.gz", unit / "dc_j.txt.gz")
+            with self.assertRaises(SystemExit) as error:
+                check(unit)
+            self.assertEqual(error.exception.code, 2)
+
     def test_same_corner_draw_with_a_different_termination_is_rejected(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "draw"
