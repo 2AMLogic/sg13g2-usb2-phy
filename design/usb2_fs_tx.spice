@@ -68,9 +68,11 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * so with en = 0 every gate rests at its off rail whatever d holds.
 *
 * High side: XPD sits in its own n-well wp, which XWP (4.7 MOhm) ties to the
-* pad. With the pad released above VDD33 the well charges to the pad and the
-* XPD drain-body junction stays reverse biased, so the pad no longer drives
-* current back into VDD33 through the substrate.
+* pad and XWV (200 kOhm) to VDD33. With the pad released above VDD33 the
+* well follows the pad through XWP, the XPD drain-body junction stays
+* reverse biased, and the pad current is the XWP current instead of the
+* substrate diode current back into VDD33. The well rest voltage is 0.96 of
+* VDD33 when the pad is low, so the pmos body bias barely moves.
 *
 * Turn-on: each output device is driven by a gate that ramps linearly at
 * I_bias / C_gate (a current-limited inverter: the ON edge ramps, the OFF
@@ -95,6 +97,7 @@ XND nmid gn  vss vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
 XNC pad  en nmid vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
 XPD pad  gp  vdd33 wp sg13_hv_pmos w=630u l=0.45u ng=63 m=1 mm_ok={mm_en}
 XWP wp pad vss rhigh w=0.93u l=3076u m=1 mm_ok={mm_en}
+XWV wp vdd33 vss rhigh w=0.93u l=127u m=1 mm_ok={mm_en}
 
 * gn = db & en : NAND, inverter pair, then the current-limited inverter
 XNA1 n1 db vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
@@ -119,7 +122,7 @@ XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB2 n2 en vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB3 n2 d  nb    vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB4 nb en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.4u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB6 n3 n2 vss   vss sg13_hv_nmos w=0.5u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XN3C n3 vss vss vss sg13_hv_nmos w=1200u l=0.45u ng=120 m=1 mm_ok={mm_en}
 XGPB gpb vbn vss vss sg13_hv_nmos w=5.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
