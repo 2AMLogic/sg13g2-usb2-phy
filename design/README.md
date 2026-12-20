@@ -101,14 +101,14 @@ forced pad sweep to 3.6 V, and during rail sequencing with the pads held at
 - with both gates at ground the stack does not split the pad voltage — the
   pad-side device takes nearly all of it, because its source is off ground
   (body effect) while the rail-side device sees only the leakage drop;
-- a pad above `VDD33` forward-biases the `XPD` drain-body junction, which is
-  the back-power path into `vdd33`. The resistor-tied well does not close
-  it: a resistor divider cannot hold the well near VDD33 while the pad is
-  low and within a diode drop of a released 3.6 V pad at the same time, so
-  the junction still turns on between 3.3 V and 3.6 V and the 3.6 V pad
-  still draws about 1.4 to 2.2 mA. Bounding that path needs a switched well
-  (a comparator that connects the well to the pad only when the pad is above
-  VDD33) or an isolated-well high side; it is the open item below.
+- the resistor-tied well leaves a substantial released-pad current and
+  back-power into VDD33. At TT / 25 °C, with VDD33 at 3.0 V and D+ at
+  3.6 V, the measured currents are 1.380 mA into D+ and 1.232 mA into
+  VDD33. Even the full 0.6 V differential across the nominal 200 kΩ
+  `XWV` would give only 3 µA. The saved pad and rail currents establish
+  the failure, but cannot resolve the contributions of the PMOS channel
+  and body junctions. Branch-current measurements are needed to identify
+  the path.
 
 The assembled pad-ring path (IF-PAD) is not owned here.
 
@@ -138,9 +138,9 @@ and has not been re-run.
 
 ## Open items
 
-- TX-OFF: a switched or isolated well that keeps the `XPD` drain-body
-  junction reverse biased at a released 3.6 V pad, then re-record leakage,
-  incremental impedance (> 300 kΩ) and back-power.
+- TX-OFF: identify the released-pad current path, evaluate a switched or
+  isolated well or another high-side isolation topology, then re-record
+  leakage, incremental impedance (> 300 kΩ) and back-power.
 - A low-side bias that splits the released-pad voltage between `XNC` and
   `XND`.
 - xschem sheets for the three subcircuits (the netlist is the source today).

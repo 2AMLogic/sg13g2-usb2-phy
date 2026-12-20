@@ -68,11 +68,11 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * so with en = 0 every gate rests at its off rail whatever d holds.
 *
 * High side: XPD sits in its own n-well wp, which XWP (4.7 MOhm) ties to the
-* pad and XWV (200 kOhm) to VDD33. With the pad released above VDD33 the
-* well follows the pad through XWP, the XPD drain-body junction stays
-* reverse biased, and the pad current is the XWP current instead of the
-* substrate diode current back into VDD33. The well rest voltage is 0.96 of
-* VDD33 when the pad is low, so the pmos body bias barely moves.
+* pad and XWV (200 kOhm) to VDD33. The resistor-tied well was tried to limit
+* released-pad leakage and back-power. With VDD33 = 3.0 V and the released
+* D+ at 3.6 V, the TT / 25 C sweep still draws 1.380 mA into the pad and
+* returns 1.232 mA into VDD33. The saved pad and rail currents cannot
+* resolve the contributions of the PMOS channel and body junctions.
 *
 * Turn-on: each output device is driven by a gate that ramps linearly at
 * I_bias / C_gate (a current-limited inverter: the ON edge ramps, the OFF
