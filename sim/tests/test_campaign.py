@@ -1,5 +1,7 @@
 """Regression checks for per-unit provenance and binding-grid selection."""
 import csv
+import hashlib
+import json
 import shutil
 from subprocess import CompletedProcess
 from contextlib import redirect_stderr, redirect_stdout
@@ -119,6 +121,53 @@ class CampaignTests(unittest.TestCase):
                     self.assertIn("**Status**: " + ("error" if expected else "pass"), record.read_text())
                     self.assertIn(diagnostic, record.read_text())
 
+    def test_record_archives_staged_dut_when_live_design_changes(self):
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment = root / "tx-line-drive"
+            shutil.copytree(source / "testbench", experiment / "testbench")
+            dut = root / campaign.DUT_PATH.name
+            original = (nominal / dut.name).read_bytes()
+            modified = original.replace(b"0.77u*rser_scale", b"1.54u*rser_scale")
+            self.assertNotEqual(original, modified)
+            dut.write_bytes(original)
+            variant = root / "ihp-sg13g2"
+            library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                self.assertEqual((request.parent / "decks" / dut.name).read_bytes(), original)
+                shutil.copytree(nominal / cid, outdir / cid)
+                shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                # The live design is edited while the previously staged deck runs.
+                dut.write_bytes(modified)
+                return {"units": [{"id": cid, "status": "pass"}]}
+
+            with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                 patch.object(campaign, "SIM_DIR", root), \
+                 patch.object(campaign, "DUT_PATH", dut), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", side_effect=submit), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(campaign.run(
+                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point"), 0)
+
+            record, = (experiment / "records").glob("*.md")
+            bundle = experiment / "corners" / record.stem
+            archived = (bundle / dut.name).read_bytes()
+            unit = json.loads((bundle / cid / "unit.json").read_text())
+            digest = hashlib.sha256(archived).hexdigest()
+            self.assertEqual(dut.read_bytes(), modified)
+            self.assertEqual(archived, original)
+            self.assertEqual(digest, unit["key"]["includes"][dut.name])
+            self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
+
     def test_matrix_requires_all_five_named_mos_corners(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         full = campaign.build_points(tb, None, None, None)
@@ -225,3 +274,45 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(rows[1]["verdict"], "fail")
             with self.assertRaises(campaign.CampaignError):
                 campaign.resolve_bindings(populations, bundle)
+
+    def test_satisfied_zero_ceilings_do_not_mask_limiting_corner(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        points = campaign.build_points(tb, None, None, None)
+        metrics = {}
+        for name, limits in LINE_DRIVE_LIMITS.items():
+            if "min" in limits and "max" in limits:
+                metrics[name] = (limits["min"] + limits["max"]) / 2
+            elif "min" in limits:
+                metrics[name] = 1.0 if name.startswith("rf_ratio_") else limits["min"] + 0.1
+            else:
+                metrics[name] = 1.0 if name.startswith("rf_ratio_") else limits["max"]
+        results = [PointResult(point, "ok", dict(metrics)) for point in points]
+        results[-1].measurements["rf_ratio_p_max"] = 1.10418
+        results[4].measurements["z_hi_p"] = 43.9
+        groups = ["TX-EDGE upper", "TX-Z"]
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp)
+            freeze(tb, bundle / "_batch/frozen")
+            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
+            path = campaign.export_metrics(bundle, tb.experiment, results)
+            with path.open() as handle:
+                self.assertTrue(all(row["verdict"] == "pass" for row in csv.DictReader(handle)))
+            populations = [{"binding": group} for group in groups]
+            campaign.resolve_bindings(populations, bundle)
+            for pop, point, metric in zip(populations, (points[-1], points[4]),
+                                          ("rf_ratio_p_max", "z_hi_p")):
+                self.assertIn(f"{point.corner_id}, {metric} max", pop["source"])
+
+            # A positive reversal or envelope excess still has a negative margin
+            # and must bind ahead of an electrically passing corner.
+            results[2].measurements["reversal_frac_max"] = 0.001
+            results[3].measurements["iv_hi_p_excess"] = 0.001
+            path = campaign.export_metrics(bundle, tb.experiment, results)
+            with path.open() as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(rows[2]["verdict"], "fail")
+            self.assertEqual(rows[3]["verdict"], "fail")
+            campaign.resolve_bindings(populations, bundle)
+            for pop, point, metric in zip(populations, (points[2], points[3]),
+                                          ("reversal_frac_max", "iv_hi_p_excess")):
+                self.assertIn(f"{point.corner_id}, {metric} max", pop["source"])

@@ -20,7 +20,10 @@ Supply a corrected, completed 45-point line-drive bundle with `--binding-grid`
 to resolve all four bindings before launch. Selection checks the fixture,
 DUT, original point IDs and completion status. For TX-EDGE it divides the
 distance to each limit by that limit. TX-Z uses relative distance from the
-28 Ω and 44 Ω limits and fractional current clearance to Fig. 7-4. Each
+28 Ω and 44 Ω limits and fractional current clearance to Fig. 7-4.
+Zero reversal and zero envelope excess satisfy their respective limits, so
+the other margins determine the binding corner among passing points.
+Positive reversal or envelope excess contributes a negative margin. Each
 population record identifies its source grid and limiting measurement.
 
 The gate is the TX-DC / TX-Z / TX-EDGE limit set, unchanged: a trial passes

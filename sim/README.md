@@ -71,6 +71,21 @@ Grids run on the EDA batch fleet through `klt sim` deck-list requests (the
 host rule for this repository's dispatch workers forbids local `ngspice`
 grids); a single deck may run on this host for a debug probe.
 
+For a fresh local installation, with ngspice ≥ 46 on PATH, run both
+installers from the [klayout-tools](https://github.com/2AMLogic/klayout-tools)
+checkout:
+
+```sh
+scripts/fetch-ihp-sg13g2.sh
+scripts/fetch-sg13g2-sim-toolchain.sh
+export PDK_ROOT="$(pwd)/pdks/ihp-open-pdk"
+export PDK=ihp-sg13g2
+```
+
+The second script compiles the compact models into OSDI libraries and
+verifies that ngspice can load them. Return to this repository in the
+same shell to run a local campaign.
+
 ```sh
 source sim/env.sh
 cd sim

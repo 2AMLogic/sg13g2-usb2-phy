@@ -103,7 +103,8 @@ def write_decks(
 ) -> list[dict]:
     """Compose every deck and return the request's ``decks[]`` entries."""
     deck_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(DUT_PATH, deck_dir / DUT_PATH.name)
+    staged_dut = deck_dir / DUT_PATH.name
+    shutil.copyfile(DUT_PATH, staged_dut)
     shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
     point_params = point_params or {}
     seeds = seeds or {}
@@ -112,7 +113,7 @@ def write_decks(
         cid = point.corner_id
         deck = compose_deck(
             tb, pdk, point, style=style, point_params=point_params.get(cid),
-            seed=seeds.get(cid), dut_path=DUT_PATH, num_threads=num_threads,
+            seed=seeds.get(cid), dut_path=staged_dut, num_threads=num_threads,
         )
         (deck_dir / f"{cid}.spice").write_text(deck)
         entries.append({
@@ -349,6 +350,10 @@ def run(
     if record_id is None:
         return report_disposable(tb, points, results)
 
+    # Archive and hash the staged input that the decks included. The live
+    # design may have changed since submission.
+    archived_dut = bundle / DUT_PATH.name
+    shutil.copyfile(deck_dir / DUT_PATH.name, archived_dut)
     remote = report.get("environment") or {}
     extra = {
         **tb.evidence.extra,
@@ -356,7 +361,7 @@ def run(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
-        "DUT netlist": f"design/{DUT_PATH.name} sha256 {_sha256(DUT_PATH)}",
+        "DUT netlist": f"design/{DUT_PATH.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
@@ -376,7 +381,6 @@ def run(
         evidence_dir=bundle,
     )
     write_netlist_snapshot(tb, tb.experiment_dir, record_id)
-    shutil.copyfile(DUT_PATH, bundle / DUT_PATH.name)
     if len(points) > MAX_INLINE_POINTS:
         archive_points(bundle, points)
     path = write_record(record, tb.experiment_dir)
@@ -410,6 +414,11 @@ def binding_margin(group, metrics):
             if bound in limits:
                 limit = limits[bound]
                 gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
+                # Reversal and envelope excess are nonnegative by definition.
+                # Zero satisfies their ceiling but carries no ranking
+                # information; positive excess still has a negative margin.
+                if bound == "max" and limit == 0 and gap == 0:
+                    continue
                 # DC limits share volts. Else use relative clearance, with
                 # Fig. 7-4 excess already expressed as a fraction of current.
                 scale = 1 if group == "TX-DC" or limit == 0 else abs(limit)
