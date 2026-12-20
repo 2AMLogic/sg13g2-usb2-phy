@@ -16,7 +16,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | Specification row | Port | Direction | Contract |
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
-| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
+| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte waits for an awake PHY and synchronized idle J. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` high, while `RxActive` is high. `RxError` marks a packet aborted on a bit-stuff violation or a missing EOP. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
@@ -26,8 +26,8 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | project | `attach_req` | in | The integrator's VBUS-qualified attach request. The pin table has no input for it yet; see the gaps below. |
 
 Parameters `RESET_DETECT_CYCLES` (120), `SUSPEND_DETECT_CYCLES` (144 000) and
-`MAX_PACKET_CYCLES` (66 667) are the vendored framer's thresholds expressed in
-48 MHz cycles: 2.5 µs, 3 ms and the upstream 1.39 ms missing-EOP watchdog.
+`MAX_PACKET_CYCLES` (66 667) are thresholds in 48 MHz cycles for bus reset
+(2.5 µs), suspend (3 ms) and the missing-EOP watchdog (1.39 ms).
 
 ## Source list
 
@@ -42,7 +42,7 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | `common/usb_tx_framer.v` | upstream `rtl/usb_tx_framer.v`, unmodified | TX SYNC/EOP framing, byte handshake, line-state outputs |
 | `common/usb_nrzi_decoder.v` | upstream `rtl/usb_nrzi_decoder.v`, unmodified | RX NRZI decode, gated to J/K samples |
 | `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, unmodified | RX bit destuffing and stuff-violation detection |
-| `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly, reset and suspend timers |
+| `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly and bus reset timing |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
 | `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
 | `sg13g2_usb_tx_serializer.v` | local | /4 bit strobe, UTMI byte register, wiring of the three TX modules |
@@ -84,9 +84,13 @@ sampling architecture":
 
 `sample_dp` and `sample_dm` carry the falling-edge pair for checking each
 decoded bit. The live rising-edge pair supplies `LineState` and the framer's
-SE0 and idle timers. EOP completes on J after three or more consecutive SE0
-samples. Separate synchronizers on `rx_dp` and `rx_dm` keep suspend wake
-available when the differential receiver bias is off.
+SE0 timer. EOP completes on J after three or more consecutive SE0 samples.
+
+The top counts idle J on the synchronized single-ended inputs, which remain
+available during suspend. A TX transfer on the idle timeout edge keeps the
+PHY awake. The timer starts again after the framer drives EOP and releases
+the wire. During suspend a held offer waits for host wake
+and the return to J before its first byte can transfer.
 
 ## Replay
 
@@ -109,17 +113,19 @@ with the ten RTL files above and runs:
   SYNC cell adjustment at phase 0.95, and a 14 ns SE0 transient at an
   in-packet K-to-J crossover. The scoreboard checks all bytes, packet
   status, one strobe per cell and the captured line values and indices.
-- Suspend entry after 3 ms of idle J and wake on K or SE0 while `rx_diff`
-  holds its last idle value. It also checks bus reset and attach.
+- An ACK offered on the 3 ms suspend-entry edge, followed by a NAK held
+  during suspend and through host resume. Each transfers once and drives
+  a full 19-bit packet from the first K of SYNC through EOP. The bench also
+  checks the fresh idle interval after TX, wake on K or SE0 with the
+  differential bias off, bus reset and attach.
 - A byte offered on the first edge after external reset release (TxReady stays
   low until the byte register can capture it), and a stuff violation in an RX
   packet (the seventh consecutive one is recovered once and raises `RxError`
   at phases 0.2, 0.4 and 0.7).
 
-Recorded on 2026-12-20, Icarus 13.0, nominal rates, zero receiver skew
-(supersedes the 3,085-check record, which predates the reset-release and
-stuff-violation regressions): 4,311 checks passed. All 32 RX bytes arrived without `RxError`, with the
-controller observing completion 63.7–80.6 ns after SE0-to-J. Scratch runs
+On 2026-12-20, Icarus 13.0 passed all 4,580 checks at nominal rates with
+zero receiver skew. Each valid RX packet delivered its four bytes without
+`RxError`. The controller observed completion 63.7–80.6 ns after SE0-to-J. Scratch runs
 driving `DataIn` unknown or moving the falling-edge synchronizer to the
 rising edge each failed the smoke test, as did restoring `TxReady` during
 reset and limiting the sampler to seven captures.
@@ -150,9 +156,9 @@ checker with `--siblings-root`, and update the commit in this page.
   receiver delays.
 - **RxError window.** The framer holds `RxError` until the next start of
   packet; IF-BYTE asks for it during the affected packet.
-- **TX during reset and suspend.** `tx_en` is gated in suspend, and the
-  framer is not aborted by `bus_reset`. The minimum inter-packet gap and the
-  two-response-bit guard are not implemented.
+- **TX during bus reset and between packets.** The framer continues to transmit
+  during `bus_reset`. TX abort, the minimum inter-packet gap and the
+  two-response-bit guard remain with the protocol regression.
 - **Receiver skew.** The qualification is combinational ahead of the
   synchronizers. Short single-ended-to-differential skew shows up as a
   one-cycle transient state at class changes; the seam check with skewed

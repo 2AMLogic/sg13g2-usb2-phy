@@ -111,7 +111,7 @@ module sg13g2_usb_utmi_phy #(
 
     wire bit_valid, out_bit, stuff_err;
     wire rx_active, rx_error;
-    wire bus_reset_detected, suspend_detected;
+    wire bus_reset_detected;
 
     usb_bit_destuffer u_bit_destuffer (
         .clk_144     (clk_48m),
@@ -129,7 +129,6 @@ module sg13g2_usb_utmi_phy #(
 
     usb_rx_framer #(
         .RESET_DETECT_CYCLES   (RESET_DETECT_CYCLES),
-        .SUSPEND_DETECT_CYCLES (SUSPEND_DETECT_CYCLES),
         .MAX_PACKET_CYCLES     (MAX_PACKET_CYCLES)
     ) u_rx_framer (
         .clk_144            (clk_48m),
@@ -144,7 +143,7 @@ module sg13g2_usb_utmi_phy #(
         .rx_active          (rx_active),
         .rx_error           (rx_error),
         .bus_reset_detected (bus_reset_detected),
-        .suspend_detected   (suspend_detected)
+        .suspend_detected   ()
     );
 
     usb_linestate u_linestate (
@@ -160,9 +159,8 @@ module sg13g2_usb_utmi_phy #(
     assign bus_reset = bus_reset_detected;
 
     // ---- suspend (IF-CTRL, IF-STATE, BUS-SUSP) ----
-    // Entered when the framer has seen SUSPEND_DETECT_CYCLES of idle J.
-    // Any non-J line state seen by the retained single-ended sensing (host
-    // resume K or reset SE0) leaves it.
+    // The retained single-ended receivers detect host resume K or reset SE0
+    // even while suspend_en disables the differential receiver bias.
     (* async_reg = "true" *) reg [1:0] se_meta, se_sync;
     always @(posedge clk_48m or negedge rst_n_48m) begin
         if (!rst_n_48m) begin
@@ -174,15 +172,26 @@ module sg13g2_usb_utmi_phy #(
         end
     end
 
+    localparam integer IDLE_COUNT_WIDTH = (SUSPEND_DETECT_CYCLES > 0)
+                                        ? $clog2(SUSPEND_DETECT_CYCLES + 1) : 1;
+    reg [IDLE_COUNT_WIDTH-1:0] idle_cycles;
     reg suspend_latch;
+    wire idle_j = (se_sync == 2'b10);
+    wire tx_busy;
 
+    // An accepted transfer wins on the timeout edge. Count a new interval
+    // only after the byte register drains and the framer releases the wire.
     always @(posedge clk_48m or negedge rst_n_48m) begin
         if (!rst_n_48m) begin
+            idle_cycles   <= 0;
             suspend_latch <= 1'b0;
-        end else if (se_sync != 2'b10) begin
+        end else if (!idle_j || tx_busy || (TxValid && TxReady)) begin
+            idle_cycles   <= 0;
             suspend_latch <= 1'b0;
-        end else if (suspend_detected) begin
+        end else if (idle_cycles == SUSPEND_DETECT_CYCLES[IDLE_COUNT_WIDTH-1:0]) begin
             suspend_latch <= 1'b1;
+        end else begin
+            idle_cycles <= idle_cycles + 1'b1;
         end
     end
 
@@ -202,15 +211,17 @@ module sg13g2_usb_utmi_phy #(
     wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
 
     sg13g2_usb_tx_serializer u_tx_serializer (
-        .clk         (clk_48m),
-        .rst_n       (rst_n_48m),
-        .TxValid     (TxValid),
-        .TxReady     (TxReady),
-        .DataOut     (DataOut),
-        .tx_drive_en (framer_tx_drive_en),
-        .tx_oe       (framer_tx_oe),
-        .tx_dp       (framer_tx_dp),
-        .tx_dn       (framer_tx_dn)
+        .clk           (clk_48m),
+        .rst_n         (rst_n_48m),
+        .start_allowed (idle_j && !suspend_latch),
+        .tx_busy       (tx_busy),
+        .TxValid       (TxValid),
+        .TxReady       (TxReady),
+        .DataOut       (DataOut),
+        .tx_drive_en   (framer_tx_drive_en),
+        .tx_oe         (framer_tx_oe),
+        .tx_dp         (framer_tx_dp),
+        .tx_dn         (framer_tx_dn)
     );
 
     assign tx_en = framer_tx_oe & framer_tx_drive_en & ~suspend_latch;

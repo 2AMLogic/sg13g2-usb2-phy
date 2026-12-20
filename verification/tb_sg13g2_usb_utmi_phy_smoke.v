@@ -13,7 +13,7 @@
 //     anchor for j = 0..7, the anchor's R0 is the first rising edge after the
 //     wire transition, and every cell of the packet is captured exactly once.
 // Includes closely spaced TX offers, an RX phase re-anchor, short EOP and
-// transient SE0, and suspend wake with the differential receiver idle.
+// transient SE0, TX at suspend entry and an offer held through host resume.
 //
 // Replay: make -C verification smoke
 `timescale 1ns/1ps
@@ -27,7 +27,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     localparam integer MAX_CELLS     = 512;
     localparam integer MAX_CYCLES    = 4096;
     localparam integer TX_N          = 4;
-    localparam integer TX_PACKETS    = 4;
+    localparam integer TX_PACKETS    = 6;
     localparam integer RX_N          = 4;
 
     // wire cells are {dp, dm}; LineState is {D-, D+}
@@ -303,6 +303,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                     ones = (bitv == 1) ? ones + 1 : 0;
                 end
             end
+            check(ones != 6, "TX emits any pending stuff bit before EOP");
             check(bits_n == byte_count * 8, "TX payload bit count after destuffing");
             for (i = 0; i < byte_count; i = i + 1) begin
                 b = 0;
@@ -464,7 +465,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     integer tx_accept_n_before;
 
     initial begin
-        #8_000_000;
+        #12_000_000;
         $fatal(1, "smoke test timed out");
     end
 
@@ -550,26 +551,67 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         rx_run_packet(0.2, 0, 0, 0);
         check(different_edge_samples > 0, "wire stimulus distinguishes rising from falling samples");
 
-        repeat (10) @(negedge clk_48m);
+        // Start a fresh idle interval at the pins. After two synchronizer
+        // edges and the full idle count, offer ACK on the suspend-entry edge.
+        rx_drive(K, 1_000.0);
+        @(negedge clk_48m);
+        #2;
+        rx_drive(J, 0.0);
+        repeat (2 + dut.SUSPEND_DETECT_CYCLES) @(negedge clk_48m);
+        #2;
         idle_strobes_before = strobe_total;
-        #(3_200_000.0);
-        #1;
-        check(suspended == 1'b1, "suspended after more than 3 ms of idle J");
-        check(suspend_en == 1'b1, "suspend_en asserted in suspend");
+        tx_accept_n_before = tx_accept_n;
+        DataOut = 8'hD2;
+        TxValid = 1'b1;
+        @(posedge clk_48m);
+        check(!suspended && TxReady, "ACK transfers on the idle timeout edge");
+        tx_end_packet;
+        check(!suspended && !suspend_en, "accepted ACK keeps the PHY awake on the timeout edge");
+
+        // Check 32 cycles past the next timeout measured from acceptance.
+        // The 76-cycle ACK broke the idle interval even with RX held at J.
+        repeat (dut.SUSPEND_DETECT_CYCLES + 32) @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == tx_accept_n_before + 1, "one ACK transfer at the suspend threshold");
+        check(tx_starts == 5 && tx_ends == 5, "threshold ACK drives one complete packet");
+        tx_bytes[0] = 8'hD2;
+        tx_check_packet(4, 1);
+
+        check(!suspended && !suspend_en, "idle timeout restarts after the transmitted packet");
+        repeat (136) @(negedge clk_48m);
+        #2;
+        check(suspended && suspend_en, "suspend after a full idle interval following TX");
         check(rpu_en == 1'b1, "attach retained through suspend");
         check(tx_en == 1'b0, "tx_en low in suspend");
         check(strobe_total == idle_strobes_before, "no recovered strobes while the line is idle");
-        // Differential bias is off. Keep its output at the last idle
-        // value while the single-ended receiver reports host K.
+
+        // Hold NAK through suspend and host resume. The differential output
+        // initially remains at its idle value while the retained sensors see K.
+        tx_accept_n_before = tx_accept_n;
+        DataOut = 8'h5A;
+        TxValid = 1'b1;
+        repeat (36) @(negedge clk_48m);
+        #2;
+        check(suspended && suspend_en && !TxReady, "held byte stalls in suspend");
         {rx_dp, rx_dm} = K;
         #1_000;
         check(suspended == 1'b0, "single-ended resume K leaves suspend");
         check(suspend_en == 1'b0, "suspend_en low after resume");
         rx_drive(K, 1_000.0);
         check(LineState == LS_K, "LineState reports K as 10 after differential bias resumes");
-        rx_drive(J, 1_000.0);
-        repeat (4) @(negedge clk_48m);
-        #1;
+        rx_drive(SE0, 2.0 * BIT_PERIOD_NS);
+        check(tx_accept_n == tx_accept_n_before, "held NAK waits for host resume to finish");
+        check(tx_starts == 5, "driver stays released through suspend and host resume");
+        rx_drive(J, 0.0);
+        @(posedge clk_48m);
+        while (TxReady !== 1'b1) @(posedge clk_48m);
+        tx_end_packet;
+        repeat (136) @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == tx_accept_n_before + 1, "held NAK transfers once on return to J");
+        check(tx_starts == 6 && tx_ends == 6, "held NAK drives one complete packet after resume");
+        tx_bytes[0] = 8'h5A;
+        tx_check_packet(5, 1);
         check(LineState == LS_J, "LineState reports J as 01");
         #3_200_000;
         check(suspend_en == 1'b1, "suspend re-enters after the next idle interval");

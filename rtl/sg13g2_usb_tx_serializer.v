@@ -16,6 +16,8 @@
 module sg13g2_usb_tx_serializer (
     input  wire       clk,
     input  wire       rst_n,
+    input  wire       start_allowed,
+    output wire       tx_busy,
 
     input  wire       TxValid,
     output wire       TxReady,
@@ -58,7 +60,10 @@ module sg13g2_usb_tx_serializer (
         else        out_of_reset <= 1'b1;
     end
 
-    assign TxReady = out_of_reset && !hold_full && !end_pending;
+    // A new packet waits for idle J and an awake PHY. Once on the wire,
+    // its remaining bytes can transfer during any driven line state.
+    assign TxReady = out_of_reset && !hold_full && !end_pending && (start_allowed || tx_oe);
+    assign tx_busy = hold_full || tx_oe;
 
     // Drain an accepted byte even if its packet has ended at UTMI. Keep
     // the slot empty afterward so the framer sees the boundary on its
