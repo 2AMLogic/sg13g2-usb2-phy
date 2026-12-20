@@ -25,10 +25,10 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 | Aspect | Upstream at `ef284b24` | This repository |
 |---|---|---|
 | Clock and reset names | `clk_144`, `rst_144_n` | `clk`, `rst_n`, the single 48 MHz reference |
-| Parameters | `OVERSAMPLE_RATIO = 12`, `CENTER_PHASE = 6` | `OVERSAMPLE_RATIO = 4`, `MAX_RUN_BITS = 7` |
+| Parameters | `OVERSAMPLE_RATIO = 12`, `CENTER_PHASE = 6` | `OVERSAMPLE_RATIO = 4`, `MAX_RUN_BITS = 8` |
 | Input synchronizers | One two-flop stage on the rising edge | One two-flop stage on each edge |
 | Capture | `dp_sync` at the rising edge `CENTER_PHASE` cycles after an edge | The falling-edge sample after rising edge `R0 + 4j + 1` for bit `j`, with `R0` the first rising edge that captures the transition |
-| Schedule | A free-running phase counter, re-anchored on every `dp` transition | An index-relative schedule that uses the new anchor and line state on the re-anchor cycle. A falling-edge sample with a different line state is held out of the old run. Each run stops after seven captures. |
+| Schedule | A free-running phase counter, re-anchored on every `dp` transition | An index-relative schedule that uses the new anchor and line state on the re-anchor cycle. A falling-edge sample with a different line state is held out of the old run. Each run stops after eight captures, so a seventh consecutive one is visible to the destuffer. |
 | Transition detect | Change of `dp` only | Change of the synchronized pair. A transition to SE0 requires two consecutive rising samples and preserves the first sample's anchor. |
 | Outputs | `dp_sync`, `dm_sync`, `bit_strobe`, `bit_level`, `bit_is_jk`, `edge_detect` | The same six, plus `sample_dp`, `sample_dm`, `anchor_index` and `capture_index` for checking the capture schedule |
 

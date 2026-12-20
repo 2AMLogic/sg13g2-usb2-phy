@@ -10,7 +10,7 @@
 //     generated from real delays, independent of clk_48m.
 //   - Capture schedule: each strobe's sample equals the line at the falling
 //     edge after rising edge capture_index, capture_index is 4j past the
-//     anchor for j = 0..6, the anchor's R0 is the first rising edge after the
+//     anchor for j = 0..7, the anchor's R0 is the first rising edge after the
 //     wire transition, and every cell of the packet is captured exactly once.
 // Includes closely spaced TX offers, an RX phase re-anchor, short EOP and
 // transient SE0, and suspend wake with the differential receiver idle.
@@ -27,7 +27,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     localparam integer MAX_CELLS     = 512;
     localparam integer MAX_CYCLES    = 4096;
     localparam integer TX_N          = 4;
-    localparam integer TX_PACKETS    = 3;
+    localparam integer TX_PACKETS    = 4;
     localparam integer RX_N          = 4;
 
     // wire cells are {dp, dm}; LineState is {D-, D+}
@@ -165,8 +165,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                       "strobe level is the falling-edge sample after rising edge capture_index (dp)");
                 check(dut.u_bit_sync.sample_dm == fall_dm[cap_i[4:0]],
                       "strobe level is the falling-edge sample after rising edge capture_index (dm)");
-                check((((cap_i - prev_anchor) & 31) == ((4 * j_expected) & 31)) && (j_expected < 7),
-                      "capture_index is 4j past anchor_index for j = 0..6");
+                check((((cap_i - prev_anchor) & 31) == ((4 * j_expected) & 31)) && (j_expected < 8),
+                      "capture_index is 4j past anchor_index for j = 0..7");
                 strobe_total = strobe_total + 1;
                 if (rx_window_active && (fall_time[cap_i] >= rx_window_start)
                     && (rx_window_end == 0.0 || fall_time[cap_i] < rx_window_end)) begin
@@ -325,10 +325,15 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
+    // Stuff-violation control: replace the first stuffed zero by a one.
+    reg     corrupt_stuff = 1'b0;
+    integer corrupt_cell = -1;
+
     task rx_build_packet(input integer n, input bit short_eop);
         integer b, i, bitv, ones, level;
         begin
             seq_n = 0;
+            corrupt_cell = -1;
             for (i = 0; i < 8; i = i + 1) begin
                 seq[seq_n] = sync_state(i);
                 seq_n = seq_n + 1;
@@ -339,7 +344,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 for (i = 0; i < 8; i = i + 1) begin
                     bitv = rx_bytes[b][i];
                     if (ones == 6) begin
-                        level = (level == 1) ? 0 : 1;
+                        if (corrupt_stuff && corrupt_cell < 0) corrupt_cell = seq_n;
+                        else level = (level == 1) ? 0 : 1;
                         seq[seq_n] = (level == 1) ? J : K;
                         seq_n = seq_n + 1;
                         ones = 0;
@@ -417,9 +423,45 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
+    // A seventh consecutive one inside a packet must reach the destuffer
+    // as a recovered strobe and raise RxError.
+    task rx_run_stuff_violation(input real phase_frac);
+        integer i;
+        begin
+            corrupt_stuff = 1'b1;
+            rx_build_packet(RX_N, 1'b0);
+            corrupt_stuff = 1'b0;
+            check(corrupt_cell > 8, "stuff-violation cell lies inside the packet");
+            for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
+            rx_n = 0;
+            rx_error_seen = 1'b0;
+            @(posedge clk_48m);
+            #(CLK_PERIOD_NS * phase_frac);
+            wire_trans_n = 0;
+            rx_window_start = $realtime;
+            rx_window_end = 0.0;
+            cells_started = 0;
+            rx_window_active = 1'b1;
+            for (i = 0; i < seq_n; i = i + 1) begin
+                cell_start[i] = $realtime;
+                cells_started = i + 1;
+                rx_drive(seq[i], BIT_PERIOD_NS);
+            end
+            rx_window_end = $realtime;
+            repeat (40) @(negedge clk_48m);
+            #2;
+            rx_window_active = 1'b0;
+            check(cell_count[corrupt_cell] == 1, "the seventh consecutive one is recovered once");
+            check(rx_error_seen, "RxError for a stuff violation");
+            $display("RX stuff violation phase %0.2f: cell %0d, RxError=%0b", phase_frac, corrupt_cell, rx_error_seen);
+            #(BIT_PERIOD_NS * 6.0);
+        end
+    endtask
+
     real    phase_fracs [0:2];
     integer p, i;
     integer idle_strobes_before;
+    integer tx_accept_n_before;
 
     initial begin
         #8_000_000;
@@ -463,17 +505,49 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         repeat (200) @(negedge clk_48m);
         #2;
         check(tx_accept_n == TX_N + 2, "one transfer each for ACK and NAK");
-        check(tx_starts == TX_PACKETS && tx_ends == TX_PACKETS,
+        check(tx_starts == 3 && tx_ends == 3,
               "ACK and NAK start and finish as separate wire packets");
         tx_bytes[0] = 8'hD2;
         tx_check_packet(1, 1);
         tx_bytes[0] = 8'h5A;
         tx_check_packet(2, 1);
 
+        // Reset release: a byte offered on the first edge after the external
+        // reset releases must not be acknowledged unless it is captured.
+        @(negedge clk_48m);
+        #2;
+        rst_n = 1'b0;
+        repeat (3) @(negedge clk_48m);
+        #2;
+        check(TxReady === 1'b0, "TxReady low while reset is held");
+        tx_accept_n_before = tx_accept_n;
+        rst_n = 1'b1;
+        TxValid = 1'b1;
+        DataOut = 8'hD2;
+        @(posedge clk_48m);
+        while (TxReady !== 1'b1) @(posedge clk_48m);
+        tx_end_packet;
+        repeat (200) @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == tx_accept_n_before + 1, "one transfer for the offer held through reset release");
+        check(tx_starts == 4 && tx_ends == 4,
+              "the offer held through reset release produces one wire packet");
+        tx_bytes[0] = 8'hD2;
+        tx_check_packet(3, 1);
+
         for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 0, 0);
         rx_run_packet(0.95, 1, 0, 0);
         for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 1, 0);
         rx_run_packet(0.4, 0, 0, 1);
+        for (p = 0; p < 3; p = p + 1) begin
+            rx_run_stuff_violation(phase_fracs[p]);
+        end
+        // The inherited framer holds RxError until the next start of packet
+        // and may false-lock on the remainder of the corrupted packet. An
+        // EOP flushes that state; a clean packet then shows recovery.
+        rx_drive(SE0, 2.0 * BIT_PERIOD_NS);
+        rx_drive(J, 8.0 * BIT_PERIOD_NS);
+        rx_run_packet(0.2, 0, 0, 0);
         check(different_edge_samples > 0, "wire stimulus distinguishes rising from falling samples");
 
         repeat (10) @(negedge clk_48m);

@@ -24,12 +24,14 @@
 // candidate whose falling-edge level differs from the schedule's line
 // state is discarded even before the rising-edge decision arrives.
 // After MAX_RUN_BITS captures the schedule stops. Bit stuffing requires
-// a transition at least every seven data cells.
+// a transition at least every seven data cells, so the eighth capture
+// (bit j = 7) is the cell that carries a stuff-violation to the destuffer;
+// a legal stuffed cell re-anchors the schedule instead.
 `default_nettype none
 
 module usb_bit_sync #(
     parameter integer OVERSAMPLE_RATIO = 4,
-    parameter integer MAX_RUN_BITS     = 7
+    parameter integer MAX_RUN_BITS     = 8
 ) (
     input  wire       clk,
     input  wire       rst_n,

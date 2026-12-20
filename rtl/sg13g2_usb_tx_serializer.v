@@ -50,7 +50,15 @@ module sg13g2_usb_tx_serializer (
     wire framer_txready;
     wire framer_accept  = bit_stb && framer_txready && framer_txvalid;
 
-    assign TxReady = !hold_full && !end_pending;
+    // Ready only once the byte register is out of reset: while rst_n is
+    // low the flags below read as empty, but a byte offered then is lost.
+    reg out_of_reset;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) out_of_reset <= 1'b0;
+        else        out_of_reset <= 1'b1;
+    end
+
+    assign TxReady = out_of_reset && !hold_full && !end_pending;
 
     // Drain an accepted byte even if its packet has ended at UTMI. Keep
     // the slot empty afterward so the framer sees the boundary on its

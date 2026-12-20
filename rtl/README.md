@@ -78,8 +78,9 @@ sampling architecture":
   `4j + 2` past the anchor, with `capture_index = anchor_index + 4j`.
 - The next qualified line change re-anchors the schedule. A falling sample
   that differs from the old anchor's level cannot strobe on the old schedule.
-  After seven captures the schedule stops because bit stuffing requires a
-  transition at least every seven data cells.
+  After eight captures the schedule stops. Bit stuffing requires a
+  transition at least every seven data cells, so the eighth capture is the
+  cell that exposes a stuff violation to the destuffer.
 
 `sample_dp` and `sample_dm` carry the falling-edge pair for checking each
 decoded bit. The live rising-edge pair supplies `LineState` and the framer's
@@ -110,12 +111,18 @@ with the ten RTL files above and runs:
   status, one strobe per cell and the captured line values and indices.
 - Suspend entry after 3 ms of idle J and wake on K or SE0 while `rx_diff`
   holds its last idle value. It also checks bus reset and attach.
+- A byte offered on the first edge after external reset release (TxReady stays
+  low until the byte register can capture it), and a stuff violation in an RX
+  packet (the seventh consecutive one is recovered once and raises `RxError`
+  at phases 0.2, 0.4 and 0.7).
 
-Recorded on 2026-12-20, Icarus 13.0, nominal rates, zero receiver skew:
-3,085 checks passed. All 32 RX bytes arrived without `RxError`, with the
+Recorded on 2026-12-20, Icarus 13.0, nominal rates, zero receiver skew
+(supersedes the 3,085-check record, which predates the reset-release and
+stuff-violation regressions): 4,311 checks passed. All 32 RX bytes arrived without `RxError`, with the
 controller observing completion 63.7–80.6 ns after SE0-to-J. Scratch runs
 driving `DataIn` unknown or moving the falling-edge synchronizer to the
-rising edge each failed the smoke test.
+rising edge each failed the smoke test, as did restoring `TxReady` during
+reset and limiting the sampler to seven captures.
 
 ## Reuse check
 
