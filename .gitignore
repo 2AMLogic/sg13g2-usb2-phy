@@ -12,6 +12,9 @@ sim/build/
 # per-invocation harness scratch workspaces (kept for diagnosis, never evidence)
 sim/*/_build/
 sim/*/_selftest/
+# fleet transport duplicates of the per-point deck/log copies kept beside them
+sim/*/corners/*/_batch/units/
+sim/*/corners/*/_batch/decks/
 # synthesis / P&R scratch
 flow/build/
 # local klt install, created by the setup script

@@ -1,0 +1,31 @@
+{
+  "populations": [
+    {
+      "label": "nominal-point",
+      "corner": "ss",
+      "temp_c": 125,
+      "vdd33": 3.0,
+      "count": 1,
+      "first_seed": 1,
+      "mm_en": 0
+    },
+    {
+      "label": "one-draw",
+      "corner": "ss",
+      "temp_c": 125,
+      "vdd33": 3.0,
+      "count": 1,
+      "first_seed": 20001,
+      "mm_en": 1
+    },
+    {
+      "label": "second-draw",
+      "corner": "ss",
+      "temp_c": 125,
+      "vdd33": 3.0,
+      "count": 1,
+      "first_seed": 20002,
+      "mm_en": 1
+    }
+  ]
+}

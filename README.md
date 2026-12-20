@@ -12,7 +12,7 @@ It connects a 3.3 V USB `D+`/`D-` differential cable pair to a 1.2 V on-chip USB
 
 ```
 Area (measured, post-layout): not yet measured
-Design stage: spec
+Design stage: schematic-sim
 ```
 
 <!-- The two fields above are correct as they stand for a repo where nothing is
@@ -31,8 +31,10 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+**Specification ratified through issue #1; the Full-Speed transmitter is at
+schematic-level simulation** (`design/usb2_fs_tx.spice`, records under
+`sim/`). Nothing has been taped out, and nothing has been measured on
+silicon.
 
 **Not being built yet:**
 - **USB 2.0 High-Speed (480 Mb/s) current-mode signaling and 480 MHz CDR.** Scope is USB 2.0 Full-Speed (12 Mb/s, with Low-Speed 1.5 Mb/s tolerance checks as specified in `spec/`).
@@ -49,7 +51,7 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using IHP SG13G2, not just this repo.
 
-## Target specification (DRAFT — engineering to ratify, see issue #1)
+## Target specification (proposed — see issue #1 and `spec/`)
 
 | Parameter | Target | Stretch |
 |---|---|---|

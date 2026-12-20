@@ -1,0 +1,177 @@
+"""The mismatch parameter check's comparison rules, on hand-built metrics."""
+
+from __future__ import annotations
+
+from contextlib import redirect_stderr, redirect_stdout
+import gzip
+import hashlib
+import json
+from io import StringIO
+import shutil
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sg13g2.benches import LINE_DRIVE_LIMITS
+from sg13g2.parameter_check import compare, main, perturbation, sample
+
+PVT = {name: 1.0 for name in LINE_DRIVE_LIMITS}
+PVT.update({"vol_p": 0.09, "voh_p": 3.0, "z_hi_p": 34.0, "t_p_jk": 7.5, "xc_jk": 1.65, "rf_ratio_p_min": 1.0})
+
+
+class CompareTests(unittest.TestCase):
+    def test_identical_metrics_agree(self):
+        self.assertEqual(compare(PVT, dict(PVT)), [])
+
+    def test_small_offsets_are_within_tolerance(self):
+        check = dict(PVT, vol_p=0.0905, z_hi_p=34.3, t_p_jk=7.6, xc_jk=1.60)
+        self.assertEqual(compare(PVT, check), [])
+
+    def test_row_sized_offsets_disagree(self):
+        check = dict(PVT, z_hi_p=36.0, t_p_jk=8.5, xc_jk=1.9)
+        self.assertEqual(sorted(name for name, *_ in compare(PVT, check)), ["t_p_jk", "xc_jk", "z_hi_p"])
+
+    def test_levels_have_an_absolute_five_mv_tolerance(self):
+        for name, ref, crossing in (("voh_p", 2.84, 2.77), ("vol_m_note", 0.29, 0.31)):
+            with self.subTest(name=name):
+                def disagreements(value):
+                    return compare({name: ref}, {name: value}, [name])
+                for sign in (-1, 1):
+                    self.assertFalse(disagreements(ref + sign * 0.005))
+                    self.assertTrue(disagreements(ref + sign * 0.00501))
+                self.assertTrue(disagreements(crossing))
+
+    def test_missing_metric_disagrees(self):
+        check = dict(PVT)
+        del check["xc_kj"]
+        self.assertEqual([name for name, *_ in compare(PVT, check)], ["xc_kj"])
+
+
+class RecordedReplayTests(unittest.TestCase):
+    sim = Path(__file__).resolve().parents[1]
+    pvt = sim / "tx-line-drive/corners/20261220-040132-1c2a9a2/ss_125c_3.00v"
+    param = sim / "tx-param-check/corners"
+    baseline = param / "20261220-034926-1c2a9a2/ss_mm_s1_125c_3.00v"
+    first = param / "20261220-034932-1c2a9a2/ss_mm_s20001_125c_3.00v"
+    second = param / "20261220-034939-1c2a9a2/ss_mm_s20002_125c_3.00v"
+    negative = sim / "tx-mismatch/corners/20261220-035148-1c2a9a2/tt_mm_s30001_25c_3.30v"
+
+    def replay(self, pvt, second, *options):
+        args = [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
+                "--draws", str(self.first), str(second), *options]
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return main(args)
+
+    def test_documented_draws_pass(self):
+        self.assertEqual(self.replay(self.pvt, self.second), 0)
+
+    def test_grounded_reference_and_current_outputs_pass(self):
+        pvt = self.sim / "tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v"
+        baseline = self.param / "20261220-055104-d56fd7d/ss_mm_s1_125c_3.00v"
+        first = self.param / "20261220-055109-d56fd7d/ss_mm_s20001_125c_3.00v"
+        second = self.param / "20261220-055115-d56fd7d/ss_mm_s20002_125c_3.00v"
+
+        def check(unit):
+            args = [str(pvt), str(unit), str(unit) + ".log", "--temp-c", "125",
+                    "--draws", str(first), str(second)]
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                return main(args)
+
+        self.assertEqual(check(baseline), 0)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "baseline"
+            shutil.copytree(baseline.parent, root, ignore=shutil.ignore_patterns("units", "decks"))
+            unit = root / baseline.name
+            shutil.copyfile(unit / "dc_k.txt.gz", unit / "dc_j.txt.gz")
+            with self.assertRaises(SystemExit) as error:
+                check(unit)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_same_corner_draw_with_a_different_termination_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "draw"
+            shutil.copytree(self.second.parent, root)
+            unit = root / self.second.name
+            deck = root / (unit.name + ".spice")
+            deck.write_text(deck.read_text().replace("rser_scale=1.0", "rser_scale=1.6"))
+            meta = json.loads((unit / "unit.json").read_text())
+            meta["key"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+            meta["result"]["deck_sha256"] = meta["key"]["deck_sha256"]
+            (unit / "unit.json").write_text(json.dumps(meta))
+            with self.assertRaises(SystemExit) as error:
+                self.replay(self.pvt, unit)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_substituted_waveform_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "draw"
+            shutil.copytree(self.second.parent, root)
+            unit = root / self.second.name
+            shutil.copyfile(self.negative / "wave_main.txt.gz", unit / "wave_main.txt.gz")
+            with self.assertRaises(SystemExit) as error:
+                self.replay(self.pvt, unit)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_plain_output_and_missing_digest_or_replaced_sweep(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "pvt"
+            shutil.copytree(self.pvt.parent, root)
+            unit = root / self.pvt.name
+            compressed = unit / "z_hi_p.txt.gz"
+            plain = unit / "z_hi_p.txt"
+            plain.write_bytes(gzip.decompress(compressed.read_bytes()))
+            self.assertEqual(self.replay(unit, self.second), 0)
+            plain.write_bytes(plain.read_bytes() + b"\n")
+            with self.assertRaises(SystemExit):
+                self.replay(unit, self.second)
+            plain.unlink()
+            metadata = unit / "unit.json"
+            record = json.loads(metadata.read_text())
+            del record["output_sha256"]["z_hi_p.txt"]
+            metadata.write_text(json.dumps(record))
+            with self.assertRaises(SystemExit):
+                self.replay(unit, self.second)
+
+    def test_wrong_role_or_conditions_are_rejected(self):
+        for pvt, second, opts in ((self.baseline, self.second, ()), (self.pvt, self.negative, ()),
+                                  (self.pvt.parent / "tt_125c_3.00v", self.second, ()),
+                                  (self.pvt.parent / "ss_125c_3.60v", self.second, ()),
+                                  (self.pvt, self.first, ()), (self.pvt, self.second, ("--temp-c", "25")),
+                                  (self.pvt, self.second, ("--resistor-section", "res_wcs"))):
+            with self.subTest(pvt=pvt, second=second, opts=opts):
+                with self.assertRaises(SystemExit) as error:
+                    self.replay(pvt, second, *opts)
+                self.assertEqual(error.exception.code, 2)
+
+
+class PerturbationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.a = Path(self.tmp.name) / "a"
+        self.b = Path(self.tmp.name) / "b"
+        self.a.mkdir()
+        self.b.mkdir()
+        base = [f"{0.1 * i:.3f} {1.0 + 0.1 * i:.6f} {0.1 * i:.3f} {0.0:.6f}\n" for i in range(20)]
+        (self.a / "wave_main.txt").write_text("".join(base))
+        (self.b / "wave_main.txt").write_text("".join(base))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_identical_draws_do_not_perturb(self):
+        self.assertEqual(perturbation(self.a, self.b), 0.0)
+
+    def test_shifted_draw_perturbs(self):
+        lines = (self.b / "wave_main.txt").read_text().splitlines(keepends=True)
+        lines[10] = lines[10].replace("2.000000", "2.010000")
+        (self.b / "wave_main.txt").unlink()
+        with gzip.open(self.b / "wave_main.txt.gz", "wt") as handle:
+            handle.writelines(lines)
+        self.assertAlmostEqual(perturbation(self.a, self.b), 0.01, places=6)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -304,6 +304,22 @@ standard library, so it runs the same way in a fresh agent container as on a
 developer box, once `sim/pdk.json` points it at an installed PDK and
 `ngspice` is on `PATH`.
 
+## Edits this block made in place (SG13G2, issue #4)
+
+- `corners.py`: `FAMILIES = ("moslv", "moshv", "res")` and the five built-in
+  corners carry one IHP-Open-PDK section per family (`mos_tt` … `mos_sf` with
+  `res_typ`), the one PDK-specific edit the scaffold asks for. Block-specific
+  corners and the corner-matched `*_mismatch` twins are registered by
+  `sg13g2.corners`, not added here.
+- `corners.py`: the mandated axes are this block's ratified grid, −40 / 25 /
+  125 °C and the USB 3.0–3.6 V VDD33 window in place of the generic ±10 %,
+  so `report.matrix_conformance` judges that grid as the full matrix.
+- `sim/sg13g2/deck.py` replaces `runner.compose_deck` for decks shipped
+  through `klt sim`: IHP spreads a corner over three libraries, loads its
+  PSP103 / r3_cmc models with `pre_osdi` control lines, and the fleet's deck
+  transport requires `$PDK_ROOT` spelling instead of absolute paths. The
+  reserved-name checks and measurement parsing are still the harness's.
+
 ## Why extend in place rather than fork this package per block
 
 The five/eight-corner sweep, the deck-composition mechanics, the

@@ -1,0 +1,322 @@
+{
+  "name": "tx-mismatch",
+  "netlist": "tb_line_drive.spice",
+  "description": "Seeded mismatch Monte Carlo of the tx-line-drive bench: mismatch-section twins of the nominal and binding corners, one deck per seed, graded by the TX-DC / TX-Z / TX-EDGE limits.",
+  "claim": "spec/target-spec.md 'Mismatch' for rows TX-DC, TX-Z, TX-EDGE: 400 seeded trials at TT / 25 C / nominal and 400 at the binding corner",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "dc IFP 0 40m 0.25m",
+    "wrdata z_hi_p.txt v(padp)",
+    "dc IFM 0 -40m -0.25m",
+    "wrdata z_lo_m.txt v(padm)",
+    "alter @Edp[gain] = 0",
+    "alter @Edm[gain] = 1",
+    "dc IFM 0 40m 0.25m",
+    "wrdata z_hi_m.txt v(padm)",
+    "dc IFP 0 -40m -0.25m",
+    "wrdata z_lo_p.txt v(padp)",
+    "alter Vhostm = 1",
+    "alter Vpup = 1",
+    "alter Vnote = 0",
+    "op",
+    "wrdata dc_k.txt v(padp) v(padm)",
+    "alter Vnote = 1",
+    "op",
+    "wrdata dc_k_note.txt v(padp) v(padm)",
+    "alter @Edp[gain] = 1",
+    "alter @Edm[gain] = 0",
+    "alter Vhostm = 0",
+    "alter Vpup = 0",
+    "alter Vhostp = 1",
+    "alter Vpum = 1",
+    "alter Vnote = 0",
+    "op",
+    "wrdata dc_j.txt v(padp) v(padm)",
+    "alter Vnote = 1",
+    "op",
+    "wrdata dc_j_note.txt v(padp) v(padm)",
+    "alter Vnote = 0",
+    "alter Vhostm = 1",
+    "alter Vpum = 0",
+    "alter Vpup = 1",
+    "alter @Edp[gain] = 0",
+    "alter @Edm[gain] = 0",
+    "alter @Een[gain] = 0",
+    "tran 0.25n 1100n 0 0.25n",
+    "wrdata wave_main.txt v(padp) v(padm)",
+    "let m_st_p_nd_vds_max = vecmax((v(xdut.xdrv_p.nmid)-0))",
+    "print m_st_p_nd_vds_max",
+    "let m_st_p_nd_vds_min = vecmin((v(xdut.xdrv_p.nmid)-0))",
+    "print m_st_p_nd_vds_min",
+    "let m_st_p_nd_vgs_max = vecmax((v(xdut.xdrv_p.gn)-0))",
+    "print m_st_p_nd_vgs_max",
+    "let m_st_p_nd_vgs_min = vecmin((v(xdut.xdrv_p.gn)-0))",
+    "print m_st_p_nd_vgs_min",
+    "let m_st_p_nd_vgd_max = vecmax((v(xdut.xdrv_p.gn)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nd_vgd_max",
+    "let m_st_p_nd_vgd_min = vecmin((v(xdut.xdrv_p.gn)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nd_vgd_min",
+    "let m_st_p_nc_vds_max = vecmax((v(xdut.pad_p)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nc_vds_max",
+    "let m_st_p_nc_vds_min = vecmin((v(xdut.pad_p)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nc_vds_min",
+    "let m_st_p_nc_vgs_max = vecmax((v(xdut.en_h)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nc_vgs_max",
+    "let m_st_p_nc_vgs_min = vecmin((v(xdut.en_h)-v(xdut.xdrv_p.nmid)))",
+    "print m_st_p_nc_vgs_min",
+    "let m_st_p_nc_vgd_max = vecmax((v(xdut.en_h)-v(xdut.pad_p)))",
+    "print m_st_p_nc_vgd_max",
+    "let m_st_p_nc_vgd_min = vecmin((v(xdut.en_h)-v(xdut.pad_p)))",
+    "print m_st_p_nc_vgd_min",
+    "let m_st_p_pd_vds_max = vecmax((v(xdut.pad_p)-v(vdd33)))",
+    "print m_st_p_pd_vds_max",
+    "let m_st_p_pd_vds_min = vecmin((v(xdut.pad_p)-v(vdd33)))",
+    "print m_st_p_pd_vds_min",
+    "let m_st_p_pd_vgs_max = vecmax((v(xdut.xdrv_p.gp)-v(vdd33)))",
+    "print m_st_p_pd_vgs_max",
+    "let m_st_p_pd_vgs_min = vecmin((v(xdut.xdrv_p.gp)-v(vdd33)))",
+    "print m_st_p_pd_vgs_min",
+    "let m_st_p_pd_vgd_max = vecmax((v(xdut.xdrv_p.gp)-v(xdut.pad_p)))",
+    "print m_st_p_pd_vgd_max",
+    "let m_st_p_pd_vgd_min = vecmin((v(xdut.xdrv_p.gp)-v(xdut.pad_p)))",
+    "print m_st_p_pd_vgd_min",
+    "let m_st_m_nd_vds_max = vecmax((v(xdut.xdrv_m.nmid)-0))",
+    "print m_st_m_nd_vds_max",
+    "let m_st_m_nd_vds_min = vecmin((v(xdut.xdrv_m.nmid)-0))",
+    "print m_st_m_nd_vds_min",
+    "let m_st_m_nd_vgs_max = vecmax((v(xdut.xdrv_m.gn)-0))",
+    "print m_st_m_nd_vgs_max",
+    "let m_st_m_nd_vgs_min = vecmin((v(xdut.xdrv_m.gn)-0))",
+    "print m_st_m_nd_vgs_min",
+    "let m_st_m_nd_vgd_max = vecmax((v(xdut.xdrv_m.gn)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nd_vgd_max",
+    "let m_st_m_nd_vgd_min = vecmin((v(xdut.xdrv_m.gn)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nd_vgd_min",
+    "let m_st_m_nc_vds_max = vecmax((v(xdut.pad_m)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nc_vds_max",
+    "let m_st_m_nc_vds_min = vecmin((v(xdut.pad_m)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nc_vds_min",
+    "let m_st_m_nc_vgs_max = vecmax((v(xdut.en_h)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nc_vgs_max",
+    "let m_st_m_nc_vgs_min = vecmin((v(xdut.en_h)-v(xdut.xdrv_m.nmid)))",
+    "print m_st_m_nc_vgs_min",
+    "let m_st_m_nc_vgd_max = vecmax((v(xdut.en_h)-v(xdut.pad_m)))",
+    "print m_st_m_nc_vgd_max",
+    "let m_st_m_nc_vgd_min = vecmin((v(xdut.en_h)-v(xdut.pad_m)))",
+    "print m_st_m_nc_vgd_min",
+    "let m_st_m_pd_vds_max = vecmax((v(xdut.pad_m)-v(vdd33)))",
+    "print m_st_m_pd_vds_max",
+    "let m_st_m_pd_vds_min = vecmin((v(xdut.pad_m)-v(vdd33)))",
+    "print m_st_m_pd_vds_min",
+    "let m_st_m_pd_vgs_max = vecmax((v(xdut.xdrv_m.gp)-v(vdd33)))",
+    "print m_st_m_pd_vgs_max",
+    "let m_st_m_pd_vgs_min = vecmin((v(xdut.xdrv_m.gp)-v(vdd33)))",
+    "print m_st_m_pd_vgs_min",
+    "let m_st_m_pd_vgd_max = vecmax((v(xdut.xdrv_m.gp)-v(xdut.pad_m)))",
+    "print m_st_m_pd_vgd_max",
+    "let m_st_m_pd_vgd_min = vecmin((v(xdut.xdrv_m.gp)-v(xdut.pad_m)))",
+    "print m_st_m_pd_vgd_min"
+  ],
+  "measure": {
+    "voh_p": "python:voh_p",
+    "vol_m": "python:vol_m",
+    "voh_m": "python:voh_m",
+    "vol_p": "python:vol_p",
+    "voh_p_note": "python:voh_p_note",
+    "vol_m_note": "python:vol_m_note",
+    "voh_m_note": "python:voh_m_note",
+    "vol_p_note": "python:vol_p_note",
+    "z_hi_p": "python:z_hi_p",
+    "z_lo_p": "python:z_lo_p",
+    "z_hi_m": "python:z_hi_m",
+    "z_lo_m": "python:z_lo_m",
+    "t_p_jk": "python:t_p_jk",
+    "t_p_kj": "python:t_p_kj",
+    "t_p_jse0": "python:t_p_jse0",
+    "t_p_se0j": "python:t_p_se0j",
+    "t_m_jk": "python:t_m_jk",
+    "t_m_kj": "python:t_m_kj",
+    "t_m_kse0": "python:t_m_kse0",
+    "t_m_se0k": "python:t_m_se0k",
+    "rf_ratio_p_min": "python:rf_ratio_p_min",
+    "rf_ratio_p_max": "python:rf_ratio_p_max",
+    "rf_ratio_m_min": "python:rf_ratio_m_min",
+    "rf_ratio_m_max": "python:rf_ratio_m_max",
+    "xc_jk": "python:xc_jk",
+    "xc_kj": "python:xc_kj",
+    "xc_jk2": "python:xc_jk2",
+    "reversal_frac_max": "python:reversal_frac_max",
+    "i33_drive_ma": "vecmax(abs(i(v33)))*1000",
+    "vdd33_act": "vecmax(v(vdd33))",
+    "vdd_act": "vecmax(v(vdd))",
+    "iv_hi_p_excess": "python:iv_hi_p_excess",
+    "iv_hi_m_excess": "python:iv_hi_m_excess",
+    "iv_lo_p_excess": "python:iv_lo_p_excess",
+    "iv_lo_m_excess": "python:iv_lo_m_excess"
+  },
+  "checks": {
+    "voh_p": {
+      "min": 2.8,
+      "max": 3.6,
+      "description": "TX-DC VOH, 15 kOhm to ground (D+, J)"
+    },
+    "voh_m": {
+      "min": 2.8,
+      "max": 3.6,
+      "description": "TX-DC VOH, 15 kOhm to ground (D-, K)"
+    },
+    "vol_m": {
+      "max": 0.3,
+      "description": "TX-DC VOL with pull-up to 3.6 V (1.5 kOhm)",
+      "min": 0.0
+    },
+    "vol_p": {
+      "max": 0.3,
+      "description": "TX-DC VOL with pull-up to 3.6 V (1.5 kOhm)",
+      "min": 0.0
+    },
+    "voh_p_note": {
+      "min": 2.8,
+      "max": 3.6,
+      "description": "TX-DC table-note load 14.25 kOhm"
+    },
+    "voh_m_note": {
+      "min": 2.8,
+      "max": 3.6,
+      "description": "TX-DC table-note load 14.25 kOhm"
+    },
+    "vol_m_note": {
+      "max": 0.3,
+      "description": "TX-DC VOL with pull-up to 3.6 V (1.425 kOhm)",
+      "min": 0.0
+    },
+    "vol_p_note": {
+      "max": 0.3,
+      "description": "TX-DC VOL with pull-up to 3.6 V (1.425 kOhm)",
+      "min": 0.0
+    },
+    "z_hi_p": {
+      "min": 28.0,
+      "max": 44.0,
+      "description": "TX-Z near-rail slope over the first 8 mA, isolated output"
+    },
+    "z_hi_m": {
+      "min": 28.0,
+      "max": 44.0,
+      "description": "TX-Z near-rail slope over the first 8 mA, isolated output"
+    },
+    "z_lo_p": {
+      "min": 28.0,
+      "max": 44.0,
+      "description": "TX-Z near-rail slope over the first 8 mA, isolated output"
+    },
+    "z_lo_m": {
+      "min": 28.0,
+      "max": 44.0,
+      "description": "TX-Z near-rail slope over the first 8 mA, isolated output"
+    },
+    "t_p_jk": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D+ fall, J to K, 50 pF"
+    },
+    "t_p_kj": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D+ rise, K to J, 50 pF"
+    },
+    "t_p_jse0": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D+ fall, J to SE0, 50 pF"
+    },
+    "t_p_se0j": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D+ rise, SE0 to J, 50 pF"
+    },
+    "t_m_jk": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D- rise, J to K, 50 pF"
+    },
+    "t_m_kj": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D- fall, K to J, 50 pF"
+    },
+    "t_m_kse0": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D- fall, K to SE0, 50 pF"
+    },
+    "t_m_se0k": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D- rise, SE0 to K, 50 pF"
+    },
+    "rf_ratio_p_min": {
+      "min": 0.9,
+      "description": "TX-EDGE D+ rise/fall match, worst pair"
+    },
+    "rf_ratio_p_max": {
+      "max": 1.1111,
+      "description": "TX-EDGE D+ rise/fall match, worst pair"
+    },
+    "rf_ratio_m_min": {
+      "min": 0.9,
+      "description": "TX-EDGE D- rise/fall match, worst pair"
+    },
+    "rf_ratio_m_max": {
+      "max": 1.1111,
+      "description": "TX-EDGE D- rise/fall match, worst pair"
+    },
+    "xc_jk": {
+      "min": 1.3,
+      "max": 2.0,
+      "description": "TX-EDGE crossover, J to K"
+    },
+    "xc_kj": {
+      "min": 1.3,
+      "max": 2.0,
+      "description": "TX-EDGE crossover, K to J"
+    },
+    "xc_jk2": {
+      "min": 1.3,
+      "max": 2.0,
+      "description": "TX-EDGE crossover, second J to K"
+    },
+    "reversal_frac_max": {
+      "max": 0.02,
+      "description": "TX-EDGE monotonic 10-90 % edge"
+    },
+    "iv_hi_p_excess": {
+      "max": 0.0,
+      "description": "Worst signed fractional current excess over the Fig. 7-4 envelope (positive fails)"
+    },
+    "iv_hi_m_excess": {
+      "max": 0.0,
+      "description": "Worst signed fractional current excess over the Fig. 7-4 envelope (positive fails)"
+    },
+    "iv_lo_p_excess": {
+      "max": 0.0,
+      "description": "Worst signed fractional current excess over the Fig. 7-4 envelope (positive fails)"
+    },
+    "iv_lo_m_excess": {
+      "max": 0.0,
+      "description": "Worst signed fractional current excess over the Fig. 7-4 envelope (positive fails)"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Fixture": "TX-DC: each high pad loaded to ground and each low pad to 3.6 V (15k/1.5k and 14.25k/1.425k). TX-Z: all loads off, current swept from zero in 0.25 mA steps. TX-EDGE: 50 pF and 15k per pad, D+ pull-up 1.5k to 3.6 V.",
+      "Stimulus": "tx_en at 20 ns; J (20-150), K (150-300), J (300-450), SE0 (450-560), J (560-670), K (670-783), SE0 (783-900), K (900-1000), released from 1000 ns",
+      "Edge definition": "10-90 % of the settled swing either side of each stimulus edge, linear interpolation, wrdata at 0.25 ns",
+      "Seeding": "setseed <seed> + reset before the analysis; one ngspice process per seed, mc_seed recorded in the deck"
+    }
+  }
+}

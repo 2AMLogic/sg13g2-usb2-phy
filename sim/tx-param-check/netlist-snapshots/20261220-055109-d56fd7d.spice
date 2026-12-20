@@ -1,0 +1,50 @@
+* Frozen netlist snapshot for record 20261220-055109-d56fd7d
+* sha256     : 1ba62dc31aa58183ed14e56bf5e98c5375dbcbd0dc9869018d5fe9bbfba927ce
+* This is a verbatim copy taken at record time. Do not edit.
+* tb_param_check.spice -- the tx-line-drive bench plus an rppd reference divider
+*
+* XREF is one square of rppd against an ideal 260 ohm resistor, so the
+* divider reports the sheet resistance the deck actually loaded.
+*
+* Host and pull-up controls apply each pad's test load independently.
+* All four controls at zero isolate the driver for the TX-Z sweep.
+* Vnote selects the Table 7-7 note values (95% of the nominal resistance).
+* VDD is derived from the swept VDD33 (vdd_val) on the mandated rail pairs.
+.param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+.param vpu_val=3.6
+.param r_host=15k
+.param r_pullup=1.5k
+.param dc_dp=1
+.param dc_dm=0
+.param dc_en=1
+
+V33   vdd33 0 {vdd_val}
+VDDLV vdd   0 {vdd_lv}
+XDUT  padp padm tx_dp tx_dm tx_en vdd33 vdd 0 usb2_fs_tx
++ mm_en={mm_en} rser_scale={rser_scale} ramp_scale={ramp_scale}
+
+Cdp padp 0 50p
+Cdm padm 0 50p
+Vhostp hostp 0 0
+Vhostm hostm 0 0
+Vpup pup 0 0
+Vpum pum 0 0
+Vnote note 0 0
+Bloadp padp 0 I={(v(hostp)*v(padp)/r_host + v(pup)*(v(padp)-vpu_val)/r_pullup)/(1-0.05*v(note))}
+Bloadm padm 0 I={(v(hostm)*v(padm)/r_host + v(pum)*(v(padm)-vpu_val)/r_pullup)/(1-0.05*v(note))}
+IFP padp 0 0
+IFM padm 0 0
+
+* The stimulus sources are PWL between the data pin and a state node; each
+* state node carries dc_x * VDD through a VCVS so a DC analysis (the TX-Z pad
+* sweeps) sees the logic state while the transient is driven by the PWL alone.
+Edp tx_dp_d 0 vdd 0 {dc_dp}
+Edm tx_dm_d 0 vdd 0 {dc_dm}
+Een tx_en_d 0 vdd 0 {dc_en}
+Vdp tx_dp tx_dp_d PWL(0 0 20n 0 20.1n {vdd_lv} 150n {vdd_lv} 150.1n 0 300n 0 300.1n {vdd_lv} 450n {vdd_lv} 450.1n 0 560n 0 560.1n {vdd_lv} 670n {vdd_lv} 670.1n 0 1000n 0)
+Vdm tx_dm tx_dm_d PWL(0 0 150n 0 150.1n {vdd_lv} 300n {vdd_lv} 300.1n 0 670n 0 670.1n {vdd_lv} 783n {vdd_lv} 783.1n 0 900n 0 900.1n {vdd_lv} 1000n {vdd_lv} 1000.1n 0 1100n 0)
+Ven tx_en tx_en_d PWL(0 0 20n 0 20.1n {vdd_lv} 1000n {vdd_lv} 1000.1n 0 1100n 0)
+
+* rppd sheet-resistance reference: one square against an ideal 260 ohm
+XREF vdd33 vref 0 rppd w=10.0u l=10.0u m=1 mm_ok={mm_en}
+RREF vref 0 260
