@@ -11,7 +11,7 @@ copy *asserts* the issue's grid: every case at 0, +2500 and -2500 ppm passes,
 with the bytes and the packet status scored.
 
 Kept from the master: the independent host model (timed cocotb events at
-absolute simulator times, never derived from DUT edges), the separate per-clock
+absolute simulator times after start alignment), the separate per-clock
 monitor sampling on the falling edge, the conventions below, the payload
 patterns and lengths, the eight start phases, the exact-rational absolute
 deadlines, the scoreboard and its sensitivity test, the pure-model harness
@@ -28,28 +28,24 @@ while a six-ones run is the first thing to lose its capture.
 
 Conventions (stated once, used everywhere):
 
-* Relative offset: `ppm = 1e6 * (f_host / f_dev - 1)`; the host bit period is
-  `T_dev / (1 + ppm/1e6)`. Positive = host faster than the device.
-* `T_dev` is the DUT's own bit period, four 48 MHz reference cycles. The bench
-  reference is 20834 ps (47.99846 MHz, so the picosecond grid holds a whole half
-  period), which puts `T_dev` 33 ppm below the nominal 12 Mb/s 83333.33 ps in
-  every case alike, two orders of magnitude inside the window.
+* Relative offset: `ppm = 1e6 * (f_host / 12 MHz - 1)`. The host bit
+  period is `T_nominal / (1 + ppm/1e6)`, where `T_nominal` is the exact
+  reciprocal of 12 Mb/s. The three host rates are 12.000, 12.030 and
+  11.970 Mb/s. The DUT clock independently uses 20834 ps (47.99846 MHz)
+  so its half period is a whole picosecond.
 * Timing uses absolute deadlines: transition k of a case is scheduled at
-  `t0 + round(k * T_dev / ratio)` computed in exact rational arithmetic, so
+  `t0 + round(k * T_nominal / ratio)` computed in exact rational arithmetic, so
   per-bit rounding never accumulates into a frequency error (<= 0.5 ps absolute
   error at the 1 ps simulator precision).
-* Phase: host bit boundaries sit at `phase * T_dev` after a DUT rising clock
-  edge. Phase 0 puts the first host edge coincident with a DUT edge (cocotb
-  applies the host write in the same time step; the DUT sampling order is then
-  scheduler-dependent and is NOT claimed). Since the offset walks the host edges
-  across the DUT sampling instants, later edges in a nonzero-ppm case pass
-  through every effective phase anyway.
+* Phase: the first SYNC transition is placed in eighths of one `clk_48m`
+  period from an observed rising edge. At phase 0 the host write and DUT
+  rising edge share a simulator time step. Later host edges follow the
+  independent bit period.
 * Frame per case: idle J, unstuffed SYNC (KJKJKJKK), payload-only bit stuffing
   (incl. the #7.1.9 trailing stuff bit), two host bit periods of SE0, one host
   bit period of J. The PHY treats payload bytes as opaque.
-* Pass = DataIn bytes exactly equal the payload (no missing, extra, or altered
-  byte), RxActive rose and returned low, RxError never asserted. Anything else
-  is a failure; RxError low does NOT imply pass.
+* Pass = RxValid only occurs with RxActive, transferred DataIn bytes exactly
+  equal the payload, RxActive rises and returns low, and RxError stays low.
 
 Environment:
   USB_RXTOL_GRID=full   run the whole grid (lengths 1,8,64,1024);
@@ -63,7 +59,7 @@ import random
 from fractions import Fraction
 
 import cocotb
-from cocotb.triggers import FallingEdge, Timer
+from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cocotb.utils import get_sim_time
 from cocotb_helpers import (
     BIT_PERIOD_PS,
@@ -78,15 +74,18 @@ from cocotb_helpers import (
 from usb_bit_model import bit_destuff, bit_stuff, nrzi_decode, nrzi_encode
 
 SYNC_BYTE = 0x80
+PS_PER_SECOND = 10**12
+NOMINAL_HOST_RATE_BPS = 12_000_000
+NOMINAL_HOST_PERIOD_PS = Fraction(PS_PER_SECOND, NOMINAL_HOST_RATE_BPS)
 
 IDLE_BITS = 8  # host idle-J bit periods before SYNC
 DRAIN_CLOCKS = 40  # DUT clocks observed after the host frame ends
 SEED = 1
 
-# Offsets: (label, ratio f_host/f_dev as an exact Fraction). The issue's grid.
+# Offsets: (label, ratio to nominal 12 Mb/s as an exact Fraction).
 PPM_GRID = [0, 2500, -2500]
 OFFSETS = [(f"{p:+d}", 1 + Fraction(p, 10**6)) for p in PPM_GRID]
-PHASES = [Fraction(i, 8) for i in range(8)]
+PHASES = range(8)  # eighths of one DUT clock period
 PATTERNS = ["ones", "zeros", "mixed"]
 LENGTHS_REDUCED = [1, 8, 64]
 LENGTHS_FULL = [1, 8, 64, 1024]
@@ -128,24 +127,34 @@ def host_states(payload):
     return ([J] * IDLE_BITS + [to_dpdm(b) for b in line] + [SE0, SE0, J]), len(stuffed)
 
 
-def schedule(states, ratio, t0_ps, period_ps=BIT_PERIOD_PS):
+def schedule(states, host_period_ps, t0_ps):
     """Absolute-deadline transition list [(time_ps, state)] for `states`.
 
-    Bit k starts at t0 + round(k * period / ratio), exact rational math.
+    Bit k starts at t0 + round(k * host_period_ps), exact rational math.
     Only level changes are emitted (the first period always is).
     """
     out = []
     prev = None
     for k, st in enumerate(states):
         if st != prev:
-            t = t0_ps + round(Fraction(k * period_ps) / ratio)
+            t = t0_ps + round(k * host_period_ps)
             out.append((t, st))
             prev = st
     return out
 
 
-def score(expected, got_bytes, rx_active_seen, rx_active_end_low, rx_error_seen):
+def score(
+    expected,
+    got_bytes,
+    rx_active_seen,
+    rx_active_end_low,
+    rx_error_seen,
+    *,
+    rx_valid_outside_active=False,
+):
     """Scoreboard: returns (passed, reason, first_mismatch_index)."""
+    if rx_valid_outside_active:
+        return False, "rx_valid_outside_active", None
     first = None
     for i, (e, g) in enumerate(zip(expected, got_bytes)):
         if e != g:
@@ -176,34 +185,33 @@ async def _host(dut, transitions):
         set_line(dut, cell)
 
 
-async def run_case(dut, payload, ratio, phase):
-    """One frame. Returns the measured-result dict (never asserts)."""
-    await reset(dut)
-    states, stuffed_len = host_states(payload)
-    now = int(get_sim_time("ps"))
-    # First host edge at the next DUT rising edge (multiples of the clock
-    # period; the clock starts at t=0) plus the phase offset, after margin.
-    next_edge = ((now // CLK_PERIOD_PS) + 3) * CLK_PERIOD_PS
-    t0 = next_edge + round(phase * BIT_PERIOD_PS)
-    trans = schedule(states, ratio, t0)
-    frame_end = t0 + round(Fraction(len(states) * BIT_PERIOD_PS) / ratio)
-    cycles = (frame_end - now) // CLK_PERIOD_PS + DRAIN_CLOCKS
-
-    cocotb.start_soon(_host(dut, trans))
-
+async def _receive(dut, cycles, payload):
     rx_bytes = []
     active_seen = False
     err_seen = False
-    last_active = 0
+    valid_outside_active = False
+    last_active = False
     for _ in range(cycles):
+        # Registered outputs here are what the controller sees at the next
+        # rising edge. Sample active and valid together for every byte.
         await FallingEdge(dut.clk_48m)
+        last_active = bool(int(dut.RxActive.value))
+        active_seen = active_seen or last_active
         if int(dut.RxValid.value):
-            rx_bytes.append(int(dut.DataIn.value))
-        last_active = int(dut.RxActive.value)
-        active_seen = active_seen or bool(last_active)
+            if last_active:
+                rx_bytes.append(int(dut.DataIn.value))
+            else:
+                valid_outside_active = True
         err_seen = err_seen or bool(int(dut.RxError.value))
 
-    ok, reason, first = score(payload, rx_bytes, active_seen, not last_active, err_seen)
+    ok, reason, first = score(
+        payload,
+        rx_bytes,
+        active_seen,
+        not last_active,
+        err_seen,
+        rx_valid_outside_active=valid_outside_active,
+    )
     return {
         "pass": ok,
         "reason": reason,
@@ -213,16 +221,47 @@ async def run_case(dut, payload, ratio, phase):
         "rx_active_seen": active_seen,
         "rx_active_ended": not last_active,
         "rx_error_seen": err_seen,
+        "rx_valid_outside_active": valid_outside_active,
+    }
+
+
+async def run_case(dut, payload, ratio, phase_eighths):
+    """Drive one independently timed frame and return the measured result."""
+    await reset(dut)
+    await RisingEdge(dut.clk_48m)
+    anchor_ps = int(get_sim_time("ps"))
+    states, stuffed_len = host_states(payload)
+    host_period_ps = NOMINAL_HOST_PERIOD_PS / ratio
+    idle_ps = round(IDLE_BITS * host_period_ps)
+    phase_ps = round(Fraction(phase_eighths * CLK_PERIOD_PS, 8))
+    # Leave room for the initial idle J before the phased J-to-K transition.
+    sop_ref_ps = anchor_ps + (idle_ps // CLK_PERIOD_PS + 2) * CLK_PERIOD_PS
+    t0 = sop_ref_ps + phase_ps - idle_ps
+    trans = schedule(states, host_period_ps, t0)
+    frame_end = t0 + round(len(states) * host_period_ps)
+    cycles = (frame_end - anchor_ps) // CLK_PERIOD_PS + DRAIN_CLOCKS
+
+    cocotb.start_soon(_host(dut, trans))
+    reception = await _receive(dut, cycles, payload)
+
+    first_ps, sop_ps, last_ps = trans[0][0], trans[1][0], trans[-1][0]
+    # The final SE0-to-J transition is at the start of the last bit period.
+    achieved_period_ps = Fraction(last_ps - first_ps, len(states) - 1)
+    return {
+        **reception,
         "stuffed_wire_bits": stuffed_len,
         "host_bit_periods": len(states),
-        "achieved_host_period_ps": float(Fraction(BIT_PERIOD_PS) / ratio),
+        "achieved_host_period_ps": float(achieved_period_ps),
+        "achieved_host_mbps": float(PS_PER_SECOND / achieved_period_ps / 10**6),
         "requested_ratio": float(ratio),
         "requested_ppm": ppm_of(ratio),
-        "first_edge_ps": t0,
-        "last_edge_ps": trans[-1][0],
-        "achieved_ratio": (len(states) - 1)
-        * BIT_PERIOD_PS
-        / (trans[-1][0] - trans[0][0]),
+        "first_edge_ps": first_ps,
+        "last_edge_ps": last_ps,
+        "frame_end_ps": frame_end,
+        "achieved_ratio": float(NOMINAL_HOST_PERIOD_PS / achieved_period_ps),
+        "phase_eighths": phase_eighths,
+        "sop_ps": sop_ps,
+        "sop_phase_ps": (sop_ps - anchor_ps) % CLK_PERIOD_PS,
     }
 
 
@@ -249,33 +288,24 @@ async def test_stimulus_model(dut):
             assert data == payload_bits(payload), (pattern, nbytes)
             assert len(decoded) - 8 == stuffed_len
             assert states[-3:] == [SE0, SE0, J]
-    # Timing: absolute deadlines, no drift. Check on the longest frame at an
-    # extreme ratio.
+    # Check all transition deadlines against the three wire rates in the spec,
+    # independently of the nominal period used by the scheduler.
     payload = make_payload("zeros", 1024)
     states, _ = host_states(payload)
-    for _label, ratio in OFFSETS:
-        trans = schedule(states, ratio, 1_000_000)
-        starts = {}
-        prev = None
-        for i, st in enumerate(states):
-            if st != prev:
-                starts[i] = st
-                prev = st
-        for (t, _st), (i, _s2) in zip(trans, starts.items()):
-            ideal = 1_000_000 + Fraction(i * BIT_PERIOD_PS) / ratio
+    starts = [i for i, st in enumerate(states) if i == 0 or st != states[i - 1]]
+    spec_rates_bps = {"+0": 12_000_000, "+2500": 12_030_000, "-2500": 11_970_000}
+    assert {label for label, _ratio in OFFSETS} == spec_rates_bps.keys()
+    for label, ratio in OFFSETS:
+        trans = schedule(states, NOMINAL_HOST_PERIOD_PS / ratio, 1_000_000)
+        for (t, state), i in zip(trans, starts, strict=True):
+            ideal = 1_000_000 + Fraction(i * PS_PER_SECOND, spec_rates_bps[label])
+            assert state == states[i]
             assert abs(t - ideal) <= Fraction(1, 2), (ratio, i, t, float(ideal))
-    # Sign convention: positive ppm means host faster => shorter period.
-    fast = schedule([J, K], 1 + Fraction(5000, 10**6), 0)
-    slow = schedule([J, K], 1 - Fraction(5000, 10**6), 0)
-    assert fast[1][0] < BIT_PERIOD_PS < slow[1][0]
-    assert abs(ppm_of(1 + Fraction(2500, 10**6)) - 2500) < 1e-9
-    assert abs(ppm_of(1 - Fraction(2500, 10**6)) + 2500) < 1e-9
 
 
 @cocotb.test()
 async def test_scoreboard_detects_faults(dut):
-    """The scoreboard must fail corrupt/missing/extra bytes even with RxError
-    low and RxActive well-behaved, and a never-recognized SYNC."""
+    """Check byte mismatches, bad handshakes and invalid packet status."""
     exp = [1, 2, 3, 4]
     assert score(exp, [1, 2, 3, 4], True, True, False)[0]
     assert score(exp, [1, 2, 9, 4], True, True, False) == (False, "corrupt_byte", 2)
@@ -284,6 +314,9 @@ async def test_scoreboard_detects_faults(dut):
     assert not score(exp, [], False, True, False)[0]
     assert not score(exp, exp, True, False, False)[0]
     assert not score(exp, exp, True, True, True)[0]
+    assert score(exp, exp, True, True, False, rx_valid_outside_active=True) == (
+        False, "rx_valid_outside_active", None
+    )
 
 
 @cocotb.test()
@@ -293,15 +326,8 @@ async def test_missing_sync_terminates(dut):
     await start_clock(dut)
     await reset(dut)
     # The line stays at idle J (set by reset): no SYNC ever appears.
-    cycles = 120
-    rx_bytes, active = [], False
-    for _ in range(cycles):
-        await FallingEdge(dut.clk_48m)
-        if int(dut.RxValid.value):
-            rx_bytes.append(int(dut.DataIn.value))
-        active = active or bool(int(dut.RxActive.value))
-    res = score([0xA5], rx_bytes, active, True, False)
-    assert res == (False, "no_rx_active(sync_not_recognized)", None), res
+    res = await _receive(dut, 120, [0xA5])
+    assert not res["pass"] and res["reason"] == "no_rx_active(sync_not_recognized)", res
 
 
 @cocotb.test()
@@ -312,12 +338,13 @@ async def test_zero_offset_control(dut):
     for pattern in PATTERNS:
         for nbytes in LENGTHS_REDUCED:
             res = await run_case(
-                dut, make_payload(pattern, nbytes), Fraction(1), Fraction(1, 2)
+                dut, make_payload(pattern, nbytes), Fraction(1), phase_eighths=2
             )
+            assert 0 < res["sop_phase_ps"] < CLK_PERIOD_PS // 2, res
             assert res["pass"], (pattern, nbytes, res)
     # Control for the control: the harness must also be able to see a
     # failure -- a host 20% fast cannot deliver the all-ones pattern.
-    res = await run_case(dut, make_payload("ones", 64), CONTROL_FAST, Fraction(1, 2))
+    res = await run_case(dut, make_payload("ones", 64), CONTROL_FAST, phase_eighths=2)
     assert not res["pass"], res
 
 
@@ -333,15 +360,14 @@ async def test_tolerance_matrix(dut):
     )
     results = []
     for label, ratio in OFFSETS:
-        for phase in PHASES:
+        for phase_eighths in PHASES:
             for pattern in PATTERNS:
                 for nbytes in lengths:
                     res = await run_case(
-                        dut, make_payload(pattern, nbytes), ratio, phase
+                        dut, make_payload(pattern, nbytes), ratio, phase_eighths
                     )
                     res.update(
                         offset=label,
-                        phase_eighths=int(phase * 8),
                         pattern=pattern,
                         post_sync_bytes=nbytes,
                         seed=SEED,
@@ -349,6 +375,11 @@ async def test_tolerance_matrix(dut):
                     results.append(res)
     expected_cases = len(OFFSETS) * len(PHASES) * len(PATTERNS) * len(lengths)
     assert len(results) == expected_cases
+    expected_phases_ps = {round(Fraction(p * CLK_PERIOD_PS, 8)) for p in PHASES}
+    assert len(expected_phases_ps) == len(PHASES)
+    for label, _ratio in OFFSETS:
+        actual_phases_ps = {r["sop_phase_ps"] for r in results if r["offset"] == label}
+        assert actual_phases_ps == expected_phases_ps, (label, actual_phases_ps)
 
     summary = {}
     for r in results:
@@ -381,10 +412,14 @@ async def test_tolerance_matrix(dut):
     out = os.environ.get("USB_RXTOL_OUT")
     if out:
         doc = {
-            "schema": "usb-rx-clock-tolerance-matrix/1",
-            "convention": "ppm = 1e6*(f_host/f_dev - 1); host period = T_dev/(1+ppm/1e6)",
+            "schema": "usb-rx-clock-tolerance-matrix/2",
+            "convention": "ppm = 1e6*(f_host/12 MHz - 1)",
             "clock_period_ps": CLK_PERIOD_PS,
-            "device_period_ps": BIT_PERIOD_PS,
+            "dut_bit_period_ps": BIT_PERIOD_PS,
+            "nominal_host_rate_bps": NOMINAL_HOST_RATE_BPS,
+            "phase_convention": (
+                "first SYNC transition, in eighths of one clk_48m period after a rising edge"
+            ),
             "simulator_precision": "1 ps",
             "grid": "full" if lengths == LENGTHS_FULL else "reduced",
             "asserted": True,

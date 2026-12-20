@@ -38,7 +38,7 @@ cocotb 2.0.1. Both are adapted from the GF180 benches at the commit pinned in
 | File | What it is |
 |---|---|
 | `test_usb_utmi_phy.py` | Packet regression: TX wire format against the independent bit model, TX-to-RX loopback, independently driven wire frames, and the stuffed-bit and babble negative controls with recovery |
-| `test_usb_rx_clock_tolerance.py` | An independently timed host at 0, +2500 and −2500 ppm from the DUT's bit rate, eight start phases, three payload patterns and three lengths, scored on bytes and packet status |
+| `test_usb_rx_clock_tolerance.py` | An independently timed host at 11.970, 12.000 and 12.030 Mb/s, eight start phases, three payload patterns and three lengths, scored on transferred bytes, the RX handshake and packet status |
 | `usb_bit_model.py` | The bit-level golden model (NRZI, stuffing), vendored unmodified from GF180 |
 | `cocotb_helpers.py` | The shared 48 MHz clock, reset and receiver-input helpers |
 
@@ -68,8 +68,9 @@ modules.
 ### The cases
 
 The reference is 20834 ps, 48 MHz to within 0.004%, chosen so the half period
-is a whole picosecond; the smoke bench runs the same period. One 12 Mb/s bit is
-four clocks, 83336 ps, 33 ppm below the nominal line rate in every case alike.
+is a whole picosecond. The smoke and packet benches use four DUT clocks per
+bit, or 83336 ps. The clock-tolerance bench derives host deadlines from the
+exact nominal 12 Mb/s period and applies offsets of −2500, 0 and +2500 ppm.
 
 Packet bench, 17 tests:
 
@@ -97,17 +98,21 @@ Packet bench, 17 tests:
   the whole watchdog interval or the body, delivers the payload prefix only,
   and recovers on the next packet.
 
-Clock-tolerance bench, 5 tests: the stimulus model decodes back to the payload
-with edges on the ratio-scaled grid; the scoreboard rejects corrupt, truncated,
-extra-byte, silent and errored receptions; idle J without SYNC terminates and
-scores as a failure; zero offset at a noncoincident phase passes every pattern
-while a host 20% fast fails the ones pattern (the harness can see a rate
-failure); and the matrix itself, 216 cases, every one asserted to pass.
+The clock-tolerance bench checks host transitions at all three line rates and
+decodes the stimulus back to the payload. It places the first SYNC transition in
+eighths of one DUT clock period from a rising edge. The scoreboard rejects
+`RxValid` outside `RxActive`, corrupt, truncated or extra bytes, missing SYNC,
+stuck `RxActive` and `RxError`. Idle J without SYNC terminates and scores as a
+failure. The zero-offset control starts SYNC between a rising and falling edge
+and passes every pattern. A host 20% fast fails the ones pattern. The matrix
+asserts that all 216 cases pass.
 
 `USB_RXTOL_GRID=full` adds 1024-byte packets to the matrix and
-`USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON.
+`USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON, including
+the host rate measured from the scheduled timestamps and each SYNC start
+phase relative to the DUT clock.
 
-### Recorded run
+### Recorded runs
 
 On 2026-12-20, cocotb 2.0.1 passed all 17 packet tests and all 216 tolerance
 cases at 0, +2500 and −2500 ppm on Icarus Verilog 13.0 and again on Icarus
@@ -126,3 +131,9 @@ control; shortening the watchdog fails only the overlong control; inverting
 the NRZI decode fails 12 packet tests and 2 tolerance tests; driving a one-cell
 EOP fails the EOP and loopback tests; and requiring nine SE0 samples for EOP
 fails 12 packet tests and 2 tolerance tests.
+
+The review follow-up passed all 17 packet tests and all 216 clock-tolerance
+cases on Icarus Verilog 13.0 with cocotb 2.0.1. The matrix recorded 72 passing
+cases and eight distinct SYNC start phases at each host rate. A scratch RTL
+build that dropped `RxActive` on every `RxValid` failed all 216 clock cases
+and reported `rx_valid_outside_active`.

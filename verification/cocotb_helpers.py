@@ -37,9 +37,9 @@ from cocotb.triggers import FallingEdge
 # chosen over 20833 ps so the half period is a whole number of picoseconds at
 # this simulator's 1 ps precision; the Clock driver requires an even period.
 # The Icarus smoke bench `tb_sg13g2_usb_utmi_phy_smoke.v` runs the same
-# 10417 ps half period. The implied bit period is 83336 ps, 0.0033% below the
-# nominal 12 Mb/s 83333.33 ps, common to every case and two orders of
-# magnitude inside the +/-2500 ppm window.
+# 10417 ps half period. Four clocks give the packet bench a bit period of
+# 83336 ps. The clock-tolerance bench derives its independent host period
+# from nominal 12 Mb/s.
 CLK_PERIOD_PS = 20834
 CLKS_PER_BIT = 4
 BIT_PERIOD_PS = CLK_PERIOD_PS * CLKS_PER_BIT

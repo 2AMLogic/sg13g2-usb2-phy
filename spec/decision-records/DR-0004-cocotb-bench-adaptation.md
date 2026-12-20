@@ -1,10 +1,10 @@
 # DR-0004 — Reuse divergence for the adapted cocotb benches
 
-Status: proposed for approval in the pull request that carries it
+Status: RATIFIED
 
 **Decision requested.** Record, under the workspace reuse policy, that this repository keeps adapted copies of three verification files from `2AMLogic/gf180-usb2-phy` at `f47c6a04754112e1411bd291d5d1a2dcc73795af`: `verification/test_usb_utmi_phy.py`, `verification/test_usb_rx_clock_tolerance.py` and `verification/cocotb_helpers.py`. The copies exercise the pinned 48 MHz SG13G2 UTMI top, [`rtl/sg13g2_usb_utmi_phy.v`](../../rtl/README.md), which issue #7 delivered. This record changes no specification row or bound. It is the reuse decision for the packet and clock-offset regression ([issue #8](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/8)).
 
-**Approval disposition.** Approval of the carrying pull request must cover the bench divergences described here before they are selected on `main`. The PR verdict records that approval.
+**Ratification.** This process record requires an independent EE review of the carrying pull request's head, followed by operator ratification and a green `2am/ratification` check on that head. The decision takes effect when that pull request merges. [Repository ratification procedure](../../CLAUDE.md)
 
 ## Why a divergence
 
@@ -24,12 +24,12 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 | Aspect | Upstream at `f47c6a04` | This repository |
 |---|---|---|
 | Device under test | `rtl/usb_utmi_phy.v`, 12 MHz bit-time interface clock, one bit per clock | `rtl/sg13g2_usb_utmi_phy.v`, one 48 MHz reference, four clocks per bit, falling-edge capture |
-| Clock period | 83334 ps (`CLK_PERIOD_PS` in `cocotb_helpers.py`) | 20834 ps; the bit period is four clock periods, 83336 ps |
+| Clock period | 83334 ps (`CLK_PERIOD_PS` in `cocotb_helpers.py`) | 20834 ps DUT reference. The packet bench uses four DUT cycles per bit (83336 ps). The clock bench derives host bit periods from nominal 12 Mb/s. |
 | Receiver and driver ports | `rxdp`/`rxdm`; `txdp`/`txdm`/`txoe` | `rx_diff`/`rx_dp`/`rx_dm`; `tx_en`/`tx_dp`/`tx_dm`, released to idle J when `tx_en` is low |
 | Reset and link inputs | UTMI `Reset`, `OpMode`, `TermSelect`, `XcvrSelect`, `SuspendM`, `trim`, `pu_en` | `rst_n`, `attach_req`, `rpu_en`, `suspend_en`; a shared `reset` helper waits for `TxReady` |
 | Wire stimulus | One cell per clock | Four clocks per cell in the packet bench; absolute-deadline host in the clock bench |
 | Error semantics | `RxError` pulses during active reception | `RxError` rises with the abort and is held to the next start of packet; a stuff violation or the missing-EOP watchdog ends `RxActive` at once |
-| Clock grid | Recorded, not asserted | Asserted: every case at 0, +2500 and −2500 ppm must pass |
+| Clock grid | Recorded for characterization | Every case at 11.970, 12.000 and 12.030 Mb/s must pass. At each rate the first SYNC transition is swept across eight phases of one DUT clock period. |
 | Cases removed | UTMI `Reset` injection, raw `OpMode`, `pu_en`, `trim`, pin inertness | No such port or behaviour on this top |
 | Cases added | — | PID round trip, a corrupted stuffed bit, overlong and missing-EOP controls with recovery |
 
@@ -43,4 +43,4 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 
 ## Evidence
 
-The benches run under Icarus Verilog 13.0 and cocotb 2.0.1 in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and replay locally with `make -C verification cocotb` ([`verification/README.md`](../../verification/README.md)). The packet bench checks the TX wire cell for cell against the independent model, loops it back through the receiver, and drives the stuffing and babble controls from the model rather than from the transmitter. The clock bench scores every byte and the packet status against a host whose edges are scheduled in exact rational arithmetic.
+The benches run under Icarus Verilog and cocotb 2.0.1 in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and replay locally with `make -C verification cocotb` ([`verification/README.md`](../../verification/README.md)). The packet bench checks the TX wire cell for cell against the independent model, loops it back through the receiver, and drives the stuffing and babble controls from the model. The clock bench checks the accepted bytes, the `RxActive`/`RxValid` handshake and packet status against a host whose edge deadlines are computed in exact rational arithmetic.
