@@ -45,7 +45,7 @@
         {
           "upstream": "rtl/usb_bit_sync.v",
           "local": "rtl/common/usb_bit_sync.v",
-          "sha256": "924b658209a420a6763591bccf3f8fe9de4154c478ffced63a48604b9bd174a4",
+          "sha256": "361f9c615d3ef030584384de2f04fe29f43f4b9eb9da8ab95e3e15afdbb3a145",
           "diverged": "spec/decision-records/DR-0002-falling-edge-sampler-divergence.md"
         }
       ]
