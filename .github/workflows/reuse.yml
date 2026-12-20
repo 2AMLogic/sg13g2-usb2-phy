@@ -1,0 +1,59 @@
+# Reuse lock gate (workspace REUSE.md, "block is designed once").
+#
+# Validates reuse.lock.json with the verbatim copy of the workspace
+# scripts/reuse-check.py:
+#   1. offline, local bytes only: every vendored file under rtl/common/ still
+#      matches its stamp unless its entry names a divergence record;
+#   2. against the pinned upstream bytes: each sibling is fetched at the full
+#      commit named in the lock, and every stamp must equal the upstream file
+#      at that commit;
+#   3. negative control: an unrecorded edit to a vendored file must fail.
+
+name: reuse
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reuse-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: consumer
+
+      - name: Fetch every pinned sibling at its pinned commit
+        run: |
+          mkdir -p siblings
+          jq -r '.imports[] | "\(.from) \(.commit)"' consumer/reuse.lock.json \
+            | sort -u | while read -r from commit; do
+              name="${from##*/}"
+              git init -q "siblings/$name"
+              git -C "siblings/$name" remote add origin "https://github.com/${from}.git"
+              git -C "siblings/$name" fetch -q --depth 1 origin "$commit"
+              git -C "siblings/$name" checkout -q FETCH_HEAD
+              echo "$name $(git -C "siblings/$name" rev-parse HEAD)"
+            done
+
+      - name: Local-byte check (offline)
+        run: python3 consumer/scripts/reuse-check.py consumer
+
+      - name: Upstream-byte check against the pinned commits
+        run: python3 consumer/scripts/reuse-check.py consumer --siblings-root siblings
+
+      - name: Negative control - an unrecorded edit to a vendored file must fail
+        run: |
+          rm -rf /tmp/consumer-edited
+          cp -r consumer /tmp/consumer-edited
+          printf '\n' >> /tmp/consumer-edited/rtl/common/usb_nrzi_encoder.v
+          if python3 consumer/scripts/reuse-check.py /tmp/consumer-edited --siblings-root siblings; then
+            echo "::error::reuse-check.py accepted an edited vendored file without a divergence record"
+            exit 1
+          fi
+          echo "reuse-check.py rejected the unrecorded edit, as required"

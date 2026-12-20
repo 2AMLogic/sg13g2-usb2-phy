@@ -40,9 +40,9 @@ XLS_EN tx_en en_h nen vdd33 vdd vss usb2_fs_lvlshev mm_en={mm_en}
 
 * ---- per-line slew-controlled complementary output stages --------------
 XDRV_P pad_p d_p db_p en_h vbp vbn vdd33 vss usb2_fs_tx_slewstage
-+ mm_en={mm_en} rser_scale={rser_scale} ramp_scale={rser_scale}
++ mm_en={mm_en}
 XDRV_M pad_m d_m db_m en_h vbp vbn vdd33 vss usb2_fs_tx_slewstage
-+ mm_en={mm_en} rser_scale={rser_scale} ramp_scale={rser_scale}
++ mm_en={mm_en}
 
 * ---- poly series termination (pad side of the driver) ------------------
 XRS_P pad_p dp vss rppd w=10.0u l={0.77u*rser_scale} m=1 mm_ok={mm_en}
@@ -89,7 +89,7 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * temperature range. XNB5 (n3 rise) sets where the two edges of a
 * differential transition cross.
 .subckt usb2_fs_tx_slewstage pad d db en vbp vbn vdd33 vss
-+ mm_en=1 rser_scale=1 ramp_scale=1
++ mm_en=1
 
 * output devices: low side is a two-device series stack whose pad-side gate
 * is the enable, high side one pmos in the pad-referenced well wp
