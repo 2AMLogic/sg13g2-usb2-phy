@@ -1,12 +1,12 @@
 # DR-0005 — Reuse divergence for the stuffing count at SYNC
 
-Status: proposed
+Status: proposed for approval in [PR #25](https://github.com/2AMLogic/sg13g2-usb2-phy/pull/25)
 
 Keep diverged copies of `rtl/usb_bit_stuffer.v` and `rtl/usb_bit_destuffer.v` from [Sky130 at `ef284b24`](https://github.com/2AMLogic/sky130-usb2-phy/blob/ef284b24ec15caae163c05d7c2505a583d0b526c/rtl/usb_bit_stuffer.v). Both open each packet's consecutive-ones count at zero after SYNC. The [FS-CODEC](../target-spec.md) row requires bit-exact TX/RX vectors with the final SYNC one in the stuffing count. For a first `0xFF` byte the pinned modules put the stuffed zero after six payload ones, six K cells then three J cells after SYNC where five K then four J are required, and the receiver delivers `0xDF` for the required wire ([issue #21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21)).
 
 **Decision requested.** Record, under the workspace reuse policy, that this repository keeps these two files diverged. This record changes no specification row or bound. It is the reuse decision for the [stuffing count issue](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21).
 
-**Approval disposition.** Approval of the pull request that carries this record must cover the divergence before it is selected on `main`. The PR verdict records that approval.
+**Approval disposition.** Approval of PR #25 must cover the divergence described here before it is selected on `main`. The PR verdict records that approval.
 
 ## Why a divergence
 
