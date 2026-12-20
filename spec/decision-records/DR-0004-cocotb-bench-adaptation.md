@@ -1,6 +1,6 @@
 # DR-0004 — Reuse divergence for the adapted cocotb benches
 
-Status: RATIFIED
+Status: RATIFIED on merge
 
 **Decision requested.** Record, under the workspace reuse policy, that this repository keeps adapted copies of three verification files from `2AMLogic/gf180-usb2-phy` at `f47c6a04754112e1411bd291d5d1a2dcc73795af`: `verification/test_usb_utmi_phy.py`, `verification/test_usb_rx_clock_tolerance.py` and `verification/cocotb_helpers.py`. The copies exercise the pinned 48 MHz SG13G2 UTMI top, [`rtl/sg13g2_usb_utmi_phy.v`](../../rtl/README.md), which issue #7 delivered. This record changes no specification row or bound. It is the reuse decision for the packet and clock-offset regression ([issue #8](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/8)).
 
