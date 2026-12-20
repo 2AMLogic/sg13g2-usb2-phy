@@ -17,6 +17,8 @@ sim/*/corners/*/_batch/units/
 sim/*/corners/*/_batch/decks/
 # synthesis / P&R scratch
 flow/build/
+# verification: Icarus build output of `make -C verification smoke`
+verification/build/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
