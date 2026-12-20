@@ -14,6 +14,12 @@ corner-matched mismatch sections (`mos_*_mismatch` for both MOS families,
 | `binding-edge-lower` | tightest lower edge limit, historically FS, +125 °C, 3.0 V | 21201–21600 |
 | `parameter-check` | SS, 125 °C, 3.0 V, mismatch disabled | 1–2 |
 
+The stimulus is one file: `testbench/tb_line_drive.spice` is a
+repository-relative symlink to `../../tx-line-drive/testbench/tb_line_drive.spice`,
+so this bench cannot drift from the `tx-line-drive` fixture. The harness reads
+the fragment's bytes, and a run's frozen copy and staged deck directory hold
+ordinary files, so nothing sent to the fleet depends on the link.
+
 Grid `20261220-040132-1c2a9a2` measured the two rise/fall ratio extrema
 at 1.26130 and 0.869437. Its mixed DC loads prevent binding TX-DC or TX-Z.
 Supply a corrected, completed 45-point line-drive bundle with `--binding-grid`
