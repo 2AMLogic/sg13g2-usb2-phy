@@ -1,0 +1,32 @@
+# Nominal 48 MHz Icarus smoke bench for the SG13G2 digital partition.
+#
+# Elaborates rtl/sg13g2_usb_utmi_phy.v with the vendored rtl/common/ modules
+# and runs verification/tb_sg13g2_usb_utmi_phy_smoke.v. The bench exits
+# nonzero on any failed check. It is the nominal-rate replay only; the rate,
+# jitter and duty-corner regression is a separate deliverable.
+
+name: smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  icarus-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog
+          iverilog -V | head -1
+
+      - name: Elaborate the integrated partition and run the TX/RX smoke bench
+        run: make -C verification smoke

@@ -1,0 +1,213 @@
+// sg13g2_usb_utmi_phy.v -- SG13G2 Full-Speed digital partition.
+//
+// The SG13G2-facing top (spec/target-spec.md pins and ownership table):
+// one clk_48m domain carries the UTMI-style byte interface (IF-BYTE), the
+// line-state outputs (IF-STATE), the receiver input qualification (IF-RX),
+// the driver controls (IF-TX) and the analog controls (IF-CTRL). This is the
+// local integration layer around the vendored PDK-independent modules in
+// rtl/common/; it adds the clock and port adapters, the reset synchronizer,
+// the attach and suspend controls, and nothing else. Sky130's 144/30 MHz
+// integration top and CDC module are not imported.
+//
+// Receiver qualification (IF-RX): rx_diff carries the data level and the two
+// single-ended bits qualify SE0 and SE1, where the differential bit is
+// ignored. The qualified pair feeds the vendored bit synchronizer, which owns
+// a two-flop synchronizer on each clock edge.
+//
+// Not implemented here, tracked by the protocol regression and synthesis
+// issues: the response-turnaround guard time, TX abort on bus reset, and
+// the IF-BYTE RxError window (the vendored framer holds RxError until the
+// next start of packet).
+`default_nettype none
+
+module sg13g2_usb_utmi_phy #(
+    parameter integer RESET_DETECT_CYCLES   = 120,      // 2.5 us at 48 MHz
+    parameter integer SUSPEND_DETECT_CYCLES = 144_000,  // 3 ms at 48 MHz
+    parameter integer MAX_PACKET_CYCLES     = 66_667    // 1.39 ms at 48 MHz
+) (
+    // IF-CLK
+    input  wire       clk_48m,
+    input  wire       rst_n,
+
+    // IF-BYTE
+    input  wire       TxValid,
+    output wire       TxReady,
+    input  wire [7:0] DataOut,
+    output wire       RxValid,
+    output wire [7:0] DataIn,
+    output wire       RxActive,
+    output wire       RxError,
+
+    // IF-STATE
+    output wire [1:0] LineState,
+    output wire       bus_reset,
+    output wire       suspended,
+
+    // IF-RX
+    input  wire       rx_diff,
+    input  wire       rx_dp,
+    input  wire       rx_dm,
+
+    // IF-TX
+    output wire       tx_en,
+    output wire       tx_dp,
+    output wire       tx_dm,
+
+    // IF-CTRL
+    output wire       rpu_en,
+    output wire       suspend_en,
+
+    // Integrator's VBUS-qualified attach request.
+    input  wire       attach_req
+);
+
+    // ---- reset: asynchronous assert, rising-edge-synchronous release ----
+    reg [1:0] rst_sync;
+    always @(posedge clk_48m or negedge rst_n) begin
+        if (!rst_n) rst_sync <= 2'b00;
+        else        rst_sync <= {rst_sync[0], 1'b1};
+    end
+    wire rst_n_48m = rst_sync[1];
+
+    // ---- receiver input qualification (IF-RX) ----
+    wire dp_in = (rx_dp ^ rx_dm) ? rx_diff  : rx_dp;
+    wire dm_in = (rx_dp ^ rx_dm) ? ~rx_diff : rx_dm;
+
+    // ---- bit synchronizer with falling-edge capture ----
+    wire        dp_sync, dm_sync;
+    wire        bit_strobe, bit_level, bit_is_jk;
+    wire        sample_dp, sample_dm;
+    wire [4:0]  anchor_index, capture_index;
+
+    usb_bit_sync u_bit_sync (
+        .clk           (clk_48m),
+        .rst_n         (rst_n_48m),
+        .dp            (dp_in),
+        .dm            (dm_in),
+        .dp_sync       (dp_sync),
+        .dm_sync       (dm_sync),
+        .bit_strobe    (bit_strobe),
+        .bit_level     (bit_level),
+        .bit_is_jk     (bit_is_jk),
+        .sample_dp     (sample_dp),
+        .sample_dm     (sample_dm),
+        .edge_detect   (),
+        .anchor_index  (anchor_index),
+        .capture_index (capture_index)
+    );
+
+    // ---- NRZI decode, destuff, framing ----
+    wire data_strobe, data_bit;
+
+    usb_nrzi_decoder u_nrzi_decoder (
+        .clk_144     (clk_48m),
+        .rst_144_n   (rst_n_48m),
+        .bit_strobe  (bit_strobe),
+        .bit_level   (bit_level),
+        .bit_is_jk   (bit_is_jk),
+        .data_strobe (data_strobe),
+        .data_bit    (data_bit)
+    );
+
+    wire bit_valid, out_bit, stuff_err;
+    wire rx_active, rx_error;
+    wire bus_reset_detected, suspend_detected;
+
+    usb_bit_destuffer u_bit_destuffer (
+        .clk_144     (clk_48m),
+        .rst_144_n   (rst_n_48m),
+        .enable      (rx_active),
+        .data_strobe (data_strobe),
+        .data_bit    (data_bit),
+        .bit_valid   (bit_valid),
+        .out_bit     (out_bit),
+        .stuff_err   (stuff_err)
+    );
+
+    wire       rx_byte_valid;
+    wire [7:0] rx_byte;
+
+    usb_rx_framer #(
+        .RESET_DETECT_CYCLES   (RESET_DETECT_CYCLES),
+        .SUSPEND_DETECT_CYCLES (SUSPEND_DETECT_CYCLES),
+        .MAX_PACKET_CYCLES     (MAX_PACKET_CYCLES)
+    ) u_rx_framer (
+        .clk_144            (clk_48m),
+        .rst_144_n          (rst_n_48m),
+        .dp_sync            (sample_dp),
+        .dm_sync            (sample_dm),
+        .bit_strobe         (bit_strobe),
+        .bit_valid          (bit_valid),
+        .out_bit            (out_bit),
+        .stuff_err          (stuff_err),
+        .rx_byte_valid      (rx_byte_valid),
+        .rx_byte            (rx_byte),
+        .rx_active          (rx_active),
+        .rx_error           (rx_error),
+        .bus_reset_detected (bus_reset_detected),
+        .suspend_detected   (suspend_detected)
+    );
+
+    usb_linestate u_linestate (
+        .dp_sync    (dp_sync),
+        .dm_sync    (dm_sync),
+        .line_state (LineState)
+    );
+
+    assign RxValid  = rx_byte_valid;
+    assign DataIn   = rx_byte;
+    assign RxActive = rx_active;
+    assign RxError  = rx_error;
+    assign bus_reset = bus_reset_detected;
+
+    // ---- suspend (IF-CTRL, IF-STATE, BUS-SUSP) ----
+    // Entered when the framer has seen SUSPEND_DETECT_CYCLES of idle J.
+    // Any non-J line state seen by the retained single-ended sensing (host
+    // resume K or reset SE0) leaves it.
+    reg suspend_latch;
+    wire line_is_j = dp_sync & ~dm_sync;
+
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m) begin
+            suspend_latch <= 1'b0;
+        end else if (suspend_detected) begin
+            suspend_latch <= 1'b1;
+        end else if (!line_is_j) begin
+            suspend_latch <= 1'b0;
+        end
+    end
+
+    assign suspend_en = suspend_latch;
+    assign suspended  = suspend_latch;
+
+    // ---- attach (IF-CTRL): the integrator's VBUS-qualified request ----
+    reg [1:0] attach_sync;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m) attach_sync <= 2'b00;
+        else            attach_sync <= {attach_sync[0], attach_req};
+    end
+
+    assign rpu_en = attach_sync[1];
+
+    // ---- transmit path ----
+    wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
+
+    sg13g2_usb_tx_serializer u_tx_serializer (
+        .clk         (clk_48m),
+        .rst_n       (rst_n_48m),
+        .TxValid     (TxValid),
+        .TxReady     (TxReady),
+        .DataOut     (DataOut),
+        .tx_drive_en (framer_tx_drive_en),
+        .tx_oe       (framer_tx_oe),
+        .tx_dp       (framer_tx_dp),
+        .tx_dn       (framer_tx_dn)
+    );
+
+    assign tx_en = framer_tx_oe & framer_tx_drive_en & ~suspend_latch;
+    assign tx_dp = framer_tx_dp;
+    assign tx_dm = framer_tx_dn;
+
+endmodule
+
+`default_nettype wire

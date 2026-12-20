@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "imports": [
+    {
+      "from": "2AMLogic/sky130-usb2-phy",
+      "commit": "ef284b24ec15caae163c05d7c2505a583d0b526c",
+      "mode": "vendored",
+      "files": [
+        {
+          "upstream": "rtl/usb_nrzi_encoder.v",
+          "local": "rtl/common/usb_nrzi_encoder.v",
+          "sha256": "9ab1f95a877aab538d13784fa02e7c260d173cac851b4c9e9fa78d25ea01bf39"
+        },
+        {
+          "upstream": "rtl/usb_nrzi_decoder.v",
+          "local": "rtl/common/usb_nrzi_decoder.v",
+          "sha256": "aa7eef14d8b00c6969ff375007ce34b960a9e2bd8f337d18590d902edad426c3"
+        },
+        {
+          "upstream": "rtl/usb_bit_stuffer.v",
+          "local": "rtl/common/usb_bit_stuffer.v",
+          "sha256": "8987568b5bf36d0bfa649c2cb8bfbe7c06a2a3c22df3491d5548820a917ce0c4"
+        },
+        {
+          "upstream": "rtl/usb_bit_destuffer.v",
+          "local": "rtl/common/usb_bit_destuffer.v",
+          "sha256": "03fc67bcec9eaece476ed46a7cb41fab4000bcd49e18cc7c7bf60f016f1ffc51"
+        },
+        {
+          "upstream": "rtl/usb_tx_framer.v",
+          "local": "rtl/common/usb_tx_framer.v",
+          "sha256": "063ab3640a1152d88e234ccae947b3f0b4f0586c677c48a7124f708426231e6b"
+        },
+        {
+          "upstream": "rtl/usb_rx_framer.v",
+          "local": "rtl/common/usb_rx_framer.v",
+          "sha256": "2cec795c15feae44da651c8b55063c816bed2398cdfb9760ba6884bc9d6e286b"
+        },
+        {
+          "upstream": "rtl/usb_linestate.v",
+          "local": "rtl/common/usb_linestate.v",
+          "sha256": "beb5a2f4c30e74d7cd883de9d241edccf5cd8631fcfd0df056d277b2234222a7"
+        },
+        {
+          "upstream": "rtl/usb_bit_sync.v",
+          "local": "rtl/common/usb_bit_sync.v",
+          "sha256": "361f9c615d3ef030584384de2f04fe29f43f4b9eb9da8ab95e3e15afdbb3a145",
+          "diverged": "spec/decision-records/DR-0002-falling-edge-sampler-divergence.md"
+        }
+      ]
+    }
+  ]
+}
