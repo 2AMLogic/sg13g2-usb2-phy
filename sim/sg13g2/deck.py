@@ -108,7 +108,7 @@ def compose_deck(
         lines += [f"setseed {seed}", "reset"]
     lines += [f"  {analysis}" for analysis in tb.analyses]
     in_analyses = {
-        line.strip().split()[2]
+        line.strip().split()[1].removeprefix("m_")
         for line in tb.analyses if line.strip().startswith("let m_")
     }
     for name, expr in tb.measure.items():
