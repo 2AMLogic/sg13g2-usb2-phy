@@ -8,7 +8,7 @@ Status: RATIFIED on merge
 
 ## Why a divergence
 
-The four canonical codec modules, the TX framer and the line-state module are vendored unmodified; the RX framer and the bit sampler have separate divergences under [DR-0003](DR-0003-reference-clock-eop-divergence.md) and [DR-0002](DR-0002-falling-edge-sampler-divergence.md). The benches are reused for the same reason as the RTL: a block is designed once, and the directed cases and the independent host model already exist upstream.
+The RTL also reuses pinned sibling modules, with divergences for the [RX framer](DR-0003-reference-clock-eop-divergence.md), [sampler](DR-0002-falling-edge-sampler-divergence.md), and [stuffing modules](DR-0005-sync-stuffing-divergence.md). The directed cases and independent host model already exist upstream.
 
 | Fact | Evidence |
 |---|---|

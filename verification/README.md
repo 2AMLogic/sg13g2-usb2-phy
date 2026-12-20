@@ -148,3 +148,11 @@ cocotb 2.0.1, `make -C verification cocotb` ran both modules and failed.
 | First `0xFF` after SYNC | TX emits six K cells followed by three J cells. The required first transition is one cell earlier. Independent RX stimulus with five K cells followed by four J cells delivers `0xDF`. [FS-CODEC issue #21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) |
 | IF-BYTE abort window | All five controls had zero clocks with both `RxActive` and `RxError` high. In each case the first asserted error coincided with completion. The next clean packet delivered the expected bytes with clear error. [IF-BYTE issue #22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22) |
 | Suite totals | 11/18 packet tests and 4/6 clock tests passed. The zero-offset control failed on the first all-ones byte. In the matrix, all 72 all-ones cases reported a corrupt byte. The other 144 cases passed across all three rates and all eight phases. |
+
+**2026-12-20, with the FS-CODEC and IF-BYTE repairs.** Icarus 13.0 and
+cocotb 2.0.1 passed 18/18 packet tests, 6/6 clock tests and 216/216 matrix
+cases. The initial `0xFF` had five K cells followed by four J cells after
+SYNC and the independent RX vector delivered `0xFF`. All five abort
+controls sampled `RxError` while `RxActive` was high, terminated, and
+received the next clean packet. The smoke bench passed 5,902 checks,
+including leading ones on TX and RX.

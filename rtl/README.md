@@ -38,10 +38,10 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | File | Origin | Role in this partition |
 |---|---|---|
 | `common/usb_nrzi_encoder.v` | upstream `rtl/usb_nrzi_encoder.v`, unmodified | TX NRZI encode |
-| `common/usb_bit_stuffer.v` | upstream `rtl/usb_bit_stuffer.v`, unmodified | TX bit stuffing |
+| `common/usb_bit_stuffer.v` | upstream `rtl/usb_bit_stuffer.v`, diverged in [DR-0005](../spec/decision-records/DR-0005-sync-stuffing-divergence.md) | TX bit stuffing, counting the final SYNC one |
 | `common/usb_tx_framer.v` | upstream `rtl/usb_tx_framer.v`, unmodified | TX SYNC/EOP framing, byte handshake, line-state outputs |
 | `common/usb_nrzi_decoder.v` | upstream `rtl/usb_nrzi_decoder.v`, unmodified | RX NRZI decode, gated to J/K samples |
-| `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, unmodified | RX bit destuffing and stuff-violation detection |
+| `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, diverged in [DR-0005](../spec/decision-records/DR-0005-sync-stuffing-divergence.md) | RX bit destuffing and stuff-violation detection, counting the final SYNC one |
 | `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly and bus reset timing |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
 | `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
@@ -106,12 +106,12 @@ make -C verification smoke
 The bench `verification/tb_sg13g2_usb_utmi_phy_smoke.v` elaborates the top
 with the ten RTL files above and runs:
 
-- A four-byte UTMI TX packet (`12 FF FF FC`) that exercises bit stuffing
-  inside a byte, across a byte boundary and before EOP. ACK (`D2`) and
+- A four-byte UTMI TX packet (`FF FF FF FC`) that exercises bit stuffing
+  across SYNC, inside a byte, across a byte boundary and before EOP. ACK (`D2`) and
   NAK (`5A`) are then offered with one rising edge of low `TxValid`
   between them. The scoreboard decodes each packet from `tx_en`, `tx_dp`
   and `tx_dm` and checks its own SYNC and EOP.
-- Eight RX packets (`5A FF FF 03`) using real delays. The cases include
+- Eight RX packets (`FF FF FF 03`) using real delays. The cases include
   nominal EOP and 82 ns SE0 at phases 0.2, 0.4 and 0.7, a +2 ns / −2 ns
   SYNC cell adjustment at phase 0.95, and a 14 ns SE0 transient at an
   in-packet K-to-J crossover. The scoreboard checks all bytes, packet
@@ -128,7 +128,7 @@ with the ten RTL files above and runs:
   and `tx_en` stay low during K, then one ACK transfers and drives a full
   19-bit packet after the bus returns to J.
 - A stuff violation in an RX packet. The seventh consecutive one is
-  recovered once and raises `RxError` at phases 0.2, 0.4 and 0.7.
+  recovered once and raises `RxError` while `RxActive` is high at phases 0.2, 0.4 and 0.7.
 
 On 2026-12-20, Icarus 13.0 passed all 5,936 checks at nominal rates with
 zero receiver skew. Each valid RX packet delivered its four bytes without

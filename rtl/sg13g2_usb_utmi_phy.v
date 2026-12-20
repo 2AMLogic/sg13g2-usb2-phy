@@ -116,7 +116,9 @@ module sg13g2_usb_utmi_phy #(
     wire rx_active, rx_error;
     wire bus_reset_detected;
 
-    usb_bit_destuffer u_bit_destuffer (
+    usb_bit_destuffer #(
+        .COUNT_SYNC_ONE (1'b1)
+    ) u_bit_destuffer (
         .clk_144     (clk_48m),
         .rst_144_n   (rst_n_48m),
         .enable      (rx_active),
