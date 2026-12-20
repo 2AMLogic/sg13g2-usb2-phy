@@ -9,9 +9,8 @@
 //
 // UTMI TX handshake: a byte is accepted on the rising edge with TxValid and
 // TxReady high and is held in one register until the framer's byte slot.
-// TxReady is low from the cycle after acceptance until the framer has taken
-// the byte, so each byte is accepted on exactly one rising edge. TxValid
-// falling after the last transfer ends the packet.
+// TxReady is low while the register is full. After TxValid drops, the
+// serializer holds off the next packet until the framer releases the bus.
 `default_nettype none
 
 module sg13g2_usb_tx_serializer (
@@ -45,12 +44,26 @@ module sg13g2_usb_tx_serializer (
 
     reg       hold_full;
     reg [7:0] hold_byte;
+    reg       end_pending;
 
     wire framer_txvalid = hold_full;
     wire framer_txready;
     wire framer_accept  = bit_stb && framer_txready && framer_txvalid;
 
-    assign TxReady = !hold_full;
+    assign TxReady = !hold_full && !end_pending;
+
+    // Drain an accepted byte even if its packet has ended at UTMI. Keep
+    // the slot empty afterward so the framer sees the boundary on its
+    // next byte request.
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            end_pending <= 1'b0;
+        end else if (!hold_full && !tx_oe) begin
+            end_pending <= 1'b0;
+        end else if (!TxValid) begin
+            end_pending <= 1'b1;
+        end
+    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

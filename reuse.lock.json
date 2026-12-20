@@ -34,7 +34,8 @@
         {
           "upstream": "rtl/usb_rx_framer.v",
           "local": "rtl/common/usb_rx_framer.v",
-          "sha256": "2cec795c15feae44da651c8b55063c816bed2398cdfb9760ba6884bc9d6e286b"
+          "sha256": "2cec795c15feae44da651c8b55063c816bed2398cdfb9760ba6884bc9d6e286b",
+          "diverged": "spec/decision-records/DR-0003-reference-clock-eop-divergence.md"
         },
         {
           "upstream": "rtl/usb_linestate.v",

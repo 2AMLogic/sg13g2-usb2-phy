@@ -16,7 +16,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | Specification row | Port | Direction | Contract |
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
-| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. `TxReady` is low from the next cycle until the framer takes the byte. `TxValid` low after the last byte ends the packet. |
+| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` high, while `RxActive` is high. `RxError` marks a packet aborted on a bit-stuff violation or a missing EOP. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
@@ -42,7 +42,7 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | `common/usb_tx_framer.v` | upstream `rtl/usb_tx_framer.v`, unmodified | TX SYNC/EOP framing, byte handshake, line-state outputs |
 | `common/usb_nrzi_decoder.v` | upstream `rtl/usb_nrzi_decoder.v`, unmodified | RX NRZI decode, gated to J/K samples |
 | `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, unmodified | RX bit destuffing and stuff-violation detection |
-| `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, unmodified, parameters set for 48 MHz | RX SYNC lock, EOP detection, byte assembly, reset and suspend timers |
+| `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly, reset and suspend timers |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
 | `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
 | `sg13g2_usb_tx_serializer.v` | local | /4 bit strobe, UTMI byte register, wiring of the three TX modules |
@@ -69,19 +69,23 @@ each edge of `clk_48m` and applies the schedule of the specification's "4×
 sampling architecture":
 
 - `R0` is the first rising edge that captures a line transition. The
-  synchronized decision is seen at `R1 = R0 + 1` and records the rising-edge
-  index of `R1` as `anchor_index`.
+  synchronized level is available after `R1 = R0 + 1`. The transition
+  decision records the index of `R1` as `anchor_index`. SE0 takes one extra
+  rising sample to qualify and uses the same anchor.
 - Bit `j` (0 to 6) is the falling-edge sample after rising edge
   `R0 + 4j + 1`. That sample crosses its synchronizer and is readable two
   rising edges later, so `bit_strobe` is registered when the running index is
   `4j + 2` past the anchor, with `capture_index = anchor_index + 4j`.
-- The next line change re-anchors the schedule. After seven captures it stops,
-  because bit stuffing guarantees a transition every seven bit cells.
+- The next qualified line change re-anchors the schedule. A falling sample
+  that differs from the old anchor's level cannot strobe on the old schedule.
+  After seven captures the schedule stops because bit stuffing requires a
+  transition at least every seven data cells.
 
-`sample_dp` and `sample_dm` carry the captured pair, held until the next
-strobe. The vendored framer reads them for EOP detection and its SE0 and idle
-timers; `dp_sync` and `dm_sync` carry the live rising-edge level for
-`LineState` and the suspend wake condition.
+`sample_dp` and `sample_dm` carry the falling-edge pair for checking each
+decoded bit. The live rising-edge pair supplies `LineState` and the framer's
+SE0 and idle timers. EOP completes on J after three or more consecutive SE0
+samples. Separate synchronizers on `rx_dp` and `rx_dm` keep suspend wake
+available when the differential receiver bias is off.
 
 ## Replay
 
@@ -94,31 +98,24 @@ make -C verification smoke
 The bench `verification/tb_sg13g2_usb_utmi_phy_smoke.v` elaborates the top
 with the ten RTL files above and runs:
 
-- one UTMI TX packet of four bytes (`12 FF FF FC`, which stuffs inside a
-  byte, across a byte boundary and before EOP), decoded from
-  `tx_en`/`tx_dp`/`tx_dm`;
-- three RX wire packets (`5A FF FF 03`) generated from real 83.333 ns delays
-  with start phases 0.2, 0.4 and 0.7 of a reference cycle after a rising
-  edge;
-- suspend entry after 3 ms of idle J, resume on K, bus reset on SE0, and
-  attach.
+- A four-byte UTMI TX packet (`12 FF FF FC`) that exercises bit stuffing
+  inside a byte, across a byte boundary and before EOP. ACK (`D2`) and
+  NAK (`5A`) are then offered with one rising edge of low `TxValid`
+  between them. The scoreboard decodes each packet from `tx_en`, `tx_dp`
+  and `tx_dm` and checks its own SYNC and EOP.
+- Eight RX packets (`5A FF FF 03`) using real delays. The cases include
+  nominal EOP and 82 ns SE0 at phases 0.2, 0.4 and 0.7, a +2 ns / −2 ns
+  SYNC cell adjustment at phase 0.95, and a 14 ns SE0 transient at an
+  in-packet K-to-J crossover. The scoreboard checks all bytes, packet
+  status, one strobe per cell and the captured line values and indices.
+- Suspend entry after 3 ms of idle J and wake on K or SE0 while `rx_diff`
+  holds its last idle value. It also checks bus reset and attach.
 
 Recorded on 2026-12-20, Icarus 13.0, nominal rates, zero receiver skew:
-1271 checks, 0 errors, 184 recovered strobes. TX: 46 bits on the wire in 184
-cycles, four cycles per bit, SYNC `KJKJKJKK`, EOP `SE0 SE0 J`, payload intact,
-one byte accepted per rising edge with valid and ready. RX: all four bytes on
-each packet, `RxActive` high from after SYNC to the EOP, no `RxError`, every
-one of the 46 wire cells captured exactly once at each start phase, each
-strobe's sample equal to the line at the falling edge after
-`capture_index`, and `anchor_index − 1` the first rising edge after the wire
-transition. RX completion landed 120.96, 116.79 and 110.54 ns after the EOP
-SE0-to-J edge for the three phases.
-
-What the nominal bench cannot show: at nominal rates with no jitter the line
-is static between a capture's falling edge and the next rising edge, so the
-sample-value assertions also hold for a sampler that reads the following
-rising edge. Separating the falling-edge schedule from a rising-edge one
-needs the late-transition corners of the protocol regression.
+3,085 checks passed. All 32 RX bytes arrived without `RxError`, with the
+controller observing completion 63.7–80.6 ns after SE0-to-J. Scratch runs
+driving `DataIn` unknown or moving the falling-edge synchronizer to the
+rising edge each failed the smoke test.
 
 ## Reuse check
 
@@ -141,11 +138,9 @@ checker with `--siblings-root`, and update the commit in this page.
 
 ## Gaps carried to the protocol and synthesis issues
 
-- **RX completion margin.** The vendored framer detects EOP from three
-  strobed samples, so `RxActive` falls about five reference cycles after the
-  SE0-to-J edge. The response-turnaround allocation is `6 × Tmax` = 127 ns;
-  the nominal runs used 111 to 121 ns of it. The corner sweeps in the
-  protocol regression decide whether the framer needs an earlier completion.
+- **RX completion margin.** The protocol regression checks the 127 ns
+  allocation across source and reference clock tolerances, jitter and
+  receiver delays.
 - **RxError window.** The framer holds `RxError` until the next start of
   packet; IF-BYTE asks for it during the affected packet.
 - **TX during reset and suspend.** `tx_en` is gated in suspend, and the

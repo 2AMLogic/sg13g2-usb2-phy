@@ -1,9 +1,8 @@
 // tb_sg13g2_usb_utmi_phy_smoke.v -- nominal 48 MHz Icarus smoke bench for the
 // SG13G2 digital partition (issue #7).
 //
-// Drives the SG13G2-facing top sg13g2_usb_utmi_phy through one UTMI TX packet
-// and three independent RX wire packets, then exercises suspend, bus reset
-// and attach. It checks:
+// Drives the SG13G2-facing top through UTMI TX and independent RX wire
+// packets, then exercises suspend, bus reset and attach. It checks:
 //   - TX: SYNC, bit-stuffed NRZI payload and EOP on tx_en/tx_dp/tx_dm with
 //     exactly four clk_48m cycles per 12 Mb/s bit, and one byte accepted per
 //     rising edge with TxValid and TxReady high.
@@ -13,7 +12,8 @@
 //     edge after rising edge capture_index, capture_index is 4j past the
 //     anchor for j = 0..6, the anchor's R0 is the first rising edge after the
 //     wire transition, and every cell of the packet is captured exactly once.
-// The RX packet start phase is swept over three positions within a bit.
+// Includes closely spaced TX offers, an RX phase re-anchor, short EOP and
+// transient SE0, and suspend wake with the differential receiver idle.
 //
 // Replay: make -C verification smoke
 `timescale 1ns/1ps
@@ -27,6 +27,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     localparam integer MAX_CELLS     = 512;
     localparam integer MAX_CYCLES    = 4096;
     localparam integer TX_N          = 4;
+    localparam integer TX_PACKETS    = 3;
     localparam integer RX_N          = 4;
 
     // wire cells are {dp, dm}; LineState is {D-, D+}
@@ -95,7 +96,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     task check(input cond, input [8*96-1:0] label);
         begin
             checks = checks + 1;
-            if (!cond) begin
+            if (cond !== 1'b1) begin
                 errors = errors + 1;
                 $display("FAIL @ %0.3f ns: %0s", $realtime, label);
             end
@@ -118,6 +119,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     reg     fall_dm   [0:31];
     real    t_pos, t_neg;
     reg     fdp_v, fdm_v;
+    reg [1:0] rising_sample;
+    integer different_edge_samples = 0;
     integer edge_i, cap_i, cell_i, r0_i, k_i, m_i;
 
     reg  [4:0] prev_anchor = 5'd0;
@@ -131,40 +134,19 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     reg     [1:0] seq [0:MAX_CELLS-1];
     integer      seq_n = 0;
     integer      cell_count [0:MAX_CELLS-1];
+    real         cell_start [0:MAX_CELLS-1];
+    integer      cells_started = 0;
     reg          rx_window_active = 1'b0;
     real         rx_window_start = 0.0;
     real         rx_window_end = 0.0;
-    integer      verbose = 0;
 
     always @(posedge clk_48m) begin
         t_pos = $realtime;
+        rising_sample = {dp_in_tb, dm_in_tb};
         #1;
         edge_i = (dut.u_bit_sync.edge_idx - 5'd1) & 5'd31;
         rise_time[edge_i] = t_pos;
         if (dut.rst_n_48m) begin
-            if (dut.bit_strobe) begin
-                cap_i = dut.capture_index;
-                check(dut.u_bit_sync.sample_dp == fall_dp[cap_i[4:0]],
-                      "strobe level is the falling-edge sample after rising edge capture_index (dp)");
-                check(dut.u_bit_sync.sample_dm == fall_dm[cap_i[4:0]],
-                      "strobe level is the falling-edge sample after rising edge capture_index (dm)");
-                check((((cap_i - prev_anchor) & 31) == ((4 * j_expected) & 31)) && (j_expected < 7),
-                      "capture_index is 4j past anchor_index for j = 0..6");
-                strobe_total = strobe_total + 1;
-                if (rx_window_active && (fall_time[cap_i[4:0]] >= rx_window_start)
-                    && (fall_time[cap_i[4:0]] < rx_window_end)) begin
-                    cell_i = $floor((fall_time[cap_i[4:0]] - rx_window_start) / BIT_PERIOD_NS);
-                    check((cell_i >= 0) && (cell_i < seq_n), "strobe capture falls inside a packet cell");
-                    if ((cell_i >= 0) && (cell_i < MAX_CELLS)) begin
-                        cell_count[cell_i] = cell_count[cell_i] + 1;
-                        if (verbose != 0)
-                            $display("  strobe j=%0d anchor=%0d capture=%0d t_capture=%0.3f ns cell=%0d sample dp=%b dm=%b",
-                                     j_expected, prev_anchor, cap_i, fall_time[cap_i[4:0]], cell_i,
-                                     dut.u_bit_sync.sample_dp, dut.u_bit_sync.sample_dm);
-                    end
-                end
-                j_expected = j_expected + 1;
-            end
             if (prev_edge_detect) begin
                 prev_anchor = dut.u_bit_sync.anchor_index;
                 r0_i = (prev_anchor - 5'd1) & 5'd31;
@@ -176,6 +158,26 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                     check(rise_time[(r0_i - 1) & 31] < wire_trans_t[k_i],
                           "R0 = anchor_index - 1 is the first rising edge after the wire transition");
                 j_expected = 0;
+            end
+            if (dut.bit_strobe) begin
+                cap_i = dut.capture_index;
+                check(dut.u_bit_sync.sample_dp == fall_dp[cap_i[4:0]],
+                      "strobe level is the falling-edge sample after rising edge capture_index (dp)");
+                check(dut.u_bit_sync.sample_dm == fall_dm[cap_i[4:0]],
+                      "strobe level is the falling-edge sample after rising edge capture_index (dm)");
+                check((((cap_i - prev_anchor) & 31) == ((4 * j_expected) & 31)) && (j_expected < 7),
+                      "capture_index is 4j past anchor_index for j = 0..6");
+                strobe_total = strobe_total + 1;
+                if (rx_window_active && (fall_time[cap_i] >= rx_window_start)
+                    && (rx_window_end == 0.0 || fall_time[cap_i] < rx_window_end)) begin
+                    cell_i = cells_started - 1;
+                    while (cell_i > 0 && fall_time[cap_i] < cell_start[cell_i])
+                        cell_i = cell_i - 1;
+                    cell_count[cell_i] = cell_count[cell_i] + 1;
+                    check({dut.sample_dp, dut.sample_dm} == seq[cell_i],
+                          "captured line state matches the transmitted cell");
+                end
+                j_expected = j_expected + 1;
             end
             prev_edge_detect = dut.u_bit_sync.edge_detect;
         end
@@ -189,9 +191,11 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     end
 
     // ---- falling-edge monitor: capture instants, TX wire, RX status ----
-    reg  [1:0] tx_line [0:MAX_CYCLES-1];
-    integer   tx_line_n = 0;
-    reg       tx_packet_done = 0;
+    reg  [1:0] tx_line [0:TX_PACKETS-1][0:MAX_CYCLES-1];
+    integer   tx_line_n [0:TX_PACKETS-1];
+    integer   tx_starts = 0;
+    integer   tx_ends = 0;
+    reg       prev_tx_en = 0;
     integer   rx_n = 0;
     reg [7:0]  rx_got [0:RX_N-1];
     reg        rx_error_seen = 1'b0;
@@ -208,14 +212,23 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         fall_time[cap_i] = t_neg;
         fall_dp[cap_i] = fdp_v;
         fall_dm[cap_i] = fdm_v;
-        if (tx_en) begin
-            if (tx_line_n < MAX_CYCLES) begin
-                tx_line[tx_line_n] = {tx_dp, tx_dm};
-                tx_line_n = tx_line_n + 1;
-            end
-        end else if (tx_line_n > 0) begin
-            tx_packet_done = 1;
+        // A wire transition between reference edges makes the two
+        // candidate edge samples different.
+        if (rx_window_active && rising_sample != {fdp_v, fdm_v}) begin
+            different_edge_samples = different_edge_samples + 1;
+            check({dut.u_bit_sync.dp_f1, dut.u_bit_sync.dm_f1} == {fdp_v, fdm_v},
+                  "data synchronizer first stage samples at the falling edge");
         end
+        if (tx_en) begin
+            if (!prev_tx_en) tx_starts = tx_starts + 1;
+            if (tx_ends < TX_PACKETS && tx_line_n[tx_ends] < MAX_CYCLES) begin
+                tx_line[tx_ends][tx_line_n[tx_ends]] = {tx_dp, tx_dm};
+                tx_line_n[tx_ends] = tx_line_n[tx_ends] + 1;
+            end
+        end else if (prev_tx_en) begin
+            tx_ends = tx_ends + 1;
+        end
+        prev_tx_en = tx_en;
         if (RxValid) begin
             check(RxActive, "RxValid only while RxActive");
             if (rx_n < RX_N) rx_got[rx_n] = DataIn;
@@ -230,44 +243,43 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     // ---- UTMI TX driver: one byte per rising edge with TxValid and TxReady ----
     integer tx_accept_n = 0;
 
-    task tx_send_packet;
-        integer i;
+    always @(posedge clk_48m)
+        if (TxValid && TxReady) tx_accept_n = tx_accept_n + 1;
+
+    task tx_offer_byte(input [7:0] data);
         begin
-            tx_line_n = 0;
-            tx_packet_done = 0;
-            tx_accept_n = 0;
             @(negedge clk_48m);
-            #1;
+            #2;
             TxValid = 1'b1;
-            DataOut = tx_bytes[0];
-            i = 0;
-            while (i < TX_N) begin
-                @(negedge clk_48m);
-                if (TxValid && TxReady) begin
-                    tx_accept_n = tx_accept_n + 1;
-                    i = i + 1;
-                    #1;
-                    if (i < TX_N) DataOut = tx_bytes[i];
-                    else TxValid = 1'b0;
-                end
-            end
+            DataOut = data;
+            @(posedge clk_48m);
+            while (TxReady !== 1'b1) @(posedge clk_48m);
         end
     endtask
 
-    task tx_check_packet;
+    task tx_end_packet;
+        begin
+            @(negedge clk_48m);
+            #2;
+            TxValid = 1'b0;
+        end
+    endtask
+
+    task tx_check_packet(input integer packet, input integer byte_count);
         integer g, i, nb, level, ones, bitv, b;
         reg [1:0] s;
         reg [1:0] st [0:MAX_CELLS-1];
         reg [0:TX_N*8+16] bits;
         integer bits_n;
         begin
-            check(tx_line_n % 4 == 0, "TX line driven for a whole number of four-cycle bits");
-            nb = tx_line_n / 4;
+            check(tx_line_n[packet] % 4 == 0, "TX line driven for a whole number of four-cycle bits");
+            nb = tx_line_n[packet] / 4;
             check(nb >= 12, "TX packet has SYNC, payload and EOP");
+            if (nb < 12) disable tx_check_packet;
             for (g = 0; g < nb; g = g + 1) begin
                 for (i = 1; i < 4; i = i + 1)
-                    check(tx_line[4*g + i] == tx_line[4*g], "four reference cycles per TX bit");
-                st[g] = tx_line[4*g];
+                    check(tx_line[packet][4*g + i] == tx_line[packet][4*g], "four reference cycles per TX bit");
+                st[g] = tx_line[packet][4*g];
             end
             for (g = 0; g < 8; g = g + 1)
                 check(st[g] == sync_state(g), "TX SYNC is KJKJKJKK");
@@ -291,16 +303,15 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                     ones = (bitv == 1) ? ones + 1 : 0;
                 end
             end
-            check(bits_n == TX_N * 8, "TX payload bit count after destuffing");
-            for (i = 0; i < TX_N; i = i + 1) begin
+            check(bits_n == byte_count * 8, "TX payload bit count after destuffing");
+            for (i = 0; i < byte_count; i = i + 1) begin
                 b = 0;
                 for (g = 0; g < 8; g = g + 1)
                     if (bits[8*i + g]) b = b | (1 << g);
                 check(b == tx_bytes[i], "TX payload byte on the wire, LSB first");
             end
-            check(tx_accept_n == TX_N, "one TX byte accepted per rising edge with valid and ready");
-            $display("TX: %0d bits on the wire (%0d payload bits before destuff), %0d bytes accepted, %0d cycles",
-                     nb, nb - 11, tx_accept_n, tx_line_n);
+            $display("TX packet %0d: %0d bits on the wire (%0d payload bits before destuff), %0d cycles",
+                     packet + 1, nb, nb - 11, tx_line_n[packet]);
         end
     endtask
 
@@ -314,7 +325,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     endtask
 
-    task rx_build_packet(input integer n);
+    task rx_build_packet(input integer n, input bit short_eop);
         integer b, i, bitv, ones, level;
         begin
             seq_n = 0;
@@ -340,29 +351,52 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 end
             end
             seq[seq_n] = SE0; seq_n = seq_n + 1;
-            seq[seq_n] = SE0; seq_n = seq_n + 1;
+            if (!short_eop) begin
+                seq[seq_n] = SE0; seq_n = seq_n + 1;
+            end
             seq[seq_n] = J;   seq_n = seq_n + 1;
         end
     endtask
 
-    task rx_run_packet(input integer phase_idx, input real phase_frac);
+    task rx_run_packet(input real phase_frac, input bit reanchor_case,
+                       input bit short_eop, input bit crossover_se0);
         integer i;
-        real t_eop_j, t_done;
+        real cell_ns, t_eop_j, t_done;
         begin
-            rx_build_packet(RX_N);
+            rx_build_packet(RX_N, short_eop);
             for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
             rx_n = 0;
             rx_error_seen = 1'b0;
+            rxactive_rise_t = 0.0;
+            rxactive_fall_t = 0.0;
             @(posedge clk_48m);
             #(CLK_PERIOD_NS * phase_frac);
             wire_trans_n = 0;
             rx_window_start = $realtime;
-            rx_window_end = rx_window_start + seq_n * BIT_PERIOD_NS;
+            rx_window_end = 0.0;
+            cells_started = 0;
             rx_window_active = 1'b1;
-            for (i = 0; i < seq_n; i = i + 1) rx_drive(seq[i], BIT_PERIOD_NS);
-            check(($realtime - rx_window_end) < 0.01, "wire generator kept the nominal bit period");
-            rx_window_active = 1'b0;
+            for (i = 0; i < seq_n; i = i + 1) begin
+                cell_start[i] = $realtime;
+                cells_started = i + 1;
+                cell_ns = BIT_PERIOD_NS;
+                // Move the cell-2 SYNC transition past a rising edge
+                // without moving subsequent transitions or the mean rate.
+                if (reanchor_case && i == 1) cell_ns = cell_ns + 2.0;
+                if (reanchor_case && i == 2) cell_ns = cell_ns - 2.0;
+                if (short_eop && seq[i] == SE0) cell_ns = 82.0;
+                if (crossover_se0 && i == 13) begin
+                    check(seq[i-1] == K && seq[i] == J, "transient ends in J during a K-to-J crossover");
+                    check(RxActive, "receiver is active before the crossover");
+                    rx_drive(SE0, 14.0);
+                    cell_ns = cell_ns - 14.0;
+                end
+                rx_drive(seq[i], cell_ns);
+            end
+            rx_window_end = $realtime;
             repeat (40) @(negedge clk_48m);
+            #2;
+            rx_window_active = 1'b0;
             check(rx_n == RX_N, "RX byte count");
             for (i = 0; i < RX_N; i = i + 1)
                 check((i < rx_n) && (rx_got[i] == rx_bytes[i]), "RX payload byte, LSB first");
@@ -371,12 +405,14 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 check(cell_count[i] == 1, "exactly one recovered strobe for every cell of the packet");
             check((rxactive_rise_t > rx_window_start + 7 * BIT_PERIOD_NS) &&
                   (rxactive_rise_t < rx_window_start + 10 * BIT_PERIOD_NS), "RxActive rises after SYNC");
-            t_eop_j = rx_window_end - BIT_PERIOD_NS;
+            t_eop_j = cell_start[seq_n - 1];
+            // The controller observes the falling-edge monitor's inactive
+            // value on the following rising reference edge.
             t_done = rxactive_fall_t + CLK_PERIOD_NS / 2.0;
-            check((rxactive_fall_t > rx_window_end - BIT_PERIOD_NS) && (t_done - t_eop_j <= 6.0 * TMAX_NS),
+            check((t_done >= t_eop_j) && (t_done - t_eop_j <= 6.0 * TMAX_NS),
                   "RX completion within 6 Tmax of the EOP SE0-to-J edge");
-            $display("RX packet %0d (start phase %0.2f cycles): %0d wire cells, %0d bytes, completion %0.3f ns after the EOP SE0-to-J edge",
-                     phase_idx + 1, phase_frac, seq_n, rx_n, t_done - t_eop_j);
+            $display("RX phase %0.2f, re-anchor=%0b short_eop=%0b transient=%0b: %0d cells, %0d bytes, completion %0.3f ns",
+                     phase_frac, reanchor_case, short_eop, crossover_se0, seq_n, rx_n, t_done - t_eop_j);
             #(BIT_PERIOD_NS * 6.0);
         end
     endtask
@@ -386,6 +422,12 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     integer idle_strobes_before;
 
     initial begin
+        #8_000_000;
+        $fatal(1, "smoke test timed out");
+    end
+
+    initial begin
+        for (i = 0; i < TX_PACKETS; i = i + 1) tx_line_n[i] = 0;
         tx_bytes[0] = 8'h12; tx_bytes[1] = 8'hFF; tx_bytes[2] = 8'hFF; tx_bytes[3] = 8'hFC;
         rx_bytes[0] = 8'h5A; rx_bytes[1] = 8'hFF; rx_bytes[2] = 8'hFF; rx_bytes[3] = 8'h03;
         phase_fracs[0] = 0.2; phase_fracs[1] = 0.4; phase_fracs[2] = 0.7;
@@ -407,17 +449,32 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         check(LineState == LS_J, "LineState reports idle J as {D-, D+} = 01");
         check(TxReady == 1'b1, "TxReady high when the byte register is empty");
 
-        tx_send_packet;
-        wait (tx_packet_done);
-        repeat (20) @(negedge clk_48m);
-        tx_check_packet;
-        check(TxValid == 1'b0, "TxValid dropped after the last byte");
+        for (i = 0; i < TX_N; i = i + 1) tx_offer_byte(tx_bytes[i]);
+        tx_end_packet;
+        wait (tx_ends == 1);
+        tx_check_packet(0, TX_N);
+        check(tx_accept_n == TX_N, "one transfer per byte of the multi-byte TX packet");
 
-        for (p = 0; p < 3; p = p + 1) begin
-            verbose = (p == 0) ? 1 : 0;
-            rx_run_packet(p, phase_fracs[p]);
-        end
-        verbose = 0;
+        tx_offer_byte(8'hD2);
+        tx_end_packet;
+        // Leave TxValid low for exactly one rising edge before the next PID.
+        tx_offer_byte(8'h5A);
+        tx_end_packet;
+        repeat (200) @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == TX_N + 2, "one transfer each for ACK and NAK");
+        check(tx_starts == TX_PACKETS && tx_ends == TX_PACKETS,
+              "ACK and NAK start and finish as separate wire packets");
+        tx_bytes[0] = 8'hD2;
+        tx_check_packet(1, 1);
+        tx_bytes[0] = 8'h5A;
+        tx_check_packet(2, 1);
+
+        for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 0, 0);
+        rx_run_packet(0.95, 1, 0, 0);
+        for (p = 0; p < 3; p = p + 1) rx_run_packet(phase_fracs[p], 0, 1, 0);
+        rx_run_packet(0.4, 0, 0, 1);
+        check(different_edge_samples > 0, "wire stimulus distinguishes rising from falling samples");
 
         repeat (10) @(negedge clk_48m);
         idle_strobes_before = strobe_total;
@@ -428,20 +485,24 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         check(rpu_en == 1'b1, "attach retained through suspend");
         check(tx_en == 1'b0, "tx_en low in suspend");
         check(strobe_total == idle_strobes_before, "no recovered strobes while the line is idle");
-        rx_drive(K, 1_000.0);
-        repeat (4) @(negedge clk_48m);
-        #1;
-        check(suspended == 1'b0, "resume K leaves suspend");
+        // Differential bias is off. Keep its output at the last idle
+        // value while the single-ended receiver reports host K.
+        {rx_dp, rx_dm} = K;
+        #1_000;
+        check(suspended == 1'b0, "single-ended resume K leaves suspend");
         check(suspend_en == 1'b0, "suspend_en low after resume");
-        check(LineState == LS_K, "LineState reports K as 10");
         rx_drive(K, 1_000.0);
+        check(LineState == LS_K, "LineState reports K as 10 after differential bias resumes");
         rx_drive(J, 1_000.0);
         repeat (4) @(negedge clk_48m);
         #1;
         check(LineState == LS_J, "LineState reports J as 01");
-        rx_drive(J, 1_000.0);
+        #3_200_000;
+        check(suspend_en == 1'b1, "suspend re-enters after the next idle interval");
 
-        rx_drive(SE0, 1_000.0);
+        {rx_dp, rx_dm} = SE0;
+        #1_000;
+        check(suspended == 1'b0 && suspend_en == 1'b0, "single-ended SE0 leaves suspend");
         repeat (4) @(negedge clk_48m);
         #1;
         check(bus_reset == 1'b0, "no bus reset at 1.0 us of SE0");

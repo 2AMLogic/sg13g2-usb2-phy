@@ -1,7 +1,10 @@
 // usb_rx_framer.v -- SOP/SYNC lock, EOP detection, deserialization, and
 // bus reset / suspend detection (issue #13, blocks 4, 5, and 8).
 //
-// Domain: 144 MHz recovery clock.
+// DIVERGED COPY (workspace REUSE.md). The master is 2AMLogic/sky130-usb2-phy
+// rtl/usb_rx_framer.v at ef284b24ec15caae163c05d7c2505a583d0b526c. This
+// copy runs at 48 MHz and qualifies SE0 on the reference clock. See
+// spec/decision-records/DR-0003-reference-clock-eop-divergence.md.
 //
 // ---------------------------------------------------------------------
 // SOP lock (block 4)
@@ -31,15 +34,9 @@
 // of SE0 followed by one bit time of J) is **not** part of the
 // bit-stuffed/NRZI-encoded stream at all (see
 // `verification/usbfs/packets.py`'s `EOP_STATES`, appended *after* NRZI
-// encoding) -- it is detected independently, directly from
-// `usb_bit_sync.v`'s raw `dp_sync`/`dm_sync` sampled once per recovered
-// bit period (`bit_strobe`), by matching the last three bit_strobe
-// samples against (SE0, SE0, J). The destuffed-bit pipeline (NRZI decode
-// + destuff, ~2 clk_144 cycles) is far shorter than one recovered bit
-// period (~12 cycles), so by the time EOP's own two SE0 bit-strobes and
-// terminating J bit-strobe elapse (~24-36 cycles after the last real data
-// bit), the last data byte has already been fully deserialized -- no race
-// between the two detection paths.
+// encoding). Detect it independently from the live rising-edge synchronized
+// line state. The SE0 duration gives the data pipeline time to deliver
+// its final byte before the synchronized return to J completes reception.
 //
 // A bit-stuff violation (`usb_bit_destuffer.v`'s `stuff_err`) or a
 // missing-EOP watchdog timeout both assert `rx_error` (sticky for the
@@ -82,17 +79,16 @@ module usb_rx_framer #(
     input  wire clk_144,
     input  wire rst_144_n,
 
-    // From usb_bit_sync.v.
+    // Live rising-edge synchronized line levels from usb_bit_sync.v.
     input  wire dp_sync,
     input  wire dm_sync,
-    input  wire bit_strobe,
 
     // From usb_nrzi_decoder.v -> usb_bit_destuffer.v.
     input  wire bit_valid,
     input  wire out_bit,
     input  wire stuff_err,
 
-    // Deserialized byte + packet status, 144 MHz domain.
+    // Deserialized byte + packet status, reference clock domain.
     output reg        rx_byte_valid,
     output reg  [7:0] rx_byte,
     output reg        rx_active,
@@ -118,23 +114,6 @@ module usb_rx_framer #(
         end
     end
 
-    // ---- EOP history (raw line state at each recovered bit centre) ----
-    reg [1:0] eop_prev1, eop_prev2;  // {dp_sync,dm_sync} 1 / 2 strobes ago
-
-    always @(posedge clk_144 or negedge rst_144_n) begin
-        if (!rst_144_n) begin
-            eop_prev1 <= 2'b10;  // idle J
-            eop_prev2 <= 2'b10;
-        end else if (bit_strobe) begin
-            eop_prev2 <= eop_prev1;
-            eop_prev1 <= {dp_sync, dm_sync};
-        end
-    end
-
-    wire eop_detected = bit_strobe && rx_active &&
-                         (eop_prev1 == 2'b00) && (eop_prev2 == 2'b00) &&
-                         ({dp_sync, dm_sync} == 2'b10);
-
     // ---- deserializer ----
     reg [7:0] byte_shreg;
     reg [2:0] bit_count;
@@ -150,6 +129,12 @@ module usb_rx_framer #(
     reg [RUN_W-1:0] se0_run, j_run;
     wire se0_now = ~dp_sync & ~dm_sync;
     wire j_now   = dp_sync & ~dm_sync;
+
+    // At 48 MHz, 82 ns includes at least three rising edges at every
+    // permitted phase and period. A <=14 ns crossover transient can
+    // include only one. Require J immediately after the qualified run.
+    localparam [RUN_W-1:0] EOP_SE0_SAMPLES = 3;
+    wire eop_detected = rx_active && j_now && (se0_run >= EOP_SE0_SAMPLES);
 
     always @(posedge clk_144 or negedge rst_144_n) begin
         if (!rst_144_n) begin

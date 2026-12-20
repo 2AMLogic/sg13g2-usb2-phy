@@ -134,9 +134,8 @@ module sg13g2_usb_utmi_phy #(
     ) u_rx_framer (
         .clk_144            (clk_48m),
         .rst_144_n          (rst_n_48m),
-        .dp_sync            (sample_dp),
-        .dm_sync            (sample_dm),
-        .bit_strobe         (bit_strobe),
+        .dp_sync            (dp_sync),
+        .dm_sync            (dm_sync),
         .bit_valid          (bit_valid),
         .out_bit            (out_bit),
         .stuff_err          (stuff_err),
@@ -164,16 +163,26 @@ module sg13g2_usb_utmi_phy #(
     // Entered when the framer has seen SUSPEND_DETECT_CYCLES of idle J.
     // Any non-J line state seen by the retained single-ended sensing (host
     // resume K or reset SE0) leaves it.
+    (* async_reg = "true" *) reg [1:0] se_meta, se_sync;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m) begin
+            se_meta <= 2'b10;
+            se_sync <= 2'b10;
+        end else begin
+            se_meta <= {rx_dp, rx_dm};
+            se_sync <= se_meta;
+        end
+    end
+
     reg suspend_latch;
-    wire line_is_j = dp_sync & ~dm_sync;
 
     always @(posedge clk_48m or negedge rst_n_48m) begin
         if (!rst_n_48m) begin
             suspend_latch <= 1'b0;
+        end else if (se_sync != 2'b10) begin
+            suspend_latch <= 1'b0;
         end else if (suspend_detected) begin
             suspend_latch <= 1'b1;
-        end else if (!line_is_j) begin
-            suspend_latch <= 1'b0;
         end
     end
 

@@ -1,12 +1,14 @@
 # DR-0002 — Reuse divergence for the falling-edge bit sampler
 
-Status: proposed
+Status: proposed for approval in [PR #13](https://github.com/2AMLogic/sg13g2-usb2-phy/pull/13)
 
 **Decision requested.** Record, under the workspace reuse policy, that this repository keeps a diverged copy of `rtl/usb_bit_sync.v` from `2AMLogic/sky130-usb2-phy` at `ef284b24ec15caae163c05d7c2505a583d0b526c`. The copy implements the falling-edge capture schedule of the [target specification](../target-spec.md) (IF-CLK, FS-CDR, "4× sampling architecture"). This record changes no specification row or bound. It is the reuse decision for the [reuse implementation issue](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/7).
 
+**Approval disposition.** Approval of PR #13 must cover the sampler divergence described here before it is selected on `main`. The PR verdict records that approval.
+
 ## Why a divergence
 
-The four canonical codec modules and the framing, line-state and timing modules are vendored unmodified. The sampler is the one shared block this design cannot take as it stands.
+The four canonical codec modules, TX framer and line-state module are vendored unmodified. The RX framer has a separate divergence under [DR-0003](DR-0003-reference-clock-eop-divergence.md).
 
 | Fact | Evidence |
 |---|---|
@@ -26,18 +28,18 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 | Parameters | `OVERSAMPLE_RATIO = 12`, `CENTER_PHASE = 6` | `OVERSAMPLE_RATIO = 4`, `MAX_RUN_BITS = 7` |
 | Input synchronizers | One two-flop stage on the rising edge | One two-flop stage on each edge |
 | Capture | `dp_sync` at the rising edge `CENTER_PHASE` cycles after an edge | The falling-edge sample after rising edge `R0 + 4j + 1` for bit `j`, with `R0` the first rising edge that captures the transition |
-| Schedule | A free-running phase counter, re-anchored on every `dp` transition | An index-relative schedule selected by the synchronized transition decision, re-anchored on any line change and stopped after seven captures |
-| Transition detect | Change of `dp` only | Change of `dp` or `dm`, so entry into and exit from SE0 re-anchors as well |
-| Outputs | `dp_sync`, `dm_sync`, `bit_strobe`, `bit_level`, `bit_is_jk`, `edge_detect` | The same six, plus `sample_dp`, `sample_dm` (the captured pair, for end-of-packet detection), `anchor_index` and `capture_index` |
+| Schedule | A free-running phase counter, re-anchored on every `dp` transition | An index-relative schedule that uses the new anchor and line state on the re-anchor cycle. A falling-edge sample with a different line state is held out of the old run. Each run stops after seven captures. |
+| Transition detect | Change of `dp` only | Change of the synchronized pair. A transition to SE0 requires two consecutive rising samples and preserves the first sample's anchor. |
+| Outputs | `dp_sync`, `dm_sync`, `bit_strobe`, `bit_level`, `bit_is_jk`, `edge_detect` | The same six, plus `sample_dp`, `sample_dm`, `anchor_index` and `capture_index` for checking the capture schedule |
 
 The reset values, the meaning of `bit_strobe`, `bit_level` and `bit_is_jk`, the `edge_detect` pulse and the module name are unchanged, so the downstream `usb_nrzi_decoder` sees the same interface.
 
 ## Consequences
 
-- `reuse.lock.json` carries the upstream SHA-256 for the entry and names this record under `diverged`. The seven other vendored files match their stamps.
+- `reuse.lock.json` carries the upstream SHA-256 for the entry and names this record under `diverged`.
 - The consumer re-pins to a shared sampler revision when one lands upstream and removes this record's divergence entry at that time. Until then the sampler is maintained here and the capture schedule is verified here.
 - The sampler remains PDK-independent. The SG13G2-specific work — receiver input qualification, the reset synchronizer, the clock and port adapters — stays in `rtl/sg13g2_usb_utmi_phy.v` and `rtl/sg13g2_usb_tx_serializer.v` and is not part of this divergence.
 
 ## Evidence
 
-The [Icarus smoke bench](../../verification/tb_sg13g2_usb_utmi_phy_smoke.v) drives the integrated top with a wire packet generated from real delays. It checks that each strobe's sample equals the line at the falling edge after rising edge `capture_index`, that `capture_index` is `4j` past `anchor_index` for `j = 0…6`, that `anchor_index − 1` is the first rising edge after the wire transition, and that every cell of the packet is captured exactly once, at three start phases within a bit. These are nominal-rate results. The rate, jitter and duty-cycle sweeps, and the mapped capture timing against the residual margins, belong to the protocol regression and synthesis issues.
+The [Icarus smoke bench](../../verification/tb_sg13g2_usb_utmi_phy_smoke.v) checks the falling-edge sample, capture index, anchor and one strobe per wire cell through the integrated top. A directed case at 0.95 reference cycles extends one SYNC cell by 2 ns and shortens the next by 2 ns. The older schedule captured the same cell twice when the transition crossed a rising edge. The bench also checks the first synchronizer stage when the line differs between rising and falling edges. The full rate, jitter and duty-cycle sweeps and mapped timing belong to issues #8 and #9.

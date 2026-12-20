@@ -20,9 +20,11 @@
 // its synchronizer and is readable at rising edge c + 2, so the strobe for
 // bit j is registered when the running index is 4j + 2 past the anchor.
 // `capture_index` reports c, the rising edge whose following falling edge
-// supplied the sample. The next transition re-anchors the schedule; after
-// MAX_RUN_BITS captures the schedule stops, because bit stuffing guarantees
-// a transition every seven bit cells.
+// supplied the sample. A transition replaces the old schedule, and a
+// candidate whose falling-edge level differs from the schedule's line
+// state is discarded even before the rising-edge decision arrives.
+// After MAX_RUN_BITS captures the schedule stops. Bit stuffing requires
+// a transition at least every seven data cells.
 `default_nettype none
 
 module usb_bit_sync #(
@@ -50,7 +52,7 @@ module usb_bit_sync #(
     output reg        sample_dp,
     output reg        sample_dm,
 
-    // One-cycle pulse on the cycle the rising-edge domain sees a transition.
+    // One-cycle pulse on the cycle the rising-edge domain accepts a transition.
     output wire       edge_detect,
 
     // Rising-edge index of R1 for the current run, and of the falling-edge
@@ -83,9 +85,8 @@ module usb_bit_sync #(
         end
     end
 
-    assign dp_sync     = dp_r2;
-    assign dm_sync     = dm_r2;
-    assign edge_detect = (dp_r2 ^ dp_r2_d) | (dm_r2 ^ dm_r2_d);
+    assign dp_sync = dp_r2;
+    assign dm_sync = dm_r2;
 
     // ---- falling-edge input synchronizer ----
     reg dp_f1, dp_f2;
@@ -115,18 +116,37 @@ module usb_bit_sync #(
 
     reg [4:0] anchor;
     reg       run_active;
+    reg [1:0] anchor_line;
 
-    wire [4:0] offset = edge_idx - anchor;
-    wire       capture_due = run_active && (offset >= 2) && (offset <= LAST_CAPTURE_OFFSET)
+    // A transient SE0 during a J/K crossover can hit one rising edge.
+    // Confirm SE0 on a second sample, retaining R1 from the first sample.
+    wire [1:0] rising_line = {dp_r2, dm_r2};
+    wire       rising_se0 = (rising_line == 2'b00);
+    assign edge_detect = (rising_line != anchor_line) &&
+                         (!rising_se0 || {dp_r2_d, dm_r2_d} == 2'b00);
+
+    wire [4:0] schedule_anchor = edge_detect
+                                ? edge_idx - (rising_se0 ? 5'd2 : 5'd1)
+                                : anchor;
+    wire [1:0] schedule_line = edge_detect ? rising_line : anchor_line;
+    wire [4:0] offset = edge_idx - schedule_anchor;
+    // A qualified SE0 can re-anchor on the same cycle as its first strobe.
+    // For J/K, this also rejects a new cell seen by the falling path before
+    // the rising path has re-anchored.
+    wire       capture_due = (run_active || edge_detect) &&
+                             ({dp_f2, dm_f2} == schedule_line) &&
+                             (offset >= 2) && (offset <= LAST_CAPTURE_OFFSET)
                              && (((offset - 2) % OVERSAMPLE_RATIO) == 0);
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            anchor     <= 5'd0;
-            run_active <= 1'b0;
+            anchor      <= 5'd0;
+            run_active  <= 1'b0;
+            anchor_line <= 2'b10;
         end else if (edge_detect) begin
-            anchor     <= edge_idx - 5'd1;
-            run_active <= 1'b1;
+            anchor      <= schedule_anchor;
+            run_active  <= 1'b1;
+            anchor_line <= rising_line;
         end else if (offset == LAST_CAPTURE_OFFSET + 1) begin
             run_active <= 1'b0;
         end
