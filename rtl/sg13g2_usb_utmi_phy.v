@@ -146,10 +146,12 @@ module sg13g2_usb_utmi_phy #(
         .suspend_detected   ()
     );
 
+    wire [1:0] run_line_state;
+
     usb_linestate u_linestate (
         .dp_sync    (dp_sync),
         .dm_sync    (dm_sync),
-        .line_state (LineState)
+        .line_state (run_line_state)
     );
 
     assign RxValid  = rx_byte_valid;
@@ -197,6 +199,12 @@ module sg13g2_usb_utmi_phy #(
             idle_cycles <= idle_cycles + 1'b1;
         end
     end
+
+    // While suspended the differential receiver bias is off, so rx_diff (and
+    // therefore the bit synchronizer's J/K levels) is not valid. Report the
+    // synchronized retained single-ended pair instead, in the same {D-, D+}
+    // order as usb_linestate.
+    assign LineState = suspend_latch ? {se_sync[0], se_sync[1]} : run_line_state;
 
     assign suspend_en = suspend_latch;
     assign suspended  = suspend_latch;

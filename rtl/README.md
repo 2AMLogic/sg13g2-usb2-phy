@@ -18,7 +18,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
 | IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` high, while `RxActive` is high. `RxError` marks a packet aborted on a bit-stuff violation or a missing EOP. |
-| IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. |
+| IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. While suspended it reports the synchronized single-ended receiver pair, because the differential receiver bias is off. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
 | IF-RX | `rx_diff`, `rx_dp`, `rx_dm` | in | Translated receiver outputs, asynchronous. `rx_diff` supplies the data level; `rx_dp` and `rx_dm` qualify SE0 and SE1, where `rx_diff` is ignored. |
 | IF-TX | `tx_en`, `tx_dp`, `tx_dm` | out | With `tx_en` high, drive J = (1,0), K = (0,1), SE0 = (0,0). With `tx_en` low, release. SE1 is never driven. |

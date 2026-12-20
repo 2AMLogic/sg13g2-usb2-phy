@@ -590,6 +590,24 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         check(tx_en == 1'b0, "tx_en low in suspend");
         check(strobe_total == idle_strobes_before, "no recovered strobes while the line is idle");
 
+        // The disabled differential receiver must not leak into LineState:
+        // idle J stays 01 while rx_diff is clamped low or unknown.
+        rx_diff = 1'b0;
+        repeat (4) @(negedge clk_48m);
+        #1;
+        check(suspended && LineState === LS_J, "suspended LineState stays J with rx_diff low");
+        repeat (1000) begin
+            @(negedge clk_48m);
+            #1;
+            check(LineState === LS_J, "suspended LineState J on every clock, rx_diff low");
+        end
+        rx_diff = 1'bx;
+        repeat (10) @(negedge clk_48m);
+        #1;
+        check(suspended && LineState === LS_J, "suspended LineState stays J with rx_diff unknown");
+        rx_diff = 1'b1;
+        repeat (4) @(negedge clk_48m);
+
         // Hold NAK through suspend and host resume. The differential output
         // initially remains at its idle value while the retained sensors see K.
         tx_accept_n_before = tx_accept_n;
