@@ -13,7 +13,8 @@
 //     anchor for j = 0..7, the anchor's R0 is the first rising edge after the
 //     wire transition, and every cell of the packet is captured exactly once.
 // Includes closely spaced TX offers, an RX phase re-anchor, short EOP and
-// transient SE0, TX at suspend entry and an offer held through host resume.
+// transient SE0, TX at suspend entry, and offers held through host resume
+// and hardware reset release while the host drives K.
 //
 // Replay: make -C verification smoke
 `timescale 1ns/1ps
@@ -27,7 +28,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     localparam integer MAX_CELLS     = 512;
     localparam integer MAX_CYCLES    = 4096;
     localparam integer TX_N          = 4;
-    localparam integer TX_PACKETS    = 6;
+    localparam integer TX_PACKETS    = 7;
     localparam integer RX_N          = 4;
 
     // wire cells are {dp, dm}; LineState is {D-, D+}
@@ -118,6 +119,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     reg     fall_dp   [0:31];
     reg     fall_dm   [0:31];
     real    t_pos, t_neg;
+    real    last_reset_edge;
     reg     fdp_v, fdm_v;
     reg [1:0] rising_sample;
     integer different_edge_samples = 0;
@@ -142,6 +144,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
     always @(posedge clk_48m) begin
         t_pos = $realtime;
+        if (!dut.rst_n_48m) last_reset_edge = t_pos;
         rising_sample = {dp_in_tb, dm_in_tb};
         #1;
         edge_i = (dut.u_bit_sync.edge_idx - 5'd1) & 5'd31;
@@ -154,7 +157,9 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 for (m_i = 0; m_i < wire_trans_n; m_i = m_i + 1)
                     if (wire_trans_t[m_i] <= rise_time[r0_i]) k_i = m_i;
                 check(k_i >= 0, "anchor has a wire transition at or before R0");
-                if (k_i >= 0)
+                // A level already present during reset can create an anchor
+                // when sampled for the first time after release.
+                if (k_i >= 0 && wire_trans_t[k_i] > last_reset_edge)
                     check(rise_time[(r0_i - 1) & 31] < wire_trans_t[k_i],
                           "R0 = anchor_index - 1 is the first rising edge after the wire transition");
                 j_expected = 0;
@@ -639,6 +644,36 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         #1;
         check(rpu_en == 1'b0, "rpu_en released when the attach request drops");
         check(rx_error_seen == 1'b0, "no RxError during the control sequences");
+
+        // Hold an ACK across hardware reset release with the host already
+        // driving K, then let the same offer transfer when the host returns to J.
+        rst_n = 1'b0;
+        rx_drive(K, 0.0);
+        tx_accept_n_before = tx_accept_n;
+        DataOut = 8'hD2;
+        TxValid = 1'b1;
+        repeat (100) @(negedge clk_48m);
+        #2;
+        check(!TxReady && !tx_en, "TX stays blocked in hardware reset with host K");
+        rst_n = 1'b1;
+        repeat (160) begin
+            @(posedge clk_48m);
+            check(!TxReady && !tx_en, "TX stays blocked after reset release with host K");
+        end
+        @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == tx_accept_n_before, "no ACK transfer while the host drives K");
+        check(tx_starts == 6, "no wire packet while the host drives K after reset");
+        rx_drive(J, 0.0);
+        @(posedge clk_48m);
+        while (TxReady !== 1'b1) @(posedge clk_48m);
+        tx_end_packet;
+        repeat (136) @(negedge clk_48m);
+        #2;
+        check(tx_accept_n == tx_accept_n_before + 1, "held ACK transfers once after the host returns to J");
+        check(tx_starts == 7 && tx_ends == 7, "held ACK drives one complete packet after reset and host K");
+        tx_bytes[0] = 8'hD2;
+        tx_check_packet(6, 1);
 
         $display("checks=%0d errors=%0d recovered_strobes=%0d", checks, errors, strobe_total);
         if (errors == 0) $display("PASS: sg13g2_usb_utmi_phy 48 MHz TX/RX smoke");

@@ -162,13 +162,16 @@ module sg13g2_usb_utmi_phy #(
     // The retained single-ended receivers detect host resume K or reset SE0
     // even while suspend_en disables the differential receiver bias.
     (* async_reg = "true" *) reg [1:0] se_meta, se_sync;
+    reg [1:0] se_sample_valid;
     always @(posedge clk_48m or negedge rst_n_48m) begin
         if (!rst_n_48m) begin
             se_meta <= 2'b10;
             se_sync <= 2'b10;
+            se_sample_valid <= 2'b00;
         end else begin
             se_meta <= {rx_dp, rx_dm};
             se_sync <= se_meta;
+            se_sample_valid <= {se_sample_valid[0], 1'b1};
         end
     end
 
@@ -210,10 +213,11 @@ module sg13g2_usb_utmi_phy #(
     // ---- transmit path ----
     wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
 
+    // Wait for a real pad sample to replace the synchronizer's reset J.
     sg13g2_usb_tx_serializer u_tx_serializer (
         .clk           (clk_48m),
         .rst_n         (rst_n_48m),
-        .start_allowed (idle_j && !suspend_latch),
+        .start_allowed (se_sample_valid[1] && idle_j && !suspend_latch),
         .tx_busy       (tx_busy),
         .TxValid       (TxValid),
         .TxReady       (TxReady),

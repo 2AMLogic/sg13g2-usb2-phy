@@ -16,7 +16,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | Specification row | Port | Direction | Contract |
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
-| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte waits for an awake PHY and synchronized idle J. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
+| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` high, while `RxActive` is high. `RxError` marks a packet aborted on a bit-stuff violation or a missing EOP. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
@@ -118,12 +118,14 @@ with the ten RTL files above and runs:
   a full 19-bit packet from the first K of SYNC through EOP. The bench also
   checks the fresh idle interval after TX, wake on K or SE0 with the
   differential bias off, bus reset and attach.
-- A byte offered on the first edge after external reset release (TxReady stays
-  low until the byte register can capture it), and a stuff violation in an RX
-  packet (the seventh consecutive one is recovered once and raises `RxError`
-  at phases 0.2, 0.4 and 0.7).
+- An ACK offered at hardware reset release on an idle J bus, and an ACK
+  held across reset while the host drives K. In the second case `TxReady`
+  and `tx_en` stay low during K, then one ACK transfers and drives a full
+  19-bit packet after the bus returns to J.
+- A stuff violation in an RX packet. The seventh consecutive one is
+  recovered once and raises `RxError` at phases 0.2, 0.4 and 0.7.
 
-On 2026-12-20, Icarus 13.0 passed all 4,580 checks at nominal rates with
+On 2026-12-20, Icarus 13.0 passed all 4,894 checks at nominal rates with
 zero receiver skew. Each valid RX packet delivered its four bytes without
 `RxError`. The controller observed completion 63.7–80.6 ns after SE0-to-J. Scratch runs
 driving `DataIn` unknown or moving the falling-edge synchronizer to the
