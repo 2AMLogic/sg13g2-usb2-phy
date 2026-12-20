@@ -1,0 +1,32 @@
+voh_p              pvt     3.0078  mismatch-disabled     3.0079
+voh_m              pvt      2.992  mismatch-disabled     2.9919
+vol_m              pvt 1.0768e-07  mismatch-disabled 1.0775e-07
+vol_p              pvt   0.090507  mismatch-disabled   0.090896
+voh_p_note         pvt     3.0082  mismatch-disabled     3.0083
+voh_m_note         pvt     2.9915  mismatch-disabled     2.9915
+vol_m_note         pvt 1.0909e-07  mismatch-disabled 1.0916e-07
+vol_p_note         pvt    0.09514  mismatch-disabled   0.095548
+z_hi_p             pvt     39.373  mismatch-disabled     39.535
+z_hi_m             pvt     40.472  mismatch-disabled     40.642
+z_lo_p             pvt     37.991  mismatch-disabled     38.153
+z_lo_m             pvt     38.842  mismatch-disabled     39.013
+t_p_jk             pvt     7.9989  mismatch-disabled     8.0414
+t_p_kj             pvt     8.6969  mismatch-disabled     8.7505
+t_p_jse0           pvt     8.2298  mismatch-disabled     8.2707
+t_p_se0j           pvt     8.7121  mismatch-disabled     8.7683
+t_m_jk             pvt     7.2516  mismatch-disabled     7.2933
+t_m_kj             pvt     8.0172  mismatch-disabled     8.0573
+t_m_kse0           pvt      8.157  mismatch-disabled     8.1974
+t_m_se0k           pvt     7.2649  mismatch-disabled     7.3026
+rf_ratio_p_min     pvt     1.0568  mismatch-disabled      1.058
+rf_ratio_p_max     pvt     1.0892  mismatch-disabled     1.0904
+rf_ratio_m_min     pvt    0.88901  mismatch-disabled    0.88972
+rf_ratio_m_max     pvt    0.90616  mismatch-disabled    0.90633
+xc_jk              pvt     1.4647  mismatch-disabled     1.4664
+xc_kj              pvt      1.614  mismatch-disabled     1.6162
+xc_jk2             pvt     1.4889  mismatch-disabled     1.4906
+reversal_frac_max  pvt          0  mismatch-disabled          0
+rppd reference: 271.76567998 ohm; expected 272.3 ohm (res_typ 260 ohm/sq at 27 C, temperature coefficients to 125 C, plus 7 ohm ends)
+Enabled draws: tx-param-check/corners/20261220-034932-1c2a9a2/ss_mm_s20001_125c_3.00v and tx-param-check/corners/20261220-034939-1c2a9a2/ss_mm_s20002_125c_3.00v
+largest pad-voltage gap between the two seeds: 7.017e-02 V (must exceed 0.001)
+PARAMETER CHECK: PASS

@@ -1,0 +1,6 @@
+{
+  "name": "sg13g2",
+  "default_variant": "ihp-sg13g2",
+  "model_lib": "libs.tech/ngspice/models/cornerMOSlv.lib",
+  "search_roots": []
+}
