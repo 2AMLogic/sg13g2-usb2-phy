@@ -86,7 +86,7 @@ The resistor corners are 234 Ω/□ (best) and 286 Ω/□ (worst), so the body
 moves ±10 %. Including both fixed ends gives 25.01–29.01 Ω at the
 reference temperature.
 With the driver at 8.2 Ω nominal that gives the TX-Z budget
-28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with per-corner verification pending the corrected grid.
+28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with the historical per-corner simulation results below.
 
 ### HV stress topology
 
@@ -114,21 +114,29 @@ The assembled pad-ring path (IF-PAD) is not owned here.
 
 ## Recorded results
 
-The 45-point fleet grid passes TX-DC, TX-Z and TX-EDGE at every point
+The 45-point fleet grid recorded at `87e9c04` passes TX-DC, TX-Z and
+TX-EDGE at every point
 ([Grid record](../sim/tx-line-drive/records/20261220-074033-87e9c04.md)).
-VOH spans 2.992–3.592 V and VOL 0.077–0.091 V under the state-dependent
-loads, the isolated output impedances are 32.8–40.6 Ω, every normalized I–V
-trace stays inside the Fig. 7-4 envelope, the edges take 5.95–7.72 ns with
-zero reversal, the rise/fall ratios are 0.918–1.101 on D+ and 0.937–1.085 on
-D−, and the crossovers are 1.325–1.788 V. It supersedes the earlier grids,
-whose rise/fall matching passed at 24 of 45 points
+VOH spans 2.992–3.592 V, and VOL spans 0.077–0.091 V under the nominal
+state-dependent loads and reaches 0.0954 V under the table-note loads.
+The isolated output impedances are 32.8–40.6 Ω, every normalized I–V
+trace stays inside the Fig. 7-4 envelope, the edges (including SE0
+transitions) take 5.949–7.756 ns with zero reversal, the rise/fall ratios
+are 0.918–1.101 on D+ and 0.937–1.085 on D−, and the crossovers are
+1.325–1.788 V. It supersedes the earlier grids, whose rise/fall matching
+passed at 24 of 45 points
 ([Earlier correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md)).
+The grid predates the removal of unused slewstage parameters and the
+comment corrections. Its frozen DUT differs byte-for-byte from the
+current netlist, so a superseding fleet grid is required before selecting
+mismatch binding corners with `--binding-grid`.
 
-At a released 3.6 V pad with VDD33 at 3.0 V the pad still draws about
-1.4 mA at TT / 25 °C (2.2 mA at FF / 125 °C), of which about 1.2 mA flows
-back into VDD33, and the minimum incremental impedance on each pad stays
-far below the 300 kΩ requirement. Row TX-OFF and the released-pad part of
-SUP therefore stay open.
+At a released 3.6 V pad with VDD33 at 3.0 V the current into D+ is
+1.380 mA at TT / 25 °C, with 1.232 mA returned to VDD33. At FF / 125 °C
+the pad current reaches 2.206 mA and the back-power current reaches
+2.024 mA. The minimum incremental impedance on each pad in the grid is
+91.76 Ω, far below the 300 kΩ requirement. Row TX-OFF and the released-pad
+part of SUP therefore stay open.
 [TX-OFF record](../sim/tx-off/records/20261220-074211-87e9c04.md)
 
 The nominal mismatch population of the earlier fixture completed 399 of 400
