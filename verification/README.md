@@ -13,9 +13,11 @@ the [target specification](../spec/target-spec.md#qualification-and-evidence).
 
 `tb_sg13g2_usb_utmi_phy_smoke.v` is the nominal 48 MHz Icarus bench for the
 integrated digital partition, [`rtl/sg13g2_usb_utmi_phy.v`](../rtl/README.md).
-It drives one UTMI TX packet, three RX wire packets generated from real delays
-at three start phases, and the suspend, bus-reset and attach controls, and it
-checks the falling-edge capture schedule against the wire. Replay from the
+It checks transmitted cells, independently timed RX wire packets at three start
+phases, the falling-edge capture schedule, and suspend, bus reset and attach.
+The stuffing cases cover the first and last data bits. A seventh one must
+raise a fresh error in the same active packet. On recovery, the bench checks
+for a clear error from the first active clock onward. Replay from the
 repository root with Icarus Verilog 13.0:
 
 ```
@@ -173,3 +175,29 @@ dropping controller-facing `RxActive` for one clock after each `RxValid`
 produced seven intervals for two packets. The back-to-back test rejected
 `[01] [02] [] [AA] [BB] [CC] []` for the input `[01 02] [AA BB CC]`,
 and every matrix case reported `multiple_rx_active_intervals`.
+
+**2026-12-20, issue #21 stuffing and recovery smoke checks.** The earlier
+smoke bench at `79b81a2` passed 8,172 checks with its proposed RTL and failed
+14 checks with the pinned modules. Replaying the `4f82578` cocotb benches
+gave the following pass counts on Icarus 13.0 and cocotb 2.0.1. The pinned
+baseline had 72 failing all-ones cases and 144 passes. The five packet tests
+still failing on `79b81a2` concerned the active error window tracked in #22.
+
+| Passing | Pinned RTL at `4f82578` | Earlier #25 RTL at `79b81a2` |
+|---|---:|---:|
+| Packet tests | 11/18 | 13/18 |
+| Clock tests | 4/6 | 6/6 |
+| Clock-offset cases | 144/216 | 216/216 |
+
+With the RTL and DR-0005 from [PR #17](https://github.com/2AMLogic/sg13g2-usb2-phy/pull/17)
+at `0557a21`, `make -C verification smoke` passed 8,167 checks. Both the
+leading and mid-packet seventh-one stimuli produced a fresh active error at
+all three phases. Two scratch controls exercised the controller-facing signals.
+
+| Injected observation | Earlier monitor (`79b81a2`) | Revised monitor |
+|---|---:|---:|
+| Inject a one-clock `RxError` at the start of each clean recovery packet | 0 failures | 2 recovery failures |
+| Mask `RxError` from cell 11 through the check for the cell-13 fault at phases 0.4 and 0.7 | 0 failures | 2 missing-error failures |
+
+On the unmodified RTL, `make -C verification cocotb` passed all 18 packet
+tests, all six clock tests and all 216 clock-offset cases.
