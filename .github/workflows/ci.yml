@@ -1,0 +1,48 @@
+# cocotb regressions for the SG13G2 digital partition on Icarus Verilog.
+#
+# Runs the two adapted benches under verification/ against the integrated top
+# rtl/sg13g2_usb_utmi_phy.v (issue #8):
+#   - test_usb_utmi_phy: TX/RX packet loopback (SYNC, PID, bit stuffing with a
+#     trailing run, SE0-SE0-J EOP, back-to-back packets), independent wire
+#     frames, and the stuffed-bit and babble negative controls with recovery;
+#   - test_usb_rx_clock_tolerance: an independently timed host at 0, +2500 and
+#     -2500 ppm from the nominal 12 Mb/s line rate, scored on bytes and status.
+#
+# This is the cocotb leg only. The Icarus-only smoke bench runs in
+# smoke.yml and the reuse-lock gate in reuse.yml; nothing is duplicated here.
+# The same commands replay locally (verification/README.md).
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cocotb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Icarus Verilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog
+          iverilog -V | head -1
+
+      - name: Install cocotb (pinned to the version the benches are written against)
+        run: |
+          python3 -m pip install --disable-pip-version-check "cocotb==2.0.1"
+          cocotb-config --version
+
+      - name: Run the packet and RX clock-offset regressions
+        run: make -C verification cocotb

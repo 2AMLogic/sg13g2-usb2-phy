@@ -250,7 +250,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             if (rx_n < RX_N) rx_got[rx_n] = DataIn;
             rx_n = rx_n + 1;
         end
-        if (RxError) rx_error_seen = 1'b1;
+        if (RxActive && RxError) rx_error_seen = 1'b1;
         if (RxActive && !prev_rxactive) rxactive_rise_t = t_neg;
         if (!RxActive && prev_rxactive) rxactive_fall_t = t_neg;
         prev_rxactive = RxActive;
@@ -303,7 +303,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 check(st[g] != 2'b11, "TX never drives SE1");
             check((st[nb-3] == SE0) && (st[nb-2] == SE0) && (st[nb-1] == J), "TX EOP is SE0, SE0, J");
             level = 0;
-            ones = 0;
+            ones = 1; // final SYNC bit
             bits_n = 0;
             for (g = 8; g < nb - 3; g = g + 1) begin
                 s = st[g];
@@ -355,7 +355,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 seq_n = seq_n + 1;
             end
             level = 0;
-            ones = 0;
+            ones = 1; // final SYNC bit
             for (b = 0; b < n; b = b + 1) begin
                 for (i = 0; i < 8; i = i + 1) begin
                     bitv = rx_bytes[b][i];
@@ -486,8 +486,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
     initial begin
         for (i = 0; i < TX_PACKETS; i = i + 1) tx_line_n[i] = 0;
-        tx_bytes[0] = 8'h12; tx_bytes[1] = 8'hFF; tx_bytes[2] = 8'hFF; tx_bytes[3] = 8'hFC;
-        rx_bytes[0] = 8'h5A; rx_bytes[1] = 8'hFF; rx_bytes[2] = 8'hFF; rx_bytes[3] = 8'h03;
+        tx_bytes[0] = 8'hFF; tx_bytes[1] = 8'hFF; tx_bytes[2] = 8'hFF; tx_bytes[3] = 8'hFC;
+        rx_bytes[0] = 8'hFF; rx_bytes[1] = 8'hFF; rx_bytes[2] = 8'hFF; rx_bytes[3] = 8'h03;
         phase_fracs[0] = 0.2; phase_fracs[1] = 0.4; phase_fracs[2] = 0.7;
         for (i = 0; i < MAX_CELLS; i = i + 1) cell_count[i] = 0;
 
