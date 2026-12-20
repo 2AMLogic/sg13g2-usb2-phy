@@ -154,7 +154,7 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     _, (v33, vdd, i_p, i_m, i_33) = read_wrdata(unit_dir / "seq.txt", 1e9)
     out["seq_vdd33_final"] = v33[-1]
     out["seq_vdd_final"] = vdd[-1]
-    out["seq_pad_p_final"] = 3.6
+    out["seq_pad_p_forced_v"] = 3.6
     # Positive SPICE source current flows out of the DUT into the forcing source.
     out["seq_leak_p_max"] = -min(i_p)
     out["seq_leak_m_max"] = -min(i_m)
