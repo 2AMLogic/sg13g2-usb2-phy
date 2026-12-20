@@ -12,6 +12,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-20
 
+- **PR #25**: test: verify USB stuffing at SYNC and error recovery in smoke
+- **PR #17**: test: add cocotb packet and RX clock-offset regressions
+- **Issue #22** (closed): Present RxError to the controller before the aborted packet ends
+- **Issue #21** (closed): Count the last SYNC bit in the PHY transmit and receive stuffing runs
+- **Issue #8** (closed): Run USB Full-Speed packet and 4x CDR regressions in Icarus CI
 - **PR #23**: refactor(sim): share the tx-line-drive fixture with tx-mismatch
 - **PR #18**: feat: add Yosys standard-cell mapping check for the UTMI partition
 - **PR #15**: fix(sim): emit each deck metric once and drop unused slewstage params
