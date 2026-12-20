@@ -83,6 +83,36 @@ class RecordedReplayTests(unittest.TestCase):
                 self.replay(self.pvt, unit)
             self.assertEqual(error.exception.code, 2)
 
+    def test_substituted_waveform_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "draw"
+            shutil.copytree(self.second.parent, root)
+            unit = root / self.second.name
+            shutil.copyfile(self.negative / "wave_main.txt.gz", unit / "wave_main.txt.gz")
+            with self.assertRaises(SystemExit) as error:
+                self.replay(self.pvt, unit)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_plain_output_and_missing_digest_or_replaced_sweep(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "pvt"
+            shutil.copytree(self.pvt.parent, root)
+            unit = root / self.pvt.name
+            compressed = unit / "z_hi_p.txt.gz"
+            plain = unit / "z_hi_p.txt"
+            plain.write_bytes(gzip.decompress(compressed.read_bytes()))
+            self.assertEqual(self.replay(unit, self.second), 0)
+            plain.write_bytes(plain.read_bytes() + b"\n")
+            with self.assertRaises(SystemExit):
+                self.replay(unit, self.second)
+            plain.unlink()
+            metadata = unit / "unit.json"
+            record = json.loads(metadata.read_text())
+            del record["output_sha256"]["z_hi_p.txt"]
+            metadata.write_text(json.dumps(record))
+            with self.assertRaises(SystemExit):
+                self.replay(unit, self.second)
+
     def test_wrong_role_or_conditions_are_rejected(self):
         for pvt, second, opts in ((self.baseline, self.second, ()), (self.pvt, self.negative, ()),
                                   (self.pvt.parent / "tt_125c_3.00v", self.second, ()),

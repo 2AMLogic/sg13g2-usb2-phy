@@ -1,5 +1,7 @@
 """Regression checks for per-unit provenance and binding-grid selection."""
 import csv
+import shutil
+from subprocess import CompletedProcess
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import os
@@ -50,6 +52,73 @@ class CampaignTests(unittest.TestCase):
             (variant / ".fetched-version").write_text("0.2.0\n")
             self.assertEqual(find_sg13g2_pdk().version, "0.2.0")
 
+    def test_local_runner_uses_selected_pdk(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "SG13G2_PDK_PATH": str(Path(tmp) / "ihp-sg13g2"),
+            "PDK_ROOT": "/different/root",
+        }, clear=True):
+            variant = Path(os.environ["SG13G2_PDK_PATH"])
+            library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (variant / ".fetched-version").write_text("0.3.0\n")
+            pdk = find_sg13g2_pdk()
+            with patch.object(campaign.subprocess, "run", return_value=CompletedProcess(
+                    [], 0, stdout='{"units": []}', stderr="")) as run:
+                for backend in ("local", "batch"):
+                    campaign.run_klt(Path("request.json"), backend, Path("units"),
+                                     Path("report.json"), lambda text: None, pdk=pdk)
+                    env = run.call_args.kwargs["env"]
+                    if backend == "local":
+                        self.assertEqual(env["PDK_ROOT"], tmp)
+                        self.assertEqual(env["PDK"], variant.name)
+                    else:
+                        self.assertIsNone(env)
+            self.assertEqual(os.environ["PDK_ROOT"], "/different/root")
+
+    def test_duplicate_and_unrequested_results_fail_in_both_modes(self):
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        good = {"id": cid, "status": "pass"}
+        cases = (
+            ([good], 0, ""),
+            ([{"id": cid, "status": "error"}, good], 1, "duplicate result ID " + cid),
+            ([good, {"id": "unrequested", "status": "error"}], 1, "unexpected result IDs: unrequested"),
+            ([], 1, "missing result ID " + cid),
+        )
+        for units, expected, diagnostic in cases:
+            with self.subTest(units=units), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                experiment = root / "tx-line-drive"
+                shutil.copytree(source / "testbench", experiment / "testbench")
+                variant = root / "ihp-sg13g2"
+                library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+                library.parent.mkdir(parents=True)
+                library.touch()
+                (root / ".fetched-version").write_text("0.3.0\n")
+
+                def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                    shutil.copytree(nominal / cid, outdir / cid)
+                    shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                    return {"units": units}
+
+                with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                     patch.object(campaign, "SIM_DIR", root), \
+                     patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                     patch.object(campaign, "run_klt", side_effect=submit):
+                    for no_write in (True, False):
+                        errors = StringIO()
+                        with redirect_stdout(StringIO()), redirect_stderr(errors):
+                            self.assertEqual(campaign.run(
+                                "tx-line-drive", backend="local", no_write=no_write,
+                                corner_names=["tt"], temps=[25], supplies=[3.3],
+                                subset_reason="single nominal point"), expected, errors.getvalue())
+                        self.assertIn(diagnostic, errors.getvalue())
+                    record, = (experiment / "records").glob("*.md")
+                    self.assertIn("**Status**: " + ("error" if expected else "pass"), record.read_text())
+                    self.assertIn(diagnostic, record.read_text())
+
     def test_matrix_requires_all_five_named_mos_corners(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         full = campaign.build_points(tb, None, None, None)
@@ -94,7 +163,7 @@ class CampaignTests(unittest.TestCase):
                 self.assertLess(graded.keys(), tb.measure.keys())
                 with patch.dict(campaign.EXTRACTORS, {experiment: lambda unit: graded}):
                     for destination in (None, bundle):
-                        result, = campaign.collect(tb, points, {cid: {"status": "pass"}}, outdir, destination)
+                        result, = campaign.collect(tb, points, [{"id": cid, "status": "pass"}], outdir, destination)
                         self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
                         self.assertIn("st_p_nd_vds_max", result.missing)
                         self.assertEqual(result.status, "failed")

@@ -117,7 +117,7 @@ def lv_rail_v(vdd33: float) -> float:
     return round(1.2 * min(1.1, max(0.9, ratio)), 6)
 
 
-def osdi_lines(style: str = "klt") -> list[str]:
+def osdi_lines(style: str = "klt", *, variant: str = "ihp-sg13g2") -> list[str]:
     """``pre_osdi`` control lines for the PSP103 / r3_cmc models.
 
     ``style`` is ``"klt"`` for decks submitted through ``klt sim`` (the
@@ -132,7 +132,7 @@ def osdi_lines(style: str = "klt") -> list[str]:
             raise RuntimeError("PDK_ROOT must be set for absolute-style decks")
     else:
         raise ValueError(f"unknown deck style {style!r}")
-    return [f"pre_osdi {root}/ihp-sg13g2/{rel}" for rel in OSDI_LIBS]
+    return [f"pre_osdi {root}/{variant}/{rel}" for rel in OSDI_LIBS]
 
 
 

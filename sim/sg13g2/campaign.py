@@ -19,12 +19,14 @@ failure rather than dropping it.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import csv
 import datetime as _dt
 import gzip
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -122,7 +124,7 @@ def write_decks(
     return entries
 
 
-def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, transcript) -> dict:
+def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, transcript, *, pdk) -> dict:
     """Submit one deck-list request and return its report (``status`` is the verdict)."""
     argv = [
         KLT, "sim", str(request_path), "--backend", backend, "--format", "json",
@@ -130,7 +132,10 @@ def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, t
     ]
     if backend == "batch":
         argv += ["--wait-for-capacity", str(CAPACITY_WAIT_S)]
-    done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    env = None
+    if backend == "local":
+        env = {**os.environ, "PDK_ROOT": str(pdk.path.parent), "PDK": pdk.variant}
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, env=env)
     transcript(done.stderr)
     if done.returncode in (0, 3, 4) and done.stdout.strip():
         return json.loads(done.stdout)
@@ -139,7 +144,7 @@ def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, t
     )
 
 
-def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[PointResult]:
+def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) -> list[PointResult]:
     """Turn klt units into harness point results, deriving waveform metrics."""
     experiment = tb.experiment
     extractor = EXTRACTORS[experiment]
@@ -150,16 +155,29 @@ def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[
         tokens = command.lower().split()
         if tokens[:1] == ["print"]:
             required.update(name[2:] for name in tokens[1:] if name.startswith("m_") and name.isidentifier())
+    requested = {point.corner_id for point in points}
+    counts = Counter(unit["id"] for unit in units)
+    unexpected = [f'{cid} ({counts[cid]} entries)' if counts[cid] > 1 else cid
+                  for cid in sorted(counts.keys() - requested)]
+    # Only an unambiguous result can represent a requested point.
+    by_id = {unit["id"]: unit for unit in units
+             if unit["id"] in requested and counts[unit["id"]] == 1}
     results = []
     for index, point in enumerate(points):
         cid = point.corner_id
-        unit = units.get(cid) or {}
+        unit = by_id.get(cid, {})
         unit_dir = outdir / cid
         stdout_path = unit_dir / "stdout.bin"
         stdout = stdout_path.read_text(errors="replace") if stdout_path.is_file() else ""
         measurements = parse_measurements(stdout)
         problems = []
-        if unit.get("status") != "pass":
+        if unexpected:
+            problems.append("unexpected result IDs: " + ", ".join(unexpected))
+        if counts[cid] > 1:
+            problems.append(f"duplicate result ID {cid} ({counts[cid]} entries)")
+        elif counts[cid] == 0:
+            problems.append(f"missing result ID {cid}")
+        elif unit.get("status") != "pass":
             diagnostics = "; ".join(
                 f"{d.get('code')}: {d.get('message', '')}" for d in unit.get("diagnostics") or []
             ) or f"unit status {unit.get('status')!r}"
@@ -324,9 +342,8 @@ def run(
     transcript_path = work_root / "transcript.log"
     print(f"submitting {len(entries)} deck(s) to {backend}; decks in {deck_dir}", flush=True)
     with transcript_path.open("w") as transcript:
-        report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write)
-    units = {unit["id"]: unit for unit in report.get("units", [])}
-    results = collect(tb, points, units, outdir, bundle)
+        report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write, pdk=pdk)
+    results = collect(tb, points, report.get("units") or [], outdir, bundle)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
         export_metrics(bundle, tb.experiment, results)
     if record_id is None:

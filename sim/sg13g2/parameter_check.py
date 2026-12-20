@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import gzip
 import hashlib
 import json
 import re
@@ -22,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.benches import LINE_DRIVE_LIMITS, edge_metrics, extract_line_drive
+from sg13g2.benches import LINE_DRIVE_LIMITS, LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
 from sg13g2.corners import FAMILY_LIBS
 from sg13g2.deck import DUT_NETLIST
 from sg13g2.extract import level, read_wrdata, slope_ohms
@@ -71,7 +72,21 @@ def spice_lines(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("*")]
 
 
-def recorded_circuit(unit: Path, frozen: Path, fixture_name: str):
+def verify_outputs(unit: Path, record: dict, names) -> None:
+    """Verify the uncompressed bytes read by the replay against the unit metadata."""
+    for name in names:
+        path = unit / name
+        if path.exists():
+            content = path.read_bytes()
+        else:
+            with gzip.open(path.with_name(path.name + ".gz"), "rb") as handle:
+                content = handle.read()
+        if (name not in record["key"]["outputs"]
+                or hashlib.sha256(content).hexdigest() != record["output_sha256"].get(name)):
+            raise ValueError(f"{unit}: output SHA-256 mismatch for {name}")
+
+
+def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
     """Bind the replay to the successful unit's deck and included netlists."""
     record = json.loads((unit / "unit.json").read_text())
     key = record["key"]
@@ -89,6 +104,7 @@ def recorded_circuit(unit: Path, frozen: Path, fixture_name: str):
               DUT_NETLIST: hashlib.sha256((unit.parent / DUT_NETLIST).read_bytes()).hexdigest()}
     if hashes != key["includes"]:
         raise ValueError(f"{unit}: frozen DUT or stimulus differs from the recorded include")
+    verify_outputs(unit, record, outputs)
     return deck, spice_lines(fixture_bytes.decode()), hashes, (key["engine"], key["engine_version"])
 
 
@@ -102,7 +118,13 @@ def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
     if bench not in benches[role]:
         raise ValueError(f"{unit}: {role} requires {' or '.join(benches[role])}, got {bench}")
 
-    deck, fixture, hashes, engine = recorded_circuit(unit, frozen, manifest["netlist"])
+    if role == "draw":
+        outputs = ("wave_main.txt",)
+    elif "wrdata wave_note.txt v(padp) v(padm)" in manifest["analyses"]:
+        outputs = ("wave_main.txt", "wave_note.txt", "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt")
+    else:
+        outputs = LINE_DRIVE_OUTPUTS
+    deck, fixture, hashes, engine = recorded_circuit(unit, frozen, manifest["netlist"], outputs)
     lines = spice_lines(deck)
     params = dict(re.findall(r"^\.param (\w+)=(.+)$", deck, re.MULTILINE))
     if len(params) != sum(line.startswith(".param ") for line in lines):
@@ -262,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         validate_inputs(args.pvt_unit, args.check_unit, args.check_log, args.draws,
                         args.temp_c, args.resistor_section)
-    except (OSError, KeyError, ValueError) as exc:
+    except (OSError, EOFError, KeyError, ValueError) as exc:
         parser.error(str(exc))
     names, pvt = recorded_metrics(args.pvt_unit)
     _, check = recorded_metrics(args.check_unit)

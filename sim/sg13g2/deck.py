@@ -44,7 +44,7 @@ PYTHON_METRIC = "python:"
 
 def model_lines(pdk: Pdk, point: PvtPoint, style: str) -> list[str]:
     """The corner's ``.lib`` lines: one IHP library per device family."""
-    root = "$PDK_ROOT/ihp-sg13g2" if style == "klt" else str(absolute_path(pdk.path))
+    root = f"$PDK_ROOT/{pdk.variant}" if style == "klt" else str(absolute_path(pdk.path))
     return [
         f'.lib "{root}/{MODELS_DIR}/{library}" {section}'
         for library, section in lib_sections(point.corner)
@@ -103,7 +103,7 @@ def compose_deck(
     lines += ["", "* ---- analysis -------------------------------------------------------", ".control", "set numdgt=10", "set noaskquit"]
     if num_threads:
         lines.append(f"set num_threads={num_threads}")
-    lines += osdi_lines(style)
+    lines += osdi_lines(style, variant=pdk.variant)
     if seed is not None:
         lines += [f"setseed {seed}", "reset"]
     lines += [f"  {analysis}" for analysis in tb.analyses]

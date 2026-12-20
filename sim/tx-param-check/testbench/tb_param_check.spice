@@ -43,5 +43,5 @@ Vdm tx_dm tx_dm_d PWL(0 0 150n 0 150.1n {vdd_lv} 300n {vdd_lv} 300.1n 0 670n 0 6
 Ven tx_en tx_en_d PWL(0 0 20n 0 20.1n {vdd_lv} 1000n {vdd_lv} 1000.1n 0 1100n 0)
 
 * rppd sheet-resistance reference: one square against an ideal 260 ohm
-XREF vdd33 vref vss rppd w=10.0u l=10.0u m=1 mm_ok={mm_en}
+XREF vdd33 vref 0 rppd w=10.0u l=10.0u m=1 mm_ok={mm_en}
 RREF vref 0 260
