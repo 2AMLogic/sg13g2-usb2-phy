@@ -1,0 +1,36 @@
+# flow/synth/synth.ys -- Yosys mapping check for the SG13G2 48 MHz UTMI partition.
+#
+# TEMPLATE. flow/synth/Makefile replaces @RTL@, @LIBERTY@, @TOP@, @DELAY_PS@ and
+# @OUT@, writes the result to flow/build/synth/synth.ys and runs that file, so
+# the exact script of a run stays on disk beside its log.
+#
+# @RTL@ is the file set of verification/Makefile: rtl/common/usb_*.v plus
+# rtl/sg13g2_*.v, without the bench. The RTL itself is not modified here.
+
+read_verilog @RTL@
+read_liberty -lib @LIBERTY@
+
+# Stops the run when a module instantiates one the file set does not define.
+hierarchy -check -top @TOP@
+# One flat module, so the census and the netlist below cover the whole partition.
+flatten
+
+# Refuse a latch as soon as the processes are converted, before any
+# optimization runs: a latch the optimizer folds into constants does not
+# survive to the final check below.
+proc
+check -assert -nolatches -latchonly
+
+synth -top @TOP@
+dfflibmap -liberty @LIBERTY@
+# abc -D takes picoseconds: @DELAY_PS@ ps is the 20.833 ns period of 48 MHz.
+abc -liberty @LIBERTY@ -D @DELAY_PS@
+opt_clean -purge
+
+# Stops the run on a combinational loop, a wire without a driver or with
+# conflicting drivers, a latch (-nolatches) or an internal cell that no library
+# cell replaced (-mapped). Library membership is check_synth.py's half.
+check -assert -nolatches -mapped
+
+tee -o @OUT@/stat.json stat -json @TOP@
+write_verilog -noattr @OUT@/netlist.v
