@@ -1,0 +1,3 @@
+klt: batch job klt-sim-32aad4eabe74 submitting to s3://<bucket>/jobs/klt-sim-32aad4eabe74
+klt: batch job klt-sim-32aad4eabe74 state=running elapsed=32s instance=i-032b7292fa59c1556
+klt sim: warning: batch job bound 40620s (options.timeout_s 40500s x 1 units + 120s; a conservative fully-serial upper bound, not a runtime estimate) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config); a job still running at the ceiling is killed and every unit is reported batch_job_timeout. No remote.hosts value fits: a single unit's bound exceeds the ceiling -- lower options.timeout_s to at most 3480s

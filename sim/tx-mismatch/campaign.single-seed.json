@@ -1,0 +1,12 @@
+{
+  "populations": [
+    {
+      "label": "negative-control",
+      "corner": "tt",
+      "temp_c": 25,
+      "vdd33": 3.3,
+      "count": 1,
+      "first_seed": 30001
+    }
+  ]
+}

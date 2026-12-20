@@ -1,0 +1,441 @@
+"""Run a TX experiment's decks through ``klt sim`` and mint the harness record.
+
+The harness owns the mechanics (``sim/harness``): manifest loading and
+freezing, the PVT grid, the reserved-name checks, measurement parsing, record
+minting and the append-only writer. This module adds only what the fleet's
+deck transport needs: it composes one deck per PVT point
+(:mod:`sg13g2.deck`), ships them as a ``klt sim`` deck-list request, reads
+each unit's raw stdout and declared waveform files back, derives the
+waveform metrics with the bench extractor and hands the results to
+``harness.report.build_record``.
+
+Backends: ``batch`` (the EDA fleet; every grid) and ``local`` (one deck on
+this host, for a debug probe). A unit is ``ok`` only when the engine exited
+0, ngspice printed no error line, and every metric the bench requires was
+derived; anything else is a failed point, which the record shows as a
+failure rather than dropping it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import gzip
+import hashlib
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from dataclasses import replace
+from pathlib import Path
+
+from harness import toolchain as toolchain_mod
+from harness.corners import (
+    CORNERS,
+    Corner,
+    PvtPoint,
+    build_grid,
+    parse_corner_list,
+    resolve_corners,
+    select_corner_names,
+    supply_points,
+)
+from harness.evidence import BaseExtensions
+from harness.pdk import PdkNotFound
+from harness.report import (
+    EVIDENCE_DIR,
+    build_record,
+    finalize_bundle,
+    git_provenance,
+    mark_incomplete,
+    matrix_conformance,
+    reserve_record_id,
+    write_netlist_snapshot,
+    write_record,
+)
+from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
+from harness.testbench import freeze, load
+from sg13g2 import corners as sg_corners
+from sg13g2.benches import EXTRACTORS, OUTPUTS, REQUIRED, evaluate
+from sg13g2.deck import compose_deck
+from sg13g2.extract import MeasurementError
+from sg13g2.pdk import find_sg13g2_pdk
+
+SIM_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = SIM_DIR.parent
+DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
+KLT = "klt"
+UNIT_TIMEOUT_S = 900
+MAX_WORKERS = 8
+CAPACITY_WAIT_S = 600
+
+
+class CampaignError(RuntimeError):
+    """The run cannot start; nothing was written to the evidence tree."""
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_points(
+    tb,
+    corner_names: list[str] | None,
+    temps: list[float] | None,
+    supplies: list[float] | None,
+) -> list[PvtPoint]:
+    sg_corners.register_corners()
+    names = select_corner_names(corner_names, tb.corners)
+    corners = resolve_corners(names)
+    temperatures = temps if temps else tb.temperatures_c
+    voltages = supplies if supplies else supply_points(tb.nominal_supply_v, tb.supply_tolerance)
+    return build_grid(corners, temperatures, voltages)
+
+
+def write_decks(
+    tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1
+) -> list[dict]:
+    """Compose every deck and return the request's ``decks[]`` entries."""
+    deck_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(DUT_PATH, deck_dir / DUT_PATH.name)
+    shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
+    point_params = point_params or {}
+    seeds = seeds or {}
+    entries = []
+    for point in points:
+        cid = point.corner_id
+        deck = compose_deck(
+            tb, pdk, point, style=style, point_params=point_params.get(cid),
+            seed=seeds.get(cid), dut_path=DUT_PATH, num_threads=num_threads,
+        )
+        (deck_dir / f"{cid}.spice").write_text(deck)
+        entries.append({
+            "id": cid,
+            "deck": f"decks/{cid}.spice",
+            "outputs": list(OUTPUTS[tb.experiment]),
+            "timeout_s": UNIT_TIMEOUT_S,
+        })
+    return entries
+
+
+def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, transcript) -> dict:
+    """Submit one deck-list request and return its report (``status`` is the verdict)."""
+    argv = [
+        KLT, "sim", str(request_path), "--backend", backend, "--format", "json",
+        "-o", str(outdir), "--report-out", str(report_path),
+    ]
+    if backend == "batch":
+        argv += ["--wait-for-capacity", str(CAPACITY_WAIT_S)]
+    done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    transcript(done.stderr)
+    if done.returncode in (0, 3, 4) and done.stdout.strip():
+        return json.loads(done.stdout)
+    raise CampaignError(
+        f"klt sim exited {done.returncode} without a report: {done.stderr.strip()[-2000:]}"
+    )
+
+
+def collect(tb, points, units: dict, outdir: Path, bundle: Path | None) -> list[PointResult]:
+    """Turn klt units into harness point results, deriving waveform metrics."""
+    experiment = tb.experiment
+    extractor = EXTRACTORS[experiment]
+    results = []
+    for index, point in enumerate(points):
+        cid = point.corner_id
+        unit = units.get(cid) or {}
+        unit_dir = outdir / cid
+        stdout_path = unit_dir / "stdout.bin"
+        stdout = stdout_path.read_text(errors="replace") if stdout_path.is_file() else ""
+        measurements = parse_measurements(stdout)
+        problems = []
+        if unit.get("status") != "pass":
+            diagnostics = "; ".join(
+                f"{d.get('code')}: {d.get('message', '')}" for d in unit.get("diagnostics") or []
+            ) or f"unit status {unit.get('status')!r}"
+            problems.append(diagnostics)
+        first_error = next((line.strip() for line in stdout.splitlines() if _ERROR_RE.match(line)), "")
+        if first_error:
+            problems.append(first_error)
+        if unit.get("missing_outputs"):
+            problems.append("missing outputs: " + ", ".join(unit["missing_outputs"]))
+        try:
+            measurements.update(extractor(unit_dir))
+        except (MeasurementError, OSError, ZeroDivisionError) as exc:
+            problems.append(f"extraction: {exc}")
+        nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
+        if nonfinite:
+            problems.append("nonfinite measurement(s): " + ", ".join(nonfinite))
+        missing = [n for n in REQUIRED[experiment] if n not in measurements]
+        if missing:
+            problems.append("measurements missing: " + ", ".join(missing))
+        status = "ok" if not problems else "failed"
+        log_ref, deck_ref = f"{cid}.log", f"{cid}.spice"
+        if bundle is not None:
+            (bundle / log_ref).write_text(stdout)
+            shutil.copyfile(outdir.parent / "decks" / deck_ref, bundle / deck_ref)
+            if unit_dir.is_dir():
+                shutil.copytree(unit_dir, bundle / cid, dirs_exist_ok=True)
+                for wave in sorted((bundle / cid).glob("*.txt")):
+                    with wave.open("rb") as src, gzip.open(wave.with_name(wave.name + ".gz"), "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    wave.unlink()
+        results.append(PointResult(
+            point=replace(point, index=index), status=status, measurements=measurements,
+            missing=missing, seconds=float(unit.get("duration_s") or 0.0),
+            deck=deck_ref, log=log_ref, message="; ".join(problems),
+        ))
+    return results
+
+
+def export_metrics(bundle: Path, experiment: str, results) -> Path:
+    """Write every point's metrics to ``metrics.csv`` beside the record's
+    bundle, so a large population's per-trial values survive without its
+    waveforms."""
+    from sg13g2.benches import LIMITS
+
+    names = list(LIMITS[experiment])
+    path = bundle / "metrics.csv"
+    with path.open("w") as handle:
+        handle.write("corner_id,status," + ",".join(names) + "\n")
+        for result in results:
+            row = [result.point.corner_id, result.status]
+            row += [repr(result.measurements[name]) if name in result.measurements else "" for name in names]
+            handle.write(",".join(row) + "\n")
+    return path
+
+
+#: Points above which a bundle keeps its per-point decks, logs and waveform
+#: files in ``points.tar.gz`` instead of file by file.
+MAX_INLINE_POINTS = 100
+
+
+def archive_points(bundle: Path, points) -> Path | None:
+    """Move a large bundle's per-point files into ``points.tar.gz``."""
+    members = []
+    for point in points:
+        cid = point.corner_id
+        for name in (f"{cid}.spice", f"{cid}.log"):
+            if (bundle / name).exists():
+                members.append(name)
+        shutil.rmtree(bundle / cid, ignore_errors=True)
+    if not members:
+        return None
+    archive = bundle / "points.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for name in members:
+            tar.add(bundle / name, arcname=name)
+    for name in members:
+        target = bundle / name
+        shutil.rmtree(target) if target.is_dir() else target.unlink()
+    return archive
+
+
+def run(
+    experiment: str,
+    *,
+    backend: str,
+    corner_names: list[str] | None = None,
+    temps: list[float] | None = None,
+    supplies: list[float] | None = None,
+    no_write: bool = False,
+    subset_reason: str = "",
+    supersedes: str = "",
+    points=None,
+    point_params=None,
+    seeds=None,
+    extra=None,
+    notes=None,
+    allow_toolchain_drift: bool = False,
+) -> int:
+    tb = load(SIM_DIR / experiment)
+    if tb.experiment not in EXTRACTORS:
+        raise CampaignError(f"{experiment}: no bench extractor registered")
+    sg_corners.register_corners()
+    points = points if points is not None else build_points(tb, corner_names, temps, supplies)
+    pdk = find_sg13g2_pdk()
+    ngspice = ngspice_version()
+    pins = toolchain_mod.load_pins(SIM_DIR)
+    drifts = toolchain_mod.check(pdk.version, ngspice, sys.version.split()[0], pins)
+    if drifts and not allow_toolchain_drift:
+        raise CampaignError("toolchain drift (pass --allow-toolchain-drift to override):\n  " + "\n  ".join(map(str, drifts)))
+    matrix = matrix_conformance(tb, points)
+    if not no_write and not matrix["full"] and not subset_reason.strip():
+        raise CampaignError(
+            "this run is a subset of the mandated PVT matrix ("
+            + "; ".join(matrix["missing"]) + "); give --subset-reason or use --no-write"
+        )
+    supersedes = supersedes.strip()
+    if not no_write and supersedes:
+        from harness.report import record_exists
+
+        if not record_exists(tb.experiment_dir, supersedes):
+            raise CampaignError(f"--supersedes {supersedes!r} does not name a record of {experiment}")
+
+    started = _dt.datetime.now(_dt.timezone.utc)
+    git = git_provenance(REPO_ROOT)
+    record_id = bundle = None
+    if not no_write:
+        record_id, bundle = reserve_record_id(REPO_ROOT, tb.experiment_dir, started, git)
+        work_root = bundle / "_batch"
+    else:
+        work_root = tb.experiment_dir / "_build" / f"nowrite-{started.strftime("%Y%m%dT%H%M%S")}-{time.time_ns() % 1000:03d}"
+    freeze(tb, work_root / "frozen")
+    deck_dir = work_root / "decks"
+    outdir = work_root / "units"
+    entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds)
+    request = {
+        "backend": backend,
+        "models": {"pdk": pdk.variant},
+        "decks": entries,
+        "options": {"max_workers": MAX_WORKERS, "timeout_s": UNIT_TIMEOUT_S, "threads_per_worker": 1},
+        "batch": {"capacity_wait_s": CAPACITY_WAIT_S},
+    }
+    request_path = work_root / "request.json"
+    request_path.write_text(json.dumps(request, indent=2))
+    transcript_path = work_root / "transcript.log"
+    print(f"submitting {len(entries)} deck(s) to {backend}; decks in {deck_dir}", flush=True)
+    with transcript_path.open("w") as transcript:
+        report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write)
+    units = {unit["id"]: unit for unit in report.get("units", [])}
+    results = collect(tb, points, units, outdir, bundle)
+    if bundle is not None and len(points) > MAX_INLINE_POINTS:
+        export_metrics(bundle, tb.experiment, results)
+    if record_id is None:
+        failures = [(r.point.corner_id, evaluate(tb.experiment, r.measurements), r.message) for r in results if r.status != "ok"]
+        bad = [r for r in results if r.status != "ok"]
+        print(f"{len(results) - len(bad)}/{len(results)} points ok; klt status {report.get('status')}")
+        for result in bad:
+            print(f"FAIL {result.point.corner_id}: {result.message}", file=sys.stderr)
+        return 0 if not bad else 1
+
+    remote = report.get("environment") or {}
+    extra = {
+        **tb.evidence.extra,
+        "klt sim status": report.get("status"),
+        "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
+        "Engine version": str(remote.get("engine_version")),
+        "klt version": str(remote.get("klt_version")),
+        "DUT netlist": f"design/{DUT_PATH.name} sha256 {_sha256(DUT_PATH)}",
+        "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
+        **(extra or {}),
+    }
+    extensions = replace(tb.evidence, extra=extra, notes=[*(tb.evidence.notes), *(notes or [])])
+    wall = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
+    for result in results:
+        result.deck_path = bundle / result.deck
+        result.log_path = bundle / result.log
+    if len(points) > MAX_INLINE_POINTS:
+        notes = [*(notes or []), f"Per-point decks, logs and waveform files are archived in {EVIDENCE_DIR}/{record_id}/points.tar.gz under their corner ids"]
+    record = build_record(
+        tb, pdk, points, results, ngspice, REPO_ROOT, record_id, started.isoformat(), wall,
+        claim=tb.claim, supersedes=supersedes, subset_reason=subset_reason, git=git,
+        extensions=extensions, toolchain=toolchain_mod.summary(drifts, pins, allowed=allow_toolchain_drift),
+        evidence_dir=bundle,
+    )
+    write_netlist_snapshot(tb, tb.experiment_dir, record_id)
+    shutil.copyfile(DUT_PATH, bundle / DUT_PATH.name)
+    if len(points) > MAX_INLINE_POINTS:
+        archive_points(bundle, points)
+    path = write_record(record, tb.experiment_dir)
+    finalize_bundle(bundle)
+    print(record["status"].upper(), path)
+    for failure in record["checks"]["failures"]:
+        print(f"FAIL {failure['at']}: {failure['measurement']} {failure['kind']} limit={failure['limit']} got={failure['value']}", file=sys.stderr)
+    for result in results:
+        if result.status != "ok":
+            print(f"ERROR {result.point.corner_id}: {result.message}", file=sys.stderr)
+    return 0 if record["status"] in ("pass", "characterized") else 1
+
+
+def _floats(text: str | None) -> list[float] | None:
+    return [float(part) for part in text.split(",")] if text else None
+
+
+def mismatch(
+    experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
+    label: str = "",
+) -> int:
+    """Monte-Carlo populations of ``config_path`` through the same gate.
+
+    ``experiment`` is a bench directory whose fragment and manifest match a
+    PVT experiment (``EXTRACTORS`` maps it to the same extractor); its
+    ``campaign.json`` lists populations as ``label``, ``corner`` (the PVT
+    corner whose mismatch twin is used), ``temp_c``, ``vdd33``, ``count``,
+    ``first_seed`` and optional ``mm_en`` (0 forces nominal instances for the
+    parameter check). ``scale`` multiplies the series termination: the
+    negative control runs a population with a scale known to violate TX-Z
+    and must come back ``fail``.
+    """
+    sg_corners.register_corners()
+    config = json.loads(config_path.read_text())
+    rc = 0
+    for population in config["populations"]:
+        if label and population["label"] != label:
+            continue
+        corner = resolve_corners([population["corner"]])[0]
+        mm = sg_corners.mismatch_corner(corner)
+        temp = float(population["temp_c"])
+        rail = float(population["vdd33"])
+        count = int(population["count"])
+        first = int(population["first_seed"])
+        mm_en = int(population.get("mm_en", 1))
+        points, params, seeds = [], {}, {}
+        for k in range(count):
+            seed = first + k
+            name = f"{mm.name}_s{seed}"
+            CORNERS.setdefault(name, Corner(name, mm.sections, f"seed {seed}"))
+            point = PvtPoint(CORNERS[name], temp, rail)
+            points.append(point)
+            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, "rser_scale": repr(scale)}
+            seeds[point.corner_id] = seed
+        tag = population["label"]
+        rc |= run(
+            experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
+            subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
+            notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
+                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, rser_scale {scale}"],
+            extra={"Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
+                   "Sample count": str(count), "mm_en": str(mm_en), "rser_scale": repr(scale)},
+        )
+    return rc
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="sg13g2.campaign", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_run = sub.add_parser("run", help="one experiment's PVT grid through klt sim")
+    p_run.add_argument("experiment")
+    p_run.add_argument("--backend", default="batch", choices=("batch", "local"))
+    p_run.add_argument("--corners", default=None)
+    p_run.add_argument("--temps", default=None)
+    p_run.add_argument("--supplies", default=None)
+    p_run.add_argument("--no-write", action="store_true")
+    p_run.add_argument("--subset-reason", default="")
+    p_run.add_argument("--supersedes", default="")
+    p_run.add_argument("--allow-toolchain-drift", action="store_true")
+    p_run.set_defaults(func=lambda a: run(
+        a.experiment, backend=a.backend, corner_names=parse_corner_list(a.corners) if a.corners else None,
+        temps=_floats(a.temps), supplies=_floats(a.supplies), no_write=a.no_write,
+        subset_reason=a.subset_reason, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift,
+    ))
+    p_mc = sub.add_parser("mismatch", help="seeded mismatch populations")
+    p_mc.add_argument("experiment")
+    p_mc.add_argument("--config", required=True)
+    p_mc.add_argument("--backend", default="batch", choices=("batch", "local"))
+    p_mc.add_argument("--no-write", action="store_true")
+    p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
+    p_mc.add_argument("--label", default="", help="run only the population with this label")
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label))
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (CampaignError, PdkNotFound, FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

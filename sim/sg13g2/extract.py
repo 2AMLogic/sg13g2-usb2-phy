@@ -1,0 +1,215 @@
+"""Waveform extraction for the TX benches: pure functions over sample lists.
+
+The extractor is hermetic -- it reads nothing but the ``wrdata`` columns a
+deck emits and the stimulus schedule a bench declares -- so its behaviour is
+unit-tested on synthetic traces (``tests/test_extract.py``), including the
+crossover window on both sides. Every metric it cannot find is reported as
+missing, never as a value; :func:`evaluate` turns missing metrics into
+failures so a truncated or silent simulation cannot pass.
+
+Units: volts, amps, nanoseconds, ohms.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import gzip
+from pathlib import Path
+
+
+class MeasurementError(ValueError):
+    """A metric could not be extracted from the trace it was asked of."""
+
+
+def read_wrdata(path, x_scale: float = 1.0) -> tuple[list[float], list[list[float]]]:
+    """Columns of an ngspice ``wrdata`` file: ``(x, [y0, y1, ...])``.
+
+    ``wrdata`` writes the scale before every vector, so the file is
+    ``x y0 x y1 ...``; the scale columns must agree. ``x_scale`` rescales the
+    x axis (``1e9`` turns ngspice seconds into the nanoseconds the extractor
+    works in).
+    """
+    xs: list[float] = []
+    series: list[list[float]] = []
+    path = Path(path)
+    opener = open
+    if not path.exists() and path.with_name(path.name + ".gz").exists():
+        opener = gzip.open
+        path = path.with_name(path.name + ".gz")
+    with opener(path, "rt", encoding="utf-8") as handle:
+        for raw in handle:
+            parts = raw.split()
+            if len(parts) < 2 or len(parts) % 2:
+                continue
+            numbers = [float(part) for part in parts]
+            xs.append(numbers[0] * x_scale)
+            if not series:
+                series = [[] for _ in range(len(numbers) // 2)]
+            for index, value in enumerate(numbers[1::2]):
+                if index < len(series):
+                    series[index].append(value)
+    if not xs or any(len(values) != len(xs) for values in series):
+        raise MeasurementError(f"{path}: no complete wrdata rows")
+    return xs, series
+
+
+def _window(t, start, end) -> list[int]:
+    return [i for i, value in enumerate(t) if start <= value <= end]
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if not ordered:
+        raise MeasurementError("empty sample window")
+    if len(ordered) % 2:
+        return ordered[middle]
+    return 0.5 * (ordered[middle - 1] + ordered[middle])
+
+
+def level(t, v, center_ns, half_width_ns=10.0) -> float:
+    """Median plateau level around ``center_ns``."""
+    indices = _window(t, center_ns - half_width_ns, center_ns + half_width_ns)
+    if len(indices) < 3:
+        raise MeasurementError(f"no settled samples around {center_ns:g} ns")
+    return _median([v[i] for i in indices])
+
+
+def _crossing(t, v, index: int, target: float) -> float:
+    """Time where the trace first reaches ``target`` at or after ``index``."""
+    v0 = v[index]
+    while index + 1 < len(v):
+        v1 = v[index + 1]
+        if (v0 - target) * (v1 - target) <= 0 and v0 != v1:
+            frac = (target - v0) / (v1 - v0)
+            return t[index] + frac * (t[index + 1] - t[index])
+        index += 1
+        v0 = v1
+    raise MeasurementError(f"trace never reaches {target:.4g} V")
+
+
+def _indices_after(t, start: float) -> int:
+    for index, value in enumerate(t):
+        if value >= start:
+            return index
+    raise MeasurementError(f"trace ends before {start:g} ns")
+
+
+@dataclass(frozen=True)
+class Edge:
+    """One 10-90 % transition: times in ns and the reversal seen."""
+
+    t10_ns: float
+    t90_ns: float
+    v_before: float
+    v_after: float
+    max_reversal: float
+
+    @property
+    def rise(self) -> bool:
+        return self.v_after > self.v_before
+
+    @property
+    def duration_ns(self) -> float:
+        return self.t90_ns - self.t10_ns
+
+
+def edge(
+    t,
+    v,
+    t_edge_ns: float,
+    *,
+    settle_ns: float = 60.0,
+    pre_ns: float = 15.0,
+    guard_ns: float = 2.0,
+) -> Edge:
+    """The transition that starts at ``t_edge_ns``.
+
+    ``v_before`` is the median of the ``pre_ns`` plateau ending ``guard_ns``
+    before the stimulus edge, ``v_after`` the median of the last 10 ns of the
+    ``settle_ns`` window that follows it. A swing below 0.5 V is a missing
+    edge, not a fast one. ``max_reversal`` is the largest step against the
+    edge direction between the 10 % and 90 % crossings.
+    """
+    before = _window(t, t_edge_ns - pre_ns, t_edge_ns - guard_ns)
+    after = _window(t, t_edge_ns + settle_ns - 10.0, t_edge_ns + settle_ns)
+    if len(before) < 3 or len(after) < 3:
+        raise MeasurementError(f"edge at {t_edge_ns:g} ns: plateau windows missing")
+    v0 = _median([v[i] for i in before])
+    v1 = _median([v[i] for i in after])
+    swing = v1 - v0
+    if abs(swing) < 0.5:
+        raise MeasurementError(
+            f"edge at {t_edge_ns:g} ns: swing {swing:.3f} V is not a transition"
+        )
+    start = _indices_after(t, t_edge_ns - guard_ns)
+    stop = _indices_after(t, t_edge_ns + settle_ns)
+    v10 = v0 + 0.1 * swing
+    v90 = v0 + 0.9 * swing
+    t10 = _crossing(t, v, start, v10)
+    i10 = _indices_after(t, t10)
+    t90 = _crossing(t, v, i10, v90)
+    i90 = _indices_after(t, t90)
+    direction = 1.0 if swing > 0 else -1.0
+    reversal = max(
+        (direction * (v[i] - v[i + 1]) for i in range(i10, i90)), default=0.0
+    )
+    return Edge(t10, t90, v0, v1, reversal)
+
+
+def crossover(t, vp, vm, t_edge_ns: float, *, window_ns: float = 60.0) -> float:
+    """Voltage at which D+ and D- cross on the differential edge at
+    ``t_edge_ns`` (linear interpolation between the straddling samples)."""
+    start = _indices_after(t, t_edge_ns - 2.0)
+    stop = _indices_after(t, t_edge_ns + window_ns)
+    diff = [vp[i] - vm[i] for i in range(start, stop + 1)]
+    if abs(diff[0]) < 0.5 or abs(diff[-1]) < 0.5:
+        raise MeasurementError(f"crossover at {t_edge_ns:g} ns: lines do not swap")
+    if diff[0] * diff[-1] >= 0:
+        raise MeasurementError(f"crossover at {t_edge_ns:g} ns: no polarity swap")
+    for offset in range(len(diff) - 1):
+        if diff[offset] * diff[offset + 1] <= 0 and diff[offset] != diff[offset + 1]:
+            frac = diff[offset] / (diff[offset] - diff[offset + 1])
+            index = start + offset
+            return vp[index] + frac * (vp[index + 1] - vp[index])
+    raise MeasurementError(f"crossover at {t_edge_ns:g} ns: no crossing sample")
+
+
+def slope_ohms(current_a, volts) -> float:
+    """Least-squares dV/dI of a driven-line pad sweep."""
+    n = len(current_a)
+    if n < 4 or n != len(volts):
+        raise MeasurementError("pad sweep needs at least four matching points")
+    mean_i = sum(current_a) / n
+    mean_v = sum(volts) / n
+    s_ii = sum((value - mean_i) ** 2 for value in current_a)
+    if s_ii == 0:
+        raise MeasurementError("pad sweep does not move the forced current")
+    s_iv = sum((current_a[k] - mean_i) * (volts[k] - mean_v) for k in range(n))
+    return s_iv / s_ii
+
+
+def value_at(x, y, target: float) -> float:
+    """``y`` interpolated at ``x == target``."""
+    for index in range(len(x) - 1):
+        if x[index] <= target <= x[index + 1] and x[index] != x[index + 1]:
+            frac = (target - x[index]) / (x[index + 1] - x[index])
+            return y[index] + frac * (y[index + 1] - y[index])
+    raise MeasurementError(f"sweep does not cover {target:g}")
+
+
+#: Smallest current change the pad sweep can resolve; below it the secant
+#: impedance is reported as this ratio rather than divided by zero.
+MIN_CURRENT_STEP_A = 1e-15
+
+
+def incremental_impedance_ohms(x, y, low: float, high: float) -> float:
+    """Secant |dV/dI| of ``y`` (current) over ``x`` (voltage) in [low, high].
+
+    The magnitude is used because a leakage current that crosses zero inside
+    the window would otherwise report a negative resistance.
+    """
+    step = abs(value_at(x, y, high) - value_at(x, y, low))
+    return (high - low) / max(step, MIN_CURRENT_STEP_A)
+
+

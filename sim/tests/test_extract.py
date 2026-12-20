@@ -1,0 +1,174 @@
+"""Hermetic tests for the TX waveform extractor and the bench gates.
+
+Synthetic traces only -- no simulator, no PDK, no files: the extractor must
+accept a valid trace, reject a crossover outside the 1.3-2.0 V window on
+either side, reject a non-monotonic edge and report a missing edge as a
+missing metric rather than a value.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sg13g2 import benches
+from sg13g2.extract import (
+    MeasurementError,
+    crossover,
+    edge,
+    incremental_impedance_ohms,
+    level,
+    slope_ohms,
+)
+
+T_STEP = 0.25
+T = [i * T_STEP for i in range(int(1200 / T_STEP) + 1)]
+VDD = 3.3
+EDGE_NS = 8.0
+DELAY_NS = 5.0
+
+
+def cubic_edge(t, start, v0, v1, width=EDGE_NS, delay=DELAY_NS):
+    """A cubic S-curve from ``v0`` to ``v1`` beginning at ``start + delay``."""
+    x = (t - start - delay) / width
+    x = min(max(x, 0.0), 1.0)
+    return v0 + (v1 - v0) * (3 * x * x - 2 * x ** 3)
+
+
+def line(states, start_voltage, rise_scale=1.0, fall_scale=1.0):
+    """Voltage versus time for a list of (time ns, target voltage) states."""
+    values = []
+    current = start_voltage
+    spans = []
+    for index, (start, target) in enumerate(states):
+        end = states[index + 1][0] if index + 1 < len(states) else 1200.0
+        spans.append((start, current, target, end))
+        current = target
+    for t in T:
+        value = start_voltage
+        for start, v0, v1, end in spans:
+            if t >= start:
+                width = EDGE_NS * (rise_scale if v1 > v0 else fall_scale)
+                value = cubic_edge(t, start, v0, v1, width)
+        values.append(value)
+    return values
+
+
+STATES_P = [(150.0, 0.0), (300.0, VDD), (450.0, 0.0), (560.0, VDD), (670.0, 0.0), (1000.0, VDD)]
+STATES_M = [(150.0, VDD), (300.0, 0.0), (670.0, VDD), (783.0, 0.0), (900.0, VDD), (1000.0, 0.0)]
+
+
+class EdgeTests(unittest.TestCase):
+    def test_valid_trace_measures_every_edge(self):
+        vp = line(STATES_P, VDD)
+        vm = line(STATES_M, 0.0)
+        for name, trace, t_edge in (
+            ("t_p_jk", vp, 150.0), ("t_p_kj", vp, 300.0), ("t_m_jk", vm, 150.0), ("t_m_kse0", vm, 783.0),
+        ):
+            item = edge(T, trace, t_edge)
+            self.assertTrue(4.0 <= item.duration_ns <= 20.0, (name, item.duration_ns))
+            self.assertLess(item.max_reversal, 0.02 * abs(item.v_after - item.v_before))
+
+    def test_non_monotonic_edge_reports_reversal(self):
+        trace = line(STATES_P, VDD)
+        glitch_at = int((150.0 + DELAY_NS + 4.0) / T_STEP)
+        for offset in range(6):
+            trace[glitch_at + offset] += 0.6 * (1 - offset / 6.0)
+        item = edge(T, trace, 150.0)
+        swing = abs(item.v_after - item.v_before)
+        self.assertGreater(item.max_reversal / swing, 0.02)
+
+    def test_missing_edge_is_an_error(self):
+        flat = [VDD] * len(T)
+        with self.assertRaises(MeasurementError):
+            edge(T, flat, 150.0)
+
+
+class CrossoverTests(unittest.TestCase):
+    def test_valid_trace_crossover_is_mid_scale(self):
+        vp = line(STATES_P, VDD)
+        vm = line(STATES_M, 0.0)
+        value = crossover(T, vp, vm, 150.0)
+        self.assertAlmostEqual(value, VDD / 2, delta=0.1)
+
+    def test_crossover_below_window_fails_the_gate(self):
+        slow_p = line(STATES_M, 0.0, rise_scale=1.8)
+        vp = line(STATES_P, VDD)
+        value = crossover(T, vp, slow_p, 150.0)
+        self.assertLess(value, 1.3)
+        self.assertTrue(limit_failures({"xc_jk": value}))
+        self.assertEqual(limit_failures({"xc_jk": 1.3}), [])
+
+    def test_crossover_above_window_fails_the_gate(self):
+        slow_n = line(STATES_P, VDD, fall_scale=1.8)
+        vm = line(STATES_M, 0.0)
+        value = crossover(T, slow_n, vm, 150.0)
+        self.assertGreater(value, 2.0)
+        failures = limit_failures({"xc_jk": value})
+        self.assertEqual([f["kind"] for f in failures], ["max"])
+        self.assertEqual(limit_failures({"xc_jk": 2.0}), [])
+
+    def test_lines_that_never_cross_are_an_error(self):
+        with self.assertRaises(MeasurementError):
+            crossover(T, line(STATES_P, VDD), [0.0] * len(T), 150.0)
+
+
+def limit_failures(metrics):
+    """Limit failures only, ignoring the metrics a partial dict omits."""
+    return [f for f in benches.evaluate("tx-line-drive", metrics) if f["kind"] != "missing"]
+
+
+class GateTests(unittest.TestCase):
+    def test_missing_metric_fails(self):
+        failures = benches.evaluate("tx-line-drive", {})
+        self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": benches.LINE_DRIVE_LIMITS["xc_jk"], "value": None}, failures)
+        self.assertEqual(len(failures), len(benches.LINE_DRIVE_LIMITS))
+
+    def test_complete_valid_metrics_pass(self):
+        vp = line(STATES_P, VDD)
+        vm = line(STATES_M, 0.0)
+        metrics = {}
+        for name, trace, t_edge in (
+            ("t_p_jk", vp, 150.0), ("t_p_kj", vp, 300.0), ("t_p_jse0", vp, 450.0), ("t_p_se0j", vp, 560.0),
+            ("t_m_jk", vm, 150.0), ("t_m_kj", vm, 300.0), ("t_m_kse0", vm, 783.0), ("t_m_se0k", vm, 900.0),
+        ):
+            metrics[name] = edge(T, trace, t_edge).duration_ns
+        metrics.update({"xc_jk": crossover(T, vp, vm, 150.0), "xc_kj": crossover(T, vp, vm, 300.0),
+                        "xc_jk2": crossover(T, vp, vm, 670.0), "reversal_frac_max": 0.0})
+        for name in ("voh_p", "voh_m", "voh_p_note", "voh_m_note"):
+            metrics[name] = level(T, vp, 130.0) if name.endswith("_p") or name.endswith("_p_note") else level(T, vm, 280.0)
+        for name in ("vol_p", "vol_m", "vol_p_note", "vol_m_note"):
+            metrics[name] = level(T, vp, 280.0) if "_p" in name else level(T, vm, 130.0)
+        for name in ("z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m"):
+            metrics[name] = 34.0
+        benches._ratio_metrics(metrics, ("t_p_kj", "t_p_se0j"), ("t_p_jk", "t_p_jse0"), "p")
+        benches._ratio_metrics(metrics, ("t_m_jk", "t_m_se0k"), ("t_m_kj", "t_m_kse0"), "m")
+        self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
+
+    def test_series_termination_offset_fails_tx_z(self):
+        self.assertEqual(
+            limit_failures({"z_hi_p": 34.0 * 1.4}),
+            [{"measurement": "z_hi_p", "kind": "max", "limit": 44.0, "value": 34.0 * 1.4}],
+        )
+
+    def test_rise_fall_mismatch_fails(self):
+        failures = limit_failures({"rf_ratio_p_min": 0.85, "rf_ratio_p_max": 0.86})
+        self.assertEqual([f["measurement"] for f in failures], ["rf_ratio_p_min"])
+
+
+class PadSweepTests(unittest.TestCase):
+    def test_slope_and_incremental_impedance(self):
+        current = [-8e-3 + 0.5e-3 * i for i in range(17)]
+        volts = [3.3 + 34.0 * i for i in current]
+        self.assertAlmostEqual(slope_ohms(current, volts), 34.0)
+        forced = [0.1 * i for i in range(37)]
+        leak = [v / 1e6 for v in forced]
+        self.assertAlmostEqual(incremental_impedance_ohms(forced, leak, 0.5, 2.5), 1e6)
+        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 1e6, "rin_m": 2e5}))
+
+
+if __name__ == "__main__":
+    unittest.main()

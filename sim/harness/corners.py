@@ -40,18 +40,21 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass, field
 
-# Default PVT axes. A block's own CLAUDE.md / spec should state its PVT
-# requirement explicitly; these are reasonable open-PDK defaults to start
-# from, not a substitute for that statement.
-DEFAULT_TEMPERATURES_C: tuple[float, ...] = (-40.0, 27.0, 125.0)
-DEFAULT_SUPPLY_TOLERANCE: float = 0.10  # +/-10 %
+# Default PVT axes: this block's ratified grid (spec/target-spec.md, "Analog
+# corners"): -40 / 25 / 125 C and the USB 3.0-3.6 V VDD33 window in place of
+# the generic +/-10 %. The tolerance is the fraction that yields exactly
+# 3.0 / 3.3 / 3.6 V at the 3.3 V nominal; a literal +/-10 % run (2.97 / 3.63
+# V) is a separate stress manifest that declares ``supply_tolerance: 0.10``.
+DEFAULT_TEMPERATURES_C: tuple[float, ...] = (-40.0, 25.0, 125.0)
+DEFAULT_SUPPLY_TOLERANCE: float = 1.0 - 3.0 / 3.3
 DEFAULT_NOMINAL_SUPPLY_V: float = 3.3   # nominal operating supply (V)
 
 #: Device families in the order their ``.lib`` sections are included in the
-#: generated deck (see runner.compose_deck). The generic core sweeps only
-#: "mos" by default; a block adds families (and per-corner sections for them)
-#: as it needs them.
-FAMILIES: tuple[str, ...] = ("mos",)
+#: generated deck (see runner.compose_deck). IHP-Open-PDK splits its corner
+#: libraries per family and reuses the section names ``mos_tt`` ... in both
+#: MOS libraries, so one SG13G2 corner carries three sections: LV MOS, HV MOS
+#: and the resistor corner (``res_typ`` on the five-point MOS grid).
+FAMILIES: tuple[str, ...] = ("moslv", "moshv", "res")
 
 
 @dataclass(frozen=True)
@@ -64,16 +67,15 @@ class Corner:
     description: str = ""
 
 
-#: The classic five MOS corners. Section names match FAMILIES = ("mos",);
-#: most open PDKs use exactly these strings as their `.lib` section names --
-#: if this PDK's model library uses different ones, edit the tuples below
-#: rather than the surrounding mechanics.
+#: The classic five MOS corners at the typical resistor section. Section
+#: names follow FAMILIES = ("moslv", "moshv", "res") and are the
+#: IHP-Open-PDK cornerMOSlv.lib / cornerMOShv.lib / cornerRES.lib sections.
 CORNERS: dict[str, Corner] = {
-    "tt": Corner("tt", ("tt",), "typical NMOS / typical PMOS"),
-    "ff": Corner("ff", ("ff",), "fast NMOS / fast PMOS"),
-    "ss": Corner("ss", ("ss",), "slow NMOS / slow PMOS"),
-    "fs": Corner("fs", ("fs",), "fast NMOS / slow PMOS"),
-    "sf": Corner("sf", ("sf",), "slow NMOS / fast PMOS"),
+    "tt": Corner("tt", ("mos_tt", "mos_tt", "res_typ"), "typical NMOS / typical PMOS"),
+    "ff": Corner("ff", ("mos_ff", "mos_ff", "res_typ"), "fast NMOS / fast PMOS"),
+    "ss": Corner("ss", ("mos_ss", "mos_ss", "res_typ"), "slow NMOS / slow PMOS"),
+    "fs": Corner("fs", ("mos_fs", "mos_fs", "res_typ"), "fast NMOS / slow PMOS"),
+    "sf": Corner("sf", ("mos_sf", "mos_sf", "res_typ"), "slow NMOS / fast PMOS"),
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {

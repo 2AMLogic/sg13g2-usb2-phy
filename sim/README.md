@@ -1,3 +1,115 @@
 # sim
 
-Testbenches and PVT corner results (ngspice). harness/ carries the generic sim-harness-core scaffold (see harness/README.md); testbenches and results are empty until there is something to simulate.
+Analog testbenches and append-only ngspice evidence for the SG13G2 blocks.
+The generic mechanics live in `harness/` (the sim-harness-core scaffold:
+manifests, the PVT grid, deck composition, record minting); the SG13G2 layer
+this repository owns lives in `sg13g2/` and is shared by every bench:
+
+| Module | Role |
+|---|---|
+| `sg13g2/corners.py` | IHP-Open-PDK corner families (`cornerMOSlv.lib`, `cornerMOShv.lib`, `cornerRES.lib`), the corner-matched `*_mismatch` twins, the mandated rail pairs and the OSDI model list. |
+| `sg13g2/deck.py` | Deck composition for `klt sim`: three per-family `.lib` lines, `pre_osdi` control lines and `$PDK_ROOT` spelling for the fleet's deck transport. Reuses the harness's reserved-name checks. |
+| `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
+| `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
+| `sg13g2/campaign.py` | `run` (one experiment's PVT grid) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
+| `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
+| `tests/test_extract.py` | Synthetic-trace tests of the extractor and the gates. |
+
+## Configuration this slice owns
+
+- `pdk.json` — `name` `sg13g2`, variant `ihp-sg13g2`; resolved through
+  `SG13G2_PDK_PATH`, `PDK_ROOT`, `pdk.local.json` or `~/share/pdk` (see
+  `harness/pdk.py`). `source sim/env.sh` exports `PDK_ROOT`/`PDK` the same
+  way the sibling SG13G2 repos do.
+- `toolchain.json` — pins PDK release `0.3.0` (the `.fetched-version` a
+  fetched IHP-Open-PDK tree carries), ngspice ≥ 46 (the PSP103 / r3_cmc OSDI
+  binaries target ABI v0.4) and Python ≥ 3.11. Checked on the submitting
+  host before any deck is composed; a batch record names the fleet runner's
+  engine in its Environment section.
+- `harness/corners.py` — the one PDK-specific edit the scaffold asks for:
+  `FAMILIES = ("moslv", "moshv", "res")`, the five MOS corners at
+  `mos_tt`…`mos_sf` with `res_typ`, and the block's mandated axes.
+
+### Rails: the 3.0–3.6 V window versus the generic ±10 %
+
+The harness's one swept supply `vdd_val` is VDD33. Its mandated tolerance is
+`1 − 3.0/3.3`, which yields exactly 3.0 / 3.3 / 3.6 V — the USB transceiver
+window of row SUP — in place of the scaffold's ±10 % (2.97 / 3.63 V). The
+mandated temperatures are −40 / 25 / 125 °C (the scaffold default is 27 °C).
+`harness.report.matrix_conformance` therefore judges the 45-point grid
+(five MOS sections × three temperatures × three supply pairs) as the full
+matrix.
+
+VDD is derived from `vdd_val` in every bench fragment
+(`sg13g2.corners.lv_rail_v`): the three mandated (VDD33, VDD) pairs are
+(3.0, 1.08), (3.3, 1.20) and (3.6, 1.32) V, a linear map that saturates at
+the 1.08–1.32 V VDD window edge. Anything outside that grid is a separate
+stress record that says so:
+
+| Run | How to declare it | Where it is recorded |
+|---|---|---|
+| The 45-point grid | the default axes of a bench manifest | the bench's main record |
+| Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | not yet run: the fragments derive VDD from VDD33, so this needs an LV-rail override parameter first | a separate record, labelled a subset, once it exists |
+| Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
+
+## Benches
+
+| Experiment | Rows | Fixture |
+|---|---|---|
+| `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | 50 pF and 15 kΩ to ground per line, 1.5 kΩ from D+ to 3.6 V; forced pad current for TX-Z; table-note loads in a second transient |
+| `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
+| `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
+
+Each has its own README with the stimulus and the metric definitions.
+
+## Running
+
+Grids run on the EDA batch fleet through `klt sim` deck-list requests (the
+host rule for this repository's dispatch workers forbids local `ngspice`
+grids); a single deck may run on this host for a debug probe.
+
+```sh
+source sim/env.sh
+cd sim
+python3 -m sg13g2.campaign run tx-line-drive                    # 45-point grid, fleet, writes a record
+python3 -m sg13g2.campaign run tx-off
+python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json
+python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --scale 1.6   # negative control: must FAIL
+python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
+python3 -m unittest tests.test_extract
+```
+
+Every `run` prints the record it wrote and exits with the record's verdict.
+A run whose points fall short of the 45-point grid needs `--subset-reason`.
+`--supersedes <record-id>` links a corrected record to the one it replaces.
+
+## Where a run writes and what is committed
+
+Under `sim/<experiment>/`:
+
+| Path | Content |
+|---|---|
+| `records/<record-id>.md` | the append-only record (grid, environment, limits, per-point results) |
+| `netlist-snapshots/<record-id>.spice` | the frozen bench fragment |
+| `corners/<record-id>/<corner-id>.spice`, `.log` | the exact deck each point ran and its raw ngspice stdout |
+| `corners/<record-id>/<corner-id>/` | the unit's declared waveform files (`wrdata`), gzip-compressed, for runs of up to 100 points |
+| `corners/<record-id>/_batch/` | the `klt sim` request, its report envelope and the submission transcript |
+| `corners/<record-id>/usb2_fs_tx.spice` | the DUT netlist the decks included |
+| `_build/` | scratch (git-ignored) |
+
+`_batch/units/` and `_batch/decks/` duplicate the two per-point copies
+above and are not committed. A larger population (the 400-seed Monte-Carlo
+runs) keeps its per-point decks and logs in `corners/<record-id>/points.tar.gz`
+instead of file by file, and does not retain waveforms. The record's Environment section carries the
+PDK release, the submitting host's ngspice, the DUT netlist SHA-256 and the
+fleet's job identity and engine version.
+
+## Replaying a record
+
+Each record names its deck, log and bundle. To replay one point, copy its
+`<corner-id>.spice` next to `corners/<record-id>/usb2_fs_tx.spice` and the
+experiment's `netlist-snapshots/<record-id>.spice` renamed to the fragment
+name the deck includes, set `PDK_ROOT`, and run `ngspice -b` there, or
+re-run the campaign with the same corner, temperature and supply and
+`--no-write`. A re-run mints a new record; it never edits an old one.
