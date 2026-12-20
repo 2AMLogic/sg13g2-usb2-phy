@@ -41,6 +41,7 @@ from cocotb_helpers import (
     SE0,
     J,
     K,
+    RxPacketMonitor,
     line,
     reset,
     set_line,
@@ -199,7 +200,7 @@ def _new_trace():
         "active": [],
         "error": [],
         "valid": [],
-        "bytes": [],
+        "rx": RxPacketMonitor(),
         "byte_clocks": [],
         "accept_clocks": [],
         "cells": [],
@@ -215,20 +216,24 @@ async def _clock(dut, trace, tx=False):
         trace["wire"].append(line(dut))
         trace["en"].append(int(dut.tx_en.value))
         trace["ready"].append(int(dut.TxReady.value))
-    trace["active"].append(int(dut.RxActive.value))
+    active = int(dut.RxActive.value)
+    trace["active"].append(active)
     trace["error"].append(int(dut.RxError.value))
     v = int(dut.RxValid.value)
     trace["valid"].append(v)
+    trace["rx"].sample(active, dut.DataIn.value if v else None)
     if v:
-        trace["bytes"].append(int(dut.DataIn.value))
         trace["byte_clocks"].append(len(trace["valid"]) - 1)
 
 
 def _check_handshake(trace, what):
-    """RxValid only while RxActive, and every byte delivered once."""
-    assert all(v <= a for v, a in zip(trace["valid"], trace["active"])), (
-        f"{what}: RxValid outside RxActive"
-    )
+    assert not trace["rx"].valid_outside_active, f"{what}: RxValid outside RxActive"
+
+
+def _check_rx_packets(trace, expected, what):
+    rx = trace["rx"]
+    assert not rx.active, f"{what}: RxActive still high at the end"
+    assert rx.packets == expected, f"{what}: received {rx.packets}, expected {expected}"
 
 
 def _tx_packets(trace):
@@ -269,7 +274,7 @@ async def _drive_packets(dut, packets, cycles, loopback=True):
     idle J so a caller can drive them.
 
     Returns a trace: `wire` (the line each clock), `en`, `ready`, `active`,
-    `error`, `valid` (per clock), `bytes` (DataIn at each RxValid),
+    `error`, `valid` (per clock), `rx` (packets observed at the byte interface),
     `byte_clocks`, `accept_clocks` (clocks whose rising edge accepted a byte).
     """
     packets = [list(p) for p in packets]
@@ -316,7 +321,9 @@ async def _drive_packets(dut, packets, cycles, loopback=True):
     assert pkt_idx == len(packets) and not ended_current, (
         "the last packet did not release the bus inside the observation window"
     )
-    _check_handshake(trace, "loopback")
+    _check_handshake(trace, "TX driver")
+    if loopback:
+        _check_rx_packets(trace, packets, "loopback")
     return trace
 
 
@@ -390,9 +397,8 @@ async def _assert_clean_packet(dut, payload, what, after_abort=False):
     """Drive a correctly stuffed frame, check its bytes, EOP and packet status."""
     body, _ = _stuffed_payload(payload)
     trace = await _drive_rx_frame(dut, body)
-    assert trace["bytes"] == payload, f"{what}: bytes {trace['bytes']} != {payload}"
-    assert any(trace["active"]), f"{what}: RxActive never asserted"
     _check_handshake(trace, what)
+    _check_rx_packets(trace, [payload], what)
     _assert_rx_terminated(trace, what)
     # An earlier abort can leave RxError asserted in idle. From SOP onward
     # the controller must see a clean recovery packet.
@@ -483,10 +489,7 @@ async def test_loopback_single_byte(dut):
 
     payload = [0x55]
     trace = await _drive_packets(dut, [payload], _cycles_for(payload))
-    assert trace["bytes"] == payload, f"round trip mismatch: {trace['bytes']}"
     assert not any(trace["error"]), "RxError asserted on a clean packet"
-    assert any(trace["active"]), "RxActive never asserted"
-    assert trace["active"][-1] == 0, "RxActive still asserted after EOP"
     (cells,) = _tx_packets(trace)
     assert cells == _tx_full_wire(payload), "wire disagrees with the bit-level model"
     (accept,) = trace["accept_clocks"]
@@ -507,7 +510,6 @@ async def test_loopback_multi_byte_with_stuffing(dut):
     # forcing the stuffer to fire multiple times.
     payload = [0x00, 0xFF, 0xFF, 0x3C, 0x01]
     trace = await _drive_packets(dut, [payload], _cycles_for(payload))
-    assert trace["bytes"] == payload, f"round trip mismatch: {trace['bytes']}"
     assert not any(trace["error"]), "RxError asserted on a clean packet"
 
     (cells,) = _tx_packets(trace)
@@ -538,7 +540,6 @@ async def test_loopback_leading_ones_counts_final_sync_one(dut):
         f"(zero-based), got {cells[8:17]}"
     )
     assert cells == _tx_full_wire(payload), "TX wire differs from FS-CODEC"
-    assert trace["bytes"] == payload, f"round trip mismatch: {trace['bytes']}"
     assert not any(trace["error"]), "RxError asserted on a clean packet"
 
 
@@ -552,7 +553,7 @@ async def test_rx_leading_ones_counts_final_sync_one(dut):
     cells = [J] * IDLE_LEAD_CELLS + sync + [K] * 5 + [J] * 4 + EOP_CELLS
     trace = await _drive_rx_cells(dut, cells + [J] * IDLE_TAIL_CELLS)
     _check_handshake(trace, "RX 0xFF")
-    assert trace["bytes"] == [0xFF], f"RX 0xFF after SYNC: got {trace['bytes']}"
+    _check_rx_packets(trace, [[0xFF]], "RX 0xFF")
     assert not any(trace["error"]), "RxError on the FS-CODEC wire vector"
     _assert_rx_terminated(trace, "RX 0xFF")
 
@@ -569,7 +570,6 @@ async def test_loopback_trailing_run_of_six_ones_is_flushed(dut):
     # leading 0x00 byte so the run starts at the 0xFC boundary.
     payload = [0x00, 0xFC]
     trace = await _drive_packets(dut, [payload], _cycles_for(payload))
-    assert trace["bytes"] == payload, f"round trip mismatch: {trace['bytes']}"
     assert not any(trace["error"]), (
         "RxError asserted -- the trailing stuff bit was likely not flushed"
     )
@@ -592,12 +592,9 @@ async def test_loopback_pid_packets_round_trip(dut):
     NAK, ACK, STALL, DATA0 = 0x5A, 0xD2, 0x1E, 0xC3
     packets = [[NAK], [ACK], [STALL], [DATA0, 0x12, 0x34, 0xFC]]
     trace = await _drive_packets(dut, packets, _cycles_for(*packets))
-    assert trace["bytes"] == [b for p in packets for b in p], (
-        f"PID round trip mismatch: {trace['bytes']}"
-    )
     assert not any(trace["error"]), "RxError asserted on clean packets"
 
-    for payload, cells in zip(packets, _tx_packets(trace)):
+    for payload, cells in zip(packets, _tx_packets(trace), strict=True):
         assert cells == _tx_full_wire(payload), (
             "wire disagrees with the bit-level model"
         )
@@ -628,9 +625,6 @@ async def test_loopback_back_to_back_packets_minimal_gap(dut):
 
     packets = [[0x01, 0x02], [0xAA, 0xBB, 0xCC]]
     trace = await _drive_packets(dut, packets, _cycles_for(*packets))
-    assert trace["bytes"] == packets[0] + packets[1], (
-        f"back-to-back round trip mismatch: {trace['bytes']}"
-    )
     assert not any(trace["error"]), "RxError asserted across back-to-back packets"
 
     on_wire = _tx_packets(trace)
@@ -642,18 +636,6 @@ async def test_loopback_back_to_back_packets_minimal_gap(dut):
         f"back-to-back: {gap} idle clocks between the two packets on the wire"
     )
     assert gap <= 2 * CLKS_PER_BIT, f"{gap} idle clocks between the packets"
-
-    # RxActive must have dropped between the two packets (the first EOP was
-    # recognized) rather than staying high through both as one packet.
-    active = trace["active"]
-    first_high = active.index(1)
-    first_low_after = next(i for i in range(first_high, len(active)) if active[i] == 0)
-    second_high = next(
-        (i for i in range(first_low_after, len(active)) if active[i] == 1), None
-    )
-    assert second_high is not None, "RxActive never reasserted for the second packet"
-    assert active[-1] == 0, "RxActive still asserted at the end"
-    assert len(trace["byte_clocks"]) == 5, "one RxValid per byte of both packets"
 
 
 @cocotb.test()
@@ -720,9 +702,7 @@ async def test_rx_bad_stuff_bit_raises_rxerror_and_recovers(dut, case):
     assert any(trace["error"]), f"{case}: RxError never asserted"
     first = trace["error"].index(1)
     assert first >= CLKS_PER_BIT * violating_cell, f"{case}: RxError before violation"
-    assert trace["bytes"] == payload[: violating // 8], (
-        f"{case}: unexpected bytes before the abort {trace['bytes']}"
-    )
+    _check_rx_packets(trace, [payload[: violating // 8]], case)
     assert all(c < first for c in trace["byte_clocks"]), f"{case}: byte after abort"
     await _check_abort_and_recovery(dut, trace, recovery, case)
 
@@ -814,10 +794,8 @@ async def test_rx_babble_terminates_and_recovers(dut, kind):
     assert all(c < first for c in trace["byte_clocks"]), (
         f"{kind}: a byte was delivered after the abort"
     )
-    delivered = len(trace["bytes"])
-    assert trace["bytes"] == payload[:delivered], (
-        f"{kind}: bytes before the abort are not the payload prefix"
-    )
+    delivered = len(trace["byte_clocks"])
+    _check_rx_packets(trace, [payload[:delivered]], kind)
 
     if kind == "overlong":
         deliverable = sum(

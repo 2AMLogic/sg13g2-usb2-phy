@@ -45,7 +45,8 @@ Conventions (stated once, used everywhere):
   final SYNC one through the payload (including any trailing stuff bit), two
   host bit periods of SE0, and one of J. The PHY treats payload bytes as opaque.
 * Pass = RxValid only occurs with RxActive, transferred DataIn bytes exactly
-  equal the payload, RxActive rises and returns low, and RxError stays low.
+  equal the payload in one uninterrupted RxActive interval, RxActive returns
+  low, and RxError stays low.
 
 Environment:
   USB_RXTOL_GRID=full   run the whole grid (lengths 1,8,64,1024);
@@ -67,6 +68,7 @@ from cocotb_helpers import (
     SE0,
     J,
     K,
+    RxPacketMonitor,
     reset,
     set_line,
     start_clock,
@@ -144,25 +146,20 @@ def schedule(states, host_period_ps, t0_ps):
     return out
 
 
-def score(
-    expected,
-    got_bytes,
-    rx_active_seen,
-    rx_active_end_low,
-    rx_error_seen,
-    *,
-    rx_valid_outside_active=False,
-):
-    """Scoreboard: returns (passed, reason, first_mismatch_index)."""
-    if rx_valid_outside_active:
+def score(expected, rx, rx_error_seen):
+    """Score one host frame against the observed controller packets."""
+    if rx.valid_outside_active:
         return False, "rx_valid_outside_active", None
+    if not rx.packets:
+        return False, "no_rx_active(sync_not_recognized)", None
+    if len(rx.packets) != 1:
+        return False, "multiple_rx_active_intervals", None
+    (got_bytes,) = rx.packets
     first = None
     for i, (e, g) in enumerate(zip(expected, got_bytes)):
         if e != g:
             first = i
             break
-    if not rx_active_seen:
-        return False, "no_rx_active(sync_not_recognized)", first
     if first is None and len(got_bytes) < len(expected):
         first = len(got_bytes)
         return False, "truncated", first
@@ -170,7 +167,7 @@ def score(
         return False, "extra_bytes", len(expected)
     if first is not None:
         return False, "corrupt_byte", first
-    if not rx_active_end_low:
+    if rx.active:
         return False, "rx_active_stuck_high", None
     if rx_error_seen:
         return False, "rx_error_asserted", None
@@ -187,42 +184,29 @@ async def _host(dut, transitions):
 
 
 async def _receive(dut, cycles, payload):
-    rx_bytes = []
-    active_seen = False
+    rx = RxPacketMonitor()
     err_seen = False
-    valid_outside_active = False
-    last_active = False
     for _ in range(cycles):
         # Registered outputs here are what the controller sees at the next
         # rising edge. Sample active and valid together for every byte.
         await FallingEdge(dut.clk_48m)
-        last_active = bool(int(dut.RxActive.value))
-        active_seen = active_seen or last_active
-        if int(dut.RxValid.value):
-            if last_active:
-                rx_bytes.append(int(dut.DataIn.value))
-            else:
-                valid_outside_active = True
+        active = int(dut.RxActive.value)
+        valid = int(dut.RxValid.value)
+        rx.sample(active, dut.DataIn.value if valid else None)
         err_seen = err_seen or bool(int(dut.RxError.value))
 
-    ok, reason, first = score(
-        payload,
-        rx_bytes,
-        active_seen,
-        not last_active,
-        err_seen,
-        rx_valid_outside_active=valid_outside_active,
-    )
+    ok, reason, first = score(payload, rx, err_seen)
     return {
         "pass": ok,
         "reason": reason,
         "first_mismatch_index": first,
         "expected_bytes": len(payload),
-        "received_bytes": len(rx_bytes),
-        "rx_active_seen": active_seen,
-        "rx_active_ended": not last_active,
+        "received_bytes": sum(len(packet) for packet in rx.packets),
+        "rx_active_intervals": len(rx.packets),
+        "rx_active_seen": bool(rx.packets),
+        "rx_active_ended": not rx.active,
         "rx_error_seen": err_seen,
-        "rx_valid_outside_active": valid_outside_active,
+        "rx_valid_outside_active": rx.valid_outside_active,
     }
 
 
@@ -310,16 +294,38 @@ async def test_stimulus_model(dut):
 async def test_scoreboard_detects_faults(dut):
     """Check byte mismatches, bad handshakes and invalid packet status."""
     exp = [1, 2, 3, 4]
-    assert score(exp, [1, 2, 3, 4], True, True, False)[0]
-    assert score(exp, [1, 2, 9, 4], True, True, False) == (False, "corrupt_byte", 2)
-    assert score(exp, [1, 2, 3], True, True, False) == (False, "truncated", 3)
-    assert score(exp, [1, 2, 3, 4, 5], True, True, False) == (False, "extra_bytes", 4)
-    assert not score(exp, [], False, True, False)[0]
-    assert not score(exp, exp, True, False, False)[0]
-    assert not score(exp, exp, True, True, True)[0]
-    assert score(exp, exp, True, True, False, rx_valid_outside_active=True) == (
-        False, "rx_valid_outside_active", None
-    )
+
+    def observe(samples):
+        rx = RxPacketMonitor()
+        for active, data in samples:
+            rx.sample(active, data)
+        return rx
+
+    def packet(data):
+        return observe([(True, b) for b in data] + [(False, None)])
+
+    assert score(exp, packet(exp), False)[0]
+    assert score(exp, packet([1, 2, 9, 4]), False) == (False, "corrupt_byte", 2)
+    assert score(exp, packet([1, 2, 3]), False) == (False, "truncated", 3)
+    assert score(exp, packet([1, 2, 3, 4, 5]), False) == (False, "extra_bytes", 4)
+    assert not score(exp, observe([(False, None)]), False)[0]
+    assert not score(exp, observe([(True, b) for b in exp]), False)[0]
+    assert not score(exp, packet(exp), True)[0]
+    outside = packet(exp)
+    outside.sample(False, 0)
+    assert score(exp, outside, False) == (False, "rx_valid_outside_active", None)
+
+    # Only RxActive changes on the clock between two valid transfers.
+    continuous = observe([(True, 1), (True, None), (True, 2), (False, None)])
+    assert score([1, 2], continuous, False) == (True, "ok", None)
+    split = observe([(True, 1), (False, None), (True, 2), (False, None)])
+    assert split.packets == [[1], [2]]
+    assert score([1, 2], split, False) == (False, "multiple_rx_active_intervals", None)
+
+    empty_tail = packet(exp)
+    empty_tail.sample(True, None)
+    empty_tail.sample(False, None)
+    assert score(exp, empty_tail, False) == (False, "multiple_rx_active_intervals", None)
 
 
 @cocotb.test()

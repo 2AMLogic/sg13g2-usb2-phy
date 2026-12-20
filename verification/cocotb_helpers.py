@@ -55,6 +55,26 @@ K = (0, 1)
 SE0 = (0, 0)
 
 
+class RxPacketMonitor:
+    """Collect one byte list per uninterrupted RxActive interval, even if empty."""
+
+    def __init__(self):
+        self.packets = []
+        self.active = False
+        self.valid_outside_active = False
+
+    def sample(self, active, data):
+        """Observe one controller clock. Pass None when RxValid is low."""
+        if active and not self.active:
+            self.packets.append([])
+        self.active = active
+        if data is not None:
+            if active:
+                self.packets[-1].append(int(data))
+            else:
+                self.valid_outside_active = True
+
+
 async def start_clock(dut):
     """Start the 48 MHz reference on `dut.clk_48m`."""
     return Clock(dut.clk_48m, CLK_PERIOD_PS, unit="ps").start()

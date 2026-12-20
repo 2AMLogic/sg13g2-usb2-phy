@@ -41,10 +41,12 @@ The workspace `REUSE.md` allows a vendored file to diverge only with a decision 
 
 - `reuse.lock.json` carries the upstream SHA-256 of each entry and names this record under `diverged` for the three adapted files.
 - The consumer re-pins to a shared bench revision when one supports the 48 MHz integration and removes this record's divergence entries at that time. Until then the benches are maintained here.
-- The benches cover the digital IF-BYTE error window. The analog transceiver and pad-level receiver skew require separate verification.
+- The framing tests and the 216-case rate and phase sweep establish digital behavior at the tested host rates and phases. Electrical qualification requires separate pad-level jitter, skew and turnaround measurements.
 
 ## Evidence
 
 The benches run under Icarus Verilog and cocotb 2.0.1 in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and replay locally with `make -C verification cocotb` ([`verification/README.md`](../../verification/README.md)). The packet bench checks the TX wire cell for cell against the independent model, loops it back through the receiver, and drives the stuffing and babble controls from the model. The clock bench checks the accepted bytes, the `RxActive`/`RxValid` handshake and packet status against a host whose edge deadlines are computed in exact rational arithmetic.
 
-On the integrated RTL at `fddeb327`, the FS-CODEC vectors expose a one-cell-late TX transition and a first RX byte of `0xDF` for a correctly stuffed `0xFF`. All five abort controls recover, but the first error coincides with the first inactive clock in every case. The earlier passing runs and the corrected measurements are recorded together in the [verification log](../../verification/README.md#recorded-runs). RTL repairs are tracked in [#21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) and [#22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22).
+**Before the RTL repairs (`fddeb327`).** TX inserted the first stuffed transition one cell late, and RX delivered `0xDF` for a correctly stuffed initial `0xFF`. In all five abort controls, the first error coincided with the first inactive clock. [FS-CODEC finding #21](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/21) · [IF-BYTE finding #22](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/22)
+
+**After the repairs (`23e5ba6`).** TX inserted the transition after five payload ones, and the independent RX vector delivered `0xFF`. All five abort controls sampled `RxError` during the affected packet and received the next clean packet. All 18 packet tests, six clock tests and 216 matrix cases passed. [Recorded runs](../../verification/README.md#recorded-runs)

@@ -80,7 +80,8 @@ The packet bench runs 18 tests.
   a run of ones (the count includes the final SYNC one), of a payload ending on
   six ones (the trailing stuff bit is sent and removed), and of packets opening
   with the NAK, ACK, STALL and DATA0 PIDs. The bench compares TX cells against
-  the model from SYNC through EOP and checks each byte transfer.
+  the model from SYNC through EOP. It groups accepted bytes by uninterrupted
+  `RxActive` interval and compares the resulting packets with the ones sent.
 - Two packets back to back: two wire packets, two receive packets with
   `RxActive` low between them.
 - A malformed SYNC never raises `RxActive` or `RxValid`.
@@ -100,10 +101,13 @@ The clock-tolerance bench checks host transitions at all three line rates and
 decodes the stimulus back to the payload. It places the first SYNC transition in
 eighths of one DUT clock period from a rising edge. The scoreboard rejects
 `RxValid` outside `RxActive`, corrupt, truncated or extra bytes, missing SYNC,
-stuck `RxActive` and `RxError`. Idle J without SYNC terminates and scores as a
-failure. The zero-offset control starts SYNC between a rising and falling edge
-and checks every pattern. A separate control drives the same long runs at
-nominal rate and 20% fast, requiring a pass and a failure respectively.
+multiple `RxActive` intervals for one frame, stuck `RxActive` and `RxError`.
+A control drops `RxActive` for one clock between two valid bytes. Keeping it
+high on that clock delivers both bytes in one packet. Idle J without SYNC
+terminates and scores as a failure. The zero-offset control starts SYNC
+between a rising and falling edge and checks every pattern. A separate
+control drives the same long runs at nominal rate and 20% fast, requiring a
+pass and a failure respectively.
 The matrix requires all 216 cases to pass.
 
 `USB_RXTOL_GRID=full` adds 1024-byte packets to the matrix and
@@ -156,3 +160,12 @@ SYNC and the independent RX vector delivered `0xFF`. All five abort
 controls sampled `RxError` while `RxActive` was high, terminated, and
 received the next clean packet. The smoke bench passed 5,902 checks,
 including leading ones on TX and RX.
+
+**2026-12-20, with packet boundaries checked on every clock.** On the RTL
+from `23e5ba6`, Icarus 13.0 and cocotb 2.0.1 passed all 18 packet tests
+and six clock tests. Each of the 216 matrix cases delivered the expected
+bytes in one uninterrupted `RxActive` interval. In a scratch RTL build,
+dropping controller-facing `RxActive` for one clock after each `RxValid`
+produced seven intervals for two packets. The back-to-back test rejected
+`[01] [02] [] [AA] [BB] [CC] []` for the input `[01 02] [AA BB CC]`,
+and every matrix case reported `multiple_rx_active_intervals`.
