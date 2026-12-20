@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze, load
@@ -316,3 +317,35 @@ class CampaignTests(unittest.TestCase):
             for pop, point, metric in zip(populations, (points[2], points[3]),
                                           ("reversal_frac_max", "iv_hi_p_excess")):
                 self.assertIn(f"{point.corner_id}, {metric} max", pop["source"])
+
+
+class SharedFixtureTests(unittest.TestCase):
+    PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
+              model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
+    FRAGMENT = "tb_line_drive.spice"
+
+    def test_mismatch_fragment_links_to_the_line_drive_fixture(self):
+        link = campaign.SIM_DIR / "tx-mismatch" / "testbench" / self.FRAGMENT
+        self.assertTrue(link.is_symlink(), "the mismatch bench must share, not copy, the line-drive fixture")
+        self.assertEqual(os.readlink(link), f"../../tx-line-drive/testbench/{self.FRAGMENT}")
+        self.assertEqual(load(campaign.SIM_DIR / "tx-mismatch").netlist_sha256,
+                         load(campaign.SIM_DIR / "tx-line-drive").netlist_sha256)
+
+    def test_shared_fragment_freezes_and_stages_as_a_regular_file(self):
+        tb = load(campaign.SIM_DIR / "tx-mismatch")
+        self.assertEqual(tb.netlist.name, self.FRAGMENT)
+        point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frozen = freeze(tb, root / "frozen")
+            campaign.write_decks(tb, self.PDK, [point], root / "decks", style="klt",
+                                 seeds={point.corner_id: 10001})
+            for path in (frozen / self.FRAGMENT, root / "decks" / self.FRAGMENT):
+                self.assertTrue(path.is_file() and not path.is_symlink(), path)
+                self.assertEqual(path.read_bytes(), tb.captured_netlist())
+            reloaded = load(frozen)
+            self.assertEqual((reloaded.manifest_sha256, reloaded.netlist_sha256),
+                             (tb.manifest_sha256, tb.netlist_sha256))
+            deck = (root / "decks" / f"{point.corner_id}.spice").read_text()
+            self.assertIn(f'.include "{self.FRAGMENT}"', deck)
+            self.assertIn("setseed 10001", deck)
