@@ -70,8 +70,13 @@ module sg13g2_usb_utmi_phy #(
     wire rst_n_48m = rst_sync[1];
 
     // ---- receiver input qualification (IF-RX) ----
-    wire dp_in = (rx_dp ^ rx_dm) ? rx_diff  : rx_dp;
-    wire dm_in = (rx_dp ^ rx_dm) ? ~rx_diff : rx_dm;
+    reg suspend_latch;
+    // Select the retained pads before synchronization. On wake, the
+    // pipeline still holds valid pad samples until fresh differential
+    // samples arrive. LineState and the framer's SE0 timer share this path.
+    wire use_diff = !suspend_latch && (rx_dp ^ rx_dm);
+    wire dp_in = use_diff ? rx_diff  : rx_dp;
+    wire dm_in = use_diff ? ~rx_diff : rx_dm;
 
     // ---- bit synchronizer with falling-edge capture ----
     wire        dp_sync, dm_sync;
@@ -146,12 +151,10 @@ module sg13g2_usb_utmi_phy #(
         .suspend_detected   ()
     );
 
-    wire [1:0] run_line_state;
-
     usb_linestate u_linestate (
         .dp_sync    (dp_sync),
         .dm_sync    (dm_sync),
-        .line_state (run_line_state)
+        .line_state (LineState)
     );
 
     assign RxValid  = rx_byte_valid;
@@ -180,7 +183,6 @@ module sg13g2_usb_utmi_phy #(
     localparam integer IDLE_COUNT_WIDTH = (SUSPEND_DETECT_CYCLES > 0)
                                         ? $clog2(SUSPEND_DETECT_CYCLES + 1) : 1;
     reg [IDLE_COUNT_WIDTH-1:0] idle_cycles;
-    reg suspend_latch;
     wire idle_j = (se_sync == 2'b10);
     wire tx_busy;
 
@@ -199,12 +201,6 @@ module sg13g2_usb_utmi_phy #(
             idle_cycles <= idle_cycles + 1'b1;
         end
     end
-
-    // While suspended the differential receiver bias is off, so rx_diff (and
-    // therefore the bit synchronizer's J/K levels) is not valid. Report the
-    // synchronized retained single-ended pair instead, in the same {D-, D+}
-    // order as usb_linestate.
-    assign LineState = suspend_latch ? {se_sync[0], se_sync[1]} : run_line_state;
 
     assign suspend_en = suspend_latch;
     assign suspended  = suspend_latch;

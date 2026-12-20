@@ -51,7 +51,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     wire [1:0] LineState;
     wire       bus_reset;
     wire       suspended;
-    reg        rx_diff = 1'b1;
+    reg        disabled_diff = 1'b1;
     reg        rx_dp = 1'b1;
     reg        rx_dm = 1'b0;
     wire       tx_en;
@@ -59,6 +59,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     wire       tx_dm;
     wire       rpu_en;
     wire       suspend_en;
+    wire       rx_diff = suspend_en ? disabled_diff : rx_dp;
     reg        attach_req = 1'b0;
 
     sg13g2_usb_utmi_phy dut (
@@ -87,9 +88,6 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
     always #(CLK_PERIOD_NS / 2.0) clk_48m = ~clk_48m;
 
-    wire dp_in_tb = (rx_dp ^ rx_dm) ? rx_diff  : rx_dp;
-    wire dm_in_tb = (rx_dp ^ rx_dm) ? ~rx_diff : rx_dm;
-
     // ---- bookkeeping ----
     integer errors = 0;
     integer checks = 0;
@@ -101,6 +99,19 @@ module tb_sg13g2_usb_utmi_phy_smoke;
                 errors = errors + 1;
                 $display("FAIL @ %0.3f ns: %0s", $realtime, label);
             end
+        end
+    endtask
+
+    // Check every sample of a long interval and report a single result.
+    task check_reset_level(input integer cycles, input expected, input [8*96-1:0] label);
+        reg matched;
+        begin
+            matched = 1'b1;
+            repeat (cycles) begin
+                @(negedge clk_48m);
+                matched = matched && (bus_reset === expected);
+            end
+            check(matched, label);
         end
     endtask
 
@@ -145,7 +156,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     always @(posedge clk_48m) begin
         t_pos = $realtime;
         if (!dut.rst_n_48m) last_reset_edge = t_pos;
-        rising_sample = {dp_in_tb, dm_in_tb};
+        rising_sample = {rx_dp, rx_dm};
         #1;
         edge_i = (dut.u_bit_sync.edge_idx - 5'd1) & 5'd31;
         rise_time[edge_i] = t_pos;
@@ -188,7 +199,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         end
     end
 
-    always @(dp_in_tb or dm_in_tb) begin
+    always @(rx_dp or rx_dm) begin
         if (wire_trans_n < 8192) begin
             wire_trans_t[wire_trans_n] = $realtime;
             wire_trans_n = wire_trans_n + 1;
@@ -210,8 +221,8 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
     always @(negedge clk_48m) begin
         t_neg = $realtime;
-        fdp_v = dp_in_tb;
-        fdm_v = dm_in_tb;
+        fdp_v = rx_dp;
+        fdm_v = rx_dm;
         #1;
         cap_i = (dut.u_bit_sync.edge_idx - 5'd1) & 5'd31;
         fall_time[cap_i] = t_neg;
@@ -326,7 +337,6 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         begin
             rx_dp = state[1];
             rx_dm = state[0];
-            rx_diff = state[1];
             #ns;
         end
     endtask
@@ -470,7 +480,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
     integer tx_accept_n_before;
 
     initial begin
-        #12_000_000;
+        #22_000_000;
         $fatal(1, "smoke test timed out");
     end
 
@@ -592,7 +602,7 @@ module tb_sg13g2_usb_utmi_phy_smoke;
 
         // The disabled differential receiver must not leak into LineState:
         // idle J stays 01 while rx_diff is clamped low or unknown.
-        rx_diff = 1'b0;
+        disabled_diff = 1'b0;
         repeat (4) @(negedge clk_48m);
         #1;
         check(suspended && LineState === LS_J, "suspended LineState stays J with rx_diff low");
@@ -601,15 +611,15 @@ module tb_sg13g2_usb_utmi_phy_smoke;
             #1;
             check(LineState === LS_J, "suspended LineState J on every clock, rx_diff low");
         end
-        rx_diff = 1'bx;
+        disabled_diff = 1'bx;
         repeat (10) @(negedge clk_48m);
         #1;
         check(suspended && LineState === LS_J, "suspended LineState stays J with rx_diff unknown");
-        rx_diff = 1'b1;
+        disabled_diff = 1'b1;
         repeat (4) @(negedge clk_48m);
 
-        // Hold NAK through suspend and host resume. The differential output
-        // initially remains at its idle value while the retained sensors see K.
+        // Hold NAK through resume. The disabled receiver clamps to J and
+        // tracks the pads immediately when the PHY enables it again.
         tx_accept_n_before = tx_accept_n;
         DataOut = 8'h5A;
         TxValid = 1'b1;
@@ -617,7 +627,12 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         #2;
         check(suspended && suspend_en && !TxReady, "held byte stalls in suspend");
         {rx_dp, rx_dm} = K;
-        #1_000;
+        repeat (2) @(negedge clk_48m);
+        check(suspended && LineState === LS_K, "retained sensors report K before wake");
+        repeat (48) begin
+            @(negedge clk_48m);
+            check(LineState === LS_K, "held K stays K on every clock during receiver handoff");
+        end
         check(suspended == 1'b0, "single-ended resume K leaves suspend");
         check(suspend_en == 1'b0, "suspend_en low after resume");
         rx_drive(K, 1_000.0);
@@ -639,23 +654,29 @@ module tb_sg13g2_usb_utmi_phy_smoke;
         #3_200_000;
         check(suspend_en == 1'b1, "suspend re-enters after the next idle interval");
 
-        {rx_dp, rx_dm} = SE0;
-        #1_000;
-        check(suspended == 1'b0 && suspend_en == 1'b0, "single-ended SE0 leaves suspend");
-        repeat (4) @(negedge clk_48m);
-        #1;
-        check(bus_reset == 1'b0, "no bus reset at 1.0 us of SE0");
-        check(LineState == LS_SE0, "LineState reports SE0 as 00");
-        rx_drive(SE0, 1_000.0);
-        #1;
-        check(bus_reset == 1'b0, "no bus reset at 2.0 us of SE0");
-        rx_drive(SE0, 1_000.0);
-        #1;
-        check(bus_reset == 1'b1, "bus_reset after more than 2.5 us of SE0");
+        disabled_diff = 1'bx;
+        check_reset_level(200, 1'b0, "bus_reset stays low on idle J with disabled receiver unknown");
+        #2;
+        rx_drive(SE0, 0.0);
+        check_reset_level(dut.RESET_DETECT_CYCLES, 1'b0, "no early bus reset through 2.5 us of SE0");
+        check(!suspended && !suspend_en, "single-ended SE0 leaves suspend");
+        check(LineState === LS_SE0, "LineState reports SE0 as 00");
+        repeat (4) begin
+            @(negedge clk_48m);
+            check(!$isunknown(bus_reset), "bus_reset known across the detection threshold");
+        end
+        // A 10 ms host reset is 480,000 clocks at the nominal 48 MHz.
+        check(bus_reset === 1'b1, "bus_reset asserts after qualified SE0");
+        check_reset_level(480_000 - dut.RESET_DETECT_CYCLES - 4, 1'b1,
+                          "bus_reset stays asserted for the rest of the 10 ms host reset");
         check(rpu_en == 1'b1, "attach retained through bus reset");
-        rx_drive(J, 2_000.0);
-        #1;
-        check(bus_reset == 1'b0, "bus_reset clears when SE0 ends");
+        #2;
+        rx_drive(J, 0.0);
+        repeat (4) begin
+            @(negedge clk_48m);
+            check(!$isunknown(bus_reset), "bus_reset known through reset release");
+        end
+        check(bus_reset === 1'b0 && LineState === LS_J, "bus_reset clears on return to idle J");
 
         attach_req = 1'b0;
         repeat (4) @(negedge clk_48m);
