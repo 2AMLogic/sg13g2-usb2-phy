@@ -90,7 +90,7 @@ XNA8 na3 na2 vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XGNS gnb na3 gn vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGND gn na3 vss vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 
-* gp = ~(d & en) : NAND, an inverter whose gate-capacitor load delays this
+* gp = ~(d & en) : NAND, an inverter whose n3 drain capacitance delays this
 * side onto the n-side start time (crossover centring), then the mirrored
 * current-limited inverter
 XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}

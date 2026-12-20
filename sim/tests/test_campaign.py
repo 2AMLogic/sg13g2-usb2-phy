@@ -2,20 +2,71 @@
 import csv
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.report import matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze, load
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS
+from sg13g2.pdk import find_sg13g2_pdk
 
 
 class CampaignTests(unittest.TestCase):
+    def test_root_install_marker_passes_campaign_preflight(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {"PDK_ROOT": tmp}, clear=True):
+            root = Path(tmp)
+            variant = root / "ihp-sg13g2"
+            library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            tb = load(campaign.SIM_DIR / "tx-line-drive")
+            tb.directory = root / "tx-line-drive" / "testbench"
+            args = ["run", "tx-line-drive", "--backend", "local", "--no-write",
+                    "--corners", "tt", "--temps", "25", "--supplies", "3.3"]
+            with patch.object(campaign, "load", return_value=tb), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", return_value={"units": []}) as submit, \
+                 patch.object(campaign, "report_disposable", return_value=0), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+                self.assertEqual(campaign.main(args), 0, errors.getvalue())
+                submit.assert_called_once()
+
+                # Three MOS corners cannot be recorded without a subset rationale.
+                submit.reset_mock()
+                self.assertEqual(campaign.main(["run", "tx-line-drive", "--corners", "tt,ss,ff"]), 1)
+                self.assertIn("process: missing fs, sf", errors.getvalue())
+                submit.assert_not_called()
+
+            (variant / ".fetched-version").write_text("0.2.0\n")
+            self.assertEqual(find_sg13g2_pdk().version, "0.2.0")
+
+    def test_matrix_requires_all_five_named_mos_corners(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        full = campaign.build_points(tb, None, None, None)
+        self.assertTrue(matrix_conformance(tb, full)["full"])
+        self.assertFalse(matrix_conformance(tb, full[:-1])["full"])
+
+        subset = campaign.build_points(tb, ["tt", "ss", "ff"], None, None)
+        coverage = matrix_conformance(tb, subset)
+        self.assertFalse(coverage["full"])
+        self.assertIn("process: missing fs, sf", coverage["missing"])
+        self.assertEqual(coverage["coverage"]["absent"], 18)
+
+        substitutes = campaign.build_points(tb, ["tt", "ss", "ff", "tt_res_bcs", "tt_res_wcs"], None, None)
+        self.assertFalse(matrix_conformance(tb, substitutes)["full"])
+        stress_rails = campaign.build_points(tb, None, None, [2.97, 3.3, 3.63])
+        self.assertFalse(matrix_conformance(tb, stress_rails)["full"])
+
     def test_manifest_and_csv_gates_match(self):
         for experiment, limits in LIMITS.items():
             checks = load(campaign.SIM_DIR / experiment).checks

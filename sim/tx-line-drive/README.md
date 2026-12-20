@@ -30,7 +30,7 @@ one K→J differential transitions.
 | `t_<line>_<transition>` | 10–90 % of the settled swing, linear interpolation, `wrdata` at 0.25 ns |
 | `rf_ratio_*_min/max` | every rise/fall pair of one line; 0.90–1.11 (Table 7-9 ratio) |
 | `xc_*` | voltage where D+ and D− cross on a differential transition |
-| `reversal_frac_max` | largest excursion from a preceding extremum against the edge direction between the 10 % and 90 % crossings, as a fraction of the swing |
+| `reversal_frac_max` | largest excursion from a preceding extremum against the edge direction between the 10 % and 90 % crossings, as a fraction of the swing. Any positive value fails. |
 | `st_<device>_<term>_min/max` | terminal stress (V_DS, V_GS, V_GD) extremes of each output device over the transient, including the released tail |
 
 Replay: `python3 -m sg13g2.campaign run tx-line-drive` from `sim/` (see

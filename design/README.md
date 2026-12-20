@@ -51,8 +51,9 @@ level-shifted enable; the high side is one PMOS. Gate logic on the 3.3 V
 rails: `gn = ~tx_dp & tx_en` (low side on) and `gp = ~(tx_dp & tx_en)` (PMOS
 on when `gp` = 0), so with `tx_en` = 0 both output gates rest at their off
 rails whatever the data pins hold. The high-side logic path carries a
-gate-capacitor load (`XN3C`) that delays it onto the low-side start time;
-without it the crossover sits about 0.2 V above mid-scale.
+capacitive load (`XN3C`) on the inverter input `n3` that delays it onto the
+low-side start time. Without the load the crossover sits about 0.2 V above
+mid-scale.
 
 ### Transistor sizing
 
@@ -63,7 +64,7 @@ without it the crossover sits about 0.2 V above mid-scale.
 | `XGNB`, `XGPB` (ramp current sources) | 2 µm and 5.0 µm | Mirror ratios that put the PMOS gate ramp (about 1.8 pF) on the same duration as the NMOS ramp (about 1 pF). |
 | `XRBP`, `XRBN` | `rhigh`, 0.93 µm × 14 µm | About 21 kΩ, roughly 100 µA of ramp bias. |
 | `XGNS`, `XGND`, `XGPS`, `XGPP` | 6 µm / 0.45 µm | Fast OFF-edge switches. |
-| `XN3C` | 1500 µm / 0.45 µm, gate only | Gate-capacitor load (about 3 pF) that delays the high-side path onto the low-side start time; without it the crossover sits 0.2-0.5 V above mid-scale. |
+| `XN3C` | 1500 µm / 0.45 µm | Drain at `n3` with gate, source and body tied to VSS. The drain capacitance delays the high-side path. |
 | Logic | 2 µm / 0.45 µm | NAND, inverter and level-shifter devices. |
 
 ### Series termination
@@ -109,8 +110,10 @@ traces stay inside the Fig. 7-4 envelope. [Nominal record](../sim/tx-line-drive/
 
 The original 45-point fleet grid used mixed loads. Its TX-DC and TX-Z
 coverage claims are withdrawn pending a corrected fleet grid. Re-extracting
-the retained TX-EDGE waveforms gives 4–20 ns and crossover compliance
-at all 45 points, with rise/fall matching at 24/45. The limiting ratios
+the retained TX-EDGE waveforms finds zero reversal and compliant edge
+durations and crossover voltages at all 45 points. On the second J→K
+transition the D+ falls take 6.88–8.01 ns and the D− rises take 6.22–7.64 ns.
+Rise/fall matching passes at 24/45 points. The limiting ratios
 are 1.26130 at SS / −40 °C / 3.0 V and 0.869437 at FS / +125 °C / 3.0 V.
 [Grid correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md)
 

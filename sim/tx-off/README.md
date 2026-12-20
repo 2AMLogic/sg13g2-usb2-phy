@@ -24,6 +24,7 @@ case.
 | `i33_off_*`, `ivdd_off_*` | rail currents supplied at a 3.6 V pad |
 | `backpower_*_3v6` | current driven back into VDD33 from the pad at 3.6 V (the `XPD` drain-body junction) |
 | `st_*` | terminal stress extremes of each output device over the pad sweep |
+| `seq_leak_p_max`, `seq_leak_m_max` | peak signed current into each pad over the transient, in amperes |
 | `seq_st_*`, `seq_*` | the same extremes and currents over the rail-sequencing transient |
 
 Replay: `python3 -m sg13g2.campaign run tx-off` from `sim/`. Records:

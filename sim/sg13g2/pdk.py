@@ -21,11 +21,14 @@ FETCHED_VERSION_MARKER = ".fetched-version"
 class Sg13g2Pdk(Pdk):
     @property
     def version(self) -> str:
-        marker: Path = self.path / FETCHED_VERSION_MARKER
-        if marker.is_file():
-            text = marker.read_text().strip()
-            if text:
-                return text.splitlines()[0].strip()
+        # The fetch script stamps PDK_ROOT. A marker on the selected variant
+        # takes precedence for installs that track variants individually.
+        for directory in (self.path, self.path.parent):
+            marker = directory / FETCHED_VERSION_MARKER
+            if marker.is_file():
+                text = marker.read_text().strip()
+                if text:
+                    return text.splitlines()[0].strip()
         return super().version
 
 

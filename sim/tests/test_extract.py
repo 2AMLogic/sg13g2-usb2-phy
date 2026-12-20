@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -73,7 +74,7 @@ class EdgeTests(unittest.TestCase):
         ):
             item = edge(T, trace, t_edge)
             self.assertTrue(4.0 <= item.duration_ns <= 20.0, (name, item.duration_ns))
-            self.assertLess(item.max_reversal, 0.02 * abs(item.v_after - item.v_before))
+            self.assertEqual(item.max_reversal, 0.0)
 
     def test_non_monotonic_edge_reports_reversal(self):
         trace = line(STATES_P, VDD)
@@ -144,14 +145,7 @@ class GateTests(unittest.TestCase):
     def test_complete_valid_metrics_pass(self):
         vp = line(STATES_P, VDD)
         vm = line(STATES_M, 0.0)
-        metrics = {}
-        for name, trace, t_edge in (
-            ("t_p_jk", vp, 150.0), ("t_p_kj", vp, 300.0), ("t_p_jse0", vp, 450.0), ("t_p_se0j", vp, 560.0),
-            ("t_m_jk", vm, 150.0), ("t_m_kj", vm, 300.0), ("t_m_kse0", vm, 783.0), ("t_m_se0k", vm, 900.0),
-        ):
-            metrics[name] = edge(T, trace, t_edge).duration_ns
-        metrics.update({"xc_jk": crossover(T, vp, vm, 150.0), "xc_kj": crossover(T, vp, vm, 300.0),
-                        "xc_jk2": crossover(T, vp, vm, 670.0), "reversal_frac_max": 0.0})
+        metrics = benches.edge_metrics(T, vp, vm)
         for name in ("voh_p", "voh_m", "voh_p_note", "voh_m_note"):
             metrics[name] = level(T, vp, 130.0) if name.endswith("_p") or name.endswith("_p_note") else level(T, vm, 280.0)
         for name in ("vol_p", "vol_m", "vol_p_note", "vol_m_note"):
@@ -159,9 +153,29 @@ class GateTests(unittest.TestCase):
         for name in ("z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m"):
             metrics[name] = 34.0
             metrics[name.replace("z_", "iv_") + "_excess"] = -0.1
-        benches._ratio_metrics(metrics, ("t_p_kj", "t_p_se0j"), ("t_p_jk", "t_p_jse0"), "p")
-        benches._ratio_metrics(metrics, ("t_m_jk", "t_m_se0k"), ("t_m_kj", "t_m_kse0"), "m")
         self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
+
+    def test_slow_second_j_to_k_fails_duration_and_matching_on_both_pads(self):
+        vp = line(STATES_P, VDD)
+        vm = line(STATES_M, 0.0)
+        for index, time in enumerate(T):
+            if 670.0 <= time < 783.0:
+                vm[index] = VDD * min((time - 670.0) / 40.0, 1.0)
+                vp[index] = VDD - vm[index]
+        metrics = benches.edge_metrics(T, vp, vm)
+        self.assertAlmostEqual(metrics["xc_jk2"], VDD / 2)
+        failures = limit_failures(metrics)
+        self.assertEqual({f["measurement"] for f in failures},
+                         {"t_p_jk2", "t_m_jk2", "rf_ratio_p_min", "rf_ratio_m_max"})
+
+    def test_50_mv_backward_step_fails_monotonicity(self):
+        vp = line(STATES_P, VDD)
+        vm = line(STATES_M, 0.0)
+        glitch_at = round(569.0 / T_STEP)
+        vp[glitch_at] = vp[glitch_at - 1] - 0.05
+        metrics = benches.edge_metrics(T, vp, vm)
+        self.assertAlmostEqual(metrics["reversal_frac_max"] * VDD, 0.05)
+        self.assertEqual([f["measurement"] for f in limit_failures(metrics)], ["reversal_frac_max"])
 
     def test_series_termination_offset_fails_tx_z(self):
         self.assertEqual(
@@ -175,6 +189,21 @@ class GateTests(unittest.TestCase):
 
 
 class PadSweepTests(unittest.TestCase):
+    def test_sequencing_peak_current_is_signed_into_each_pad(self):
+        with TemporaryDirectory() as tmp:
+            unit = Path(tmp)
+            sweep = "\n".join(f"{i / 10} {-i * 1e-9} {i / 10} 0 {i / 10} 0" for i in range(37))
+            for pad in ("p", "m"):
+                (unit / f"off_{pad}.txt").write_text(sweep)
+            (unit / "seq.txt").write_text(
+                "0 0 0 0 0 -0.06 0 -0.04 0 0\n"
+                "1e-7 0 1e-7 0 1e-7 0.08 1e-7 -0.05 1e-7 0\n"
+                "9e-7 3 9e-7 1.08 9e-7 -0.001 9e-7 -0.002 9e-7 0\n"
+            )
+            metrics = benches.extract_tx_off(unit)
+        self.assertEqual(metrics["seq_leak_p_max"], 0.06)
+        self.assertEqual(metrics["seq_leak_m_max"], 0.05)
+
     def test_worst_released_impedance_catches_a_local_clamp(self):
         v = [i / 10 for i in range(37)]
         current = [x / 1e6 + max(x - 3.4, 0) / 140 for x in v]

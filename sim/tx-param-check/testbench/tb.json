@@ -134,10 +134,12 @@
     "z_hi_m": "python:z_hi_m",
     "z_lo_m": "python:z_lo_m",
     "t_p_jk": "python:t_p_jk",
+    "t_p_jk2": "python:t_p_jk2",
     "t_p_kj": "python:t_p_kj",
     "t_p_jse0": "python:t_p_jse0",
     "t_p_se0j": "python:t_p_se0j",
     "t_m_jk": "python:t_m_jk",
+    "t_m_jk2": "python:t_m_jk2",
     "t_m_kj": "python:t_m_kj",
     "t_m_kse0": "python:t_m_kse0",
     "t_m_se0k": "python:t_m_se0k",
@@ -229,6 +231,11 @@
       "max": 20.0,
       "description": "TX-EDGE D+ rise, K to J, 50 pF"
     },
+    "t_p_jk2": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D+ fall, second J to K, 50 pF"
+    },
     "t_p_jse0": {
       "min": 4.0,
       "max": 20.0,
@@ -248,6 +255,11 @@
       "min": 4.0,
       "max": 20.0,
       "description": "TX-EDGE D- fall, K to J, 50 pF"
+    },
+    "t_m_jk2": {
+      "min": 4.0,
+      "max": 20.0,
+      "description": "TX-EDGE D- rise, second J to K, 50 pF"
     },
     "t_m_kse0": {
       "min": 4.0,
@@ -291,7 +303,7 @@
       "description": "TX-EDGE crossover, second J to K"
     },
     "reversal_frac_max": {
-      "max": 0.02,
+      "max": 0.0,
       "description": "TX-EDGE monotonic 10-90 % edge"
     },
     "iv_hi_p_excess": {

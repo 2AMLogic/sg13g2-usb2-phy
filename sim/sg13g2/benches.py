@@ -30,12 +30,13 @@ LINE_DRIVE_EDGES: tuple[tuple[float, str | None, str | None], ...] = (
     (300.0, "t_p_kj", "t_m_kj"),
     (450.0, "t_p_jse0", None),
     (560.0, "t_p_se0j", None),
+    (670.0, "t_p_jk2", "t_m_jk2"),
     (783.0, None, "t_m_kse0"),
     (900.0, None, "t_m_se0k"),
 )
 CROSSOVERS: tuple[tuple[str, float], ...] = (("xc_jk", 150.0), ("xc_kj", 300.0), ("xc_jk2", 670.0))
-RISES = ("t_p_kj", "t_p_se0j", "t_m_jk", "t_m_se0k")
-FALLS = ("t_p_jk", "t_p_jse0", "t_m_kj", "t_m_kse0")
+RISES = ("t_p_kj", "t_p_se0j", "t_m_jk", "t_m_jk2", "t_m_se0k")
+FALLS = ("t_p_jk", "t_p_jse0", "t_p_jk2", "t_m_kj", "t_m_kse0")
 
 LINE_DRIVE_OUTPUTS: tuple[str, ...] = (
     "wave_main.txt", "dc_j.txt", "dc_k.txt", "dc_j_note.txt", "dc_k_note.txt",
@@ -53,7 +54,7 @@ LINE_DRIVE_LIMITS: dict[str, dict] = {
     "rf_ratio_p_min": {"min": 0.9}, "rf_ratio_p_max": {"max": 1.1111},
     "rf_ratio_m_min": {"min": 0.9}, "rf_ratio_m_max": {"max": 1.1111},
     "xc_jk": {"min": 1.3, "max": 2.0}, "xc_kj": {"min": 1.3, "max": 2.0}, "xc_jk2": {"min": 1.3, "max": 2.0},
-    "reversal_frac_max": {"max": 0.02},
+    "reversal_frac_max": {"max": 0.0},
 }
 for _state in ("hi", "lo"):
     for _pad in ("p", "m"):
@@ -112,8 +113,11 @@ def edge_metrics(t, vp, vm) -> dict[str, float]:
         swing = abs(item.v_after - item.v_before)
         reversals.append(item.max_reversal / swing)
     out["reversal_frac_max"] = max(reversals)
-    _ratio_metrics(out, ("t_p_kj", "t_p_se0j"), ("t_p_jk", "t_p_jse0"), "p")
-    _ratio_metrics(out, ("t_m_jk", "t_m_se0k"), ("t_m_kj", "t_m_kse0"), "m")
+    for pad in ("p", "m"):
+        prefix = f"t_{pad}_"
+        rises = tuple(name for name in RISES if name.startswith(prefix))
+        falls = tuple(name for name in FALLS if name.startswith(prefix))
+        _ratio_metrics(out, rises, falls, pad)
     for name, t_edge in CROSSOVERS:
         out[name] = crossover(t, vp, vm, t_edge)
     return out
@@ -141,6 +145,9 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     out["seq_vdd33_final"] = v33[-1]
     out["seq_vdd_final"] = vdd[-1]
     out["seq_pad_p_final"] = 3.6
+    # Positive SPICE source current flows out of the DUT into the forcing source.
+    out["seq_leak_p_max"] = -min(i_p)
+    out["seq_leak_m_max"] = -min(i_m)
     out["seq_leak_p_end"] = -i_p[-1]
     out["seq_leak_m_end"] = -i_m[-1]
     out["seq_backpower_33_end"] = i_33[-1]

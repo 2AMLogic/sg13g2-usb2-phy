@@ -1,7 +1,7 @@
 {
   "_comment": [
     "Toolchain pin for every record under sim/ (checked by harness.toolchain before any deck is composed).",
-    "pdk_version is the IHP-Open-PDK release stamped in <PDK_ROOT>/ihp-sg13g2/.fetched-version by klayout-tools scripts/fetch-ihp-sg13g2.sh; sg13g2.pdk.Sg13g2Pdk reads that marker because a fetched tree has no SOURCES file.",
+    "pdk_version is the IHP-Open-PDK release stamped in <PDK_ROOT>/.fetched-version by klayout-tools scripts/fetch-ihp-sg13g2.sh; sg13g2.pdk.Sg13g2Pdk also accepts a marker in the selected variant directory.",
     "ngspice_min_major 46: the OSDI binaries of PSP103 / r3_cmc target ABI v0.4, which an older loader rejects.",
     "A batch record names the fleet runner's engine in its Environment notes; this pin is checked on the submitting host."
   ],
