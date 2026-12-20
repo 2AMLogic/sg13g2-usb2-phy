@@ -12,6 +12,12 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-20
 
+- **PR #23**: refactor(sim): share the tx-line-drive fixture with tx-mismatch
+- **PR #18**: feat: add Yosys standard-cell mapping check for the UTMI partition
+- **PR #15**: fix(sim): emit each deck metric once and drop unused slewstage params
+- **Issue #20** (closed): Share the live TX line-drive SPICE fixture with mismatch campaigns
+- **Issue #9** (closed): Check SG13G2 standard-cell mapping for the 48 MHz UTMI partition
+- **Issue #14** (closed): sim: dead deck guard, mis-wired slewstage scale params, and a hardcoded TX-OFF metric
 - **PR #13**: feat: pin shared USB RTL and integrate the 48 MHz UTMI partition
 - **PR #12**: feat(sim): add SG13G2 full-speed TX driver, benches and evidence records
 - **Issue #7** (closed): Pin shared USB Full-Speed RTL and integrate the 48 MHz UTMI partition
