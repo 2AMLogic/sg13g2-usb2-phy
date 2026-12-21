@@ -1,0 +1,75 @@
+# Roadmap
+
+This project is a USB 2.0 Full-Speed (12 Mb/s) transceiver and UTMI-style digital PHY on the open IHP SG13G2 PDK: it connects a 3.3 V `D+`/`D-` cable pair to a 1.2 V on-chip USB controller through an 8-bit byte interface clocked by one external 48 MHz reference. It is driving toward one mixed-signal macro, an `sg13_hv` analog front end plus a digital partition in `sg13g2_stdcell`, in which every row of [`spec/target-spec.md`](spec/target-spec.md) is closed by recorded evidence taken on the actual design, inside a bounding box of at most 0.080 mm². It is also a canary for the open-source flow: tool friction met on the way is filed against klayout-tools, and no claim stands without a testbench ([`CLAUDE.md`](CLAUDE.md)).
+
+Status as of 2026-12-21, `main` @ `690ddce`. This file orders the work. It is not evidence: the contract is [`spec/target-spec.md`](spec/target-spec.md) and the decision records beside it, and the results of record are the append-only records under [`sim/`](sim/README.md), [`verification/`](verification/README.md) and [`flow/`](flow/README.md). `WORK_PLAN.md` is a generated snapshot of the tracker, not direction.
+
+## Where it stands
+
+The [README](README.md) status block reads `Design stage: schematic-sim` and `Area (measured, post-layout): not yet measured`. Nothing has been laid out, extracted, taped out or measured.
+
+**Specification.** The target specification and [DR-0001](spec/decision-records/DR-0001-target-spec.md) merged through #1. They fix the analog/digital partition, the pin contract, the electrical, protocol, power and area rows, and the qualification method (a 45-point PVT grid and 400-seed mismatch populations per analog leaf). Both files still carry `Status: proposed`; see the first open question.
+
+**Digital partition, evidenced in simulation and mapping only.**
+
+- The shared USB RTL is pinned in [`reuse.lock.json`](reuse.lock.json) and integrated as the 48 MHz top `rtl/sg13g2_usb_utmi_phy.v` (#7). The local divergences are recorded in DR-0002, DR-0003 and DR-0005 ([`spec/`](spec/README.md)).
+- The cocotb regressions pass 18/18 packet tests, 6/6 clock tests and 216/216 clock-offset cases, and the Icarus smoke bench passes 8,167 checks (#8, #21, #22; [recorded runs](verification/README.md#recorded-runs)).
+- The partition maps completely onto `sg13g2_stdcell`: 713 cells of 26 types, 181 flip-flops, no latch (#9). [`flow/README.md`](flow/README.md) is explicit that this is not a timing result.
+
+**Analog front end, transmitter only, at schematic level.** [`design/usb2_fs_tx.spice`](design/usb2_fs_tx.spice) is the one committed circuit. On `main` ([recorded results](design/README.md#recorded-results)):
+
+- The nominal TT / 25 °C / 3.3 V run passes TX-DC, TX-Z and TX-EDGE.
+- Over the 45-point grid, rise/fall matching passes at 24 of 45 points, and the grid's TX-DC and TX-Z coverage claims are withdrawn pending a corrected grid.
+- TX-OFF fails: a released pad at 3.6 V with `VDD33` at 3.0 V shows 103.36 Ω incremental impedance against the 300 kΩ requirement, with back-power into `VDD33`. The design does not claim to bound a 3.6 V pad, and row SUP stays open on that evidence.
+- The first nominal mismatch population completed 399 of 400 seeds, 371 passing; the corrected-fixture population is pending.
+
+**Not started.** The differential receiver, the single-ended receivers, the switched D+ pull-up, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
+
+## Now
+
+- **#4, the Full-Speed transmitter and its line drive.** The second increment is open as PR #19. It reports TX-DC, TX-Z and TX-EDGE passing at all 45 points on its own grid, and TX-OFF still failing. Left on #4 after that PR: a 45-point grid on the final netlist that the mismatch campaign can select binding corners from, the 400-seed populations, the opposing-rail and resistor-corner runs, a pad-facing topology that bounds released-state stress (TX-OFF, SUP), and the xschem sheets ([open items](design/README.md#open-items)).
+
+## Next
+
+- **#5, the wide-common-mode differential receiver** (RX-DIFF), and **#6, the single-ended Schmitt receivers** (RX-SE, SE0 detection, wake sensing in suspend). Both are sub-issues of #3 and reuse the SG13G2 simulation configuration that #4 owns. Both are still in triage.
+- **The switched D+ pull-up** (ATTACH). The specification requires a trim or a regulated source because the PDK resistor corners exceed ±5%. No issue names it yet; see the open questions.
+- **The remaining protocol regression.** [`rtl/README.md`](rtl/README.md#gaps-carried-to-the-protocol-and-synthesis-issues) and [`verification/README.md`](verification/README.md) carry these as open: RX completion margin across clock tolerance and jitter, the jitter, duty-cycle and response-turnaround regression, TX abort during bus reset with the inter-packet guard, and the provisional `attach_req` port that the pin table does not list. No issue is open for them.
+
+## Later
+
+In the order the README's stage ladder implies (`schematic-sim`, `layout-DRC-LVS-clean`, `extracted-verified`, `silicon`). None of these has an issue yet.
+
+- **Routed multi-corner STA** for row STA, including the half-cycle paths of the falling-edge capture schedule, at the three library corners named under "Digital timing" in the specification.
+- **Digital place-and-route with a real power network.** [`flow/README.md`](flow/README.md) requires a `power` block on every request and three gates before any digital claim. No `request-par.json` exists, and the tap and endcap masters and strap layers for this PDK are still to be established.
+- **The seam check** between the analog receivers and the digital partition, with skewed receiver outputs, plus the suspend, resume and attach sequences at the boundary (IF-RX, IF-CTRL).
+- **Analog and top-level layout**, DRC and LVS through klayout-tools, then the extracted-view repetition of every affected measurement. This starts with choosing the klt pin in `layout/toolchain.json`.
+- **AREA and AREA-EFF** on the DRC-clean, LVS-matched top layout, which is also what fills in the README's measured area.
+- **PWR-ACT and PWR-SUSP** on the assembled design across the full grid.
+- **Silicon characterization.** [`measurements/`](measurements/README.md) is empty until tape-out.
+
+## Blocked and waiting
+
+- **PR #19 (and so #4)** is parked waiting for a worker with fleet batch-submit access to rerun the 45-point `tx-line-drive` grid on the final netlist. The PR names 2AMLogic/2am#9353 as the blocker.
+- **#5 and #6** are parked on #4, which provides the shared PDK resolution and ngspice configuration.
+- **#3**, the analog front-end tracker, stays open until its sub-issues' combined evidence is checked against the specification.
+- **Rows SUP and IF-PAD** are excluded by row ID from any ratification until assembled connector-path stress and recovery evidence exists (DR-0001). That path includes the integrator's pad ring, which this repository does not own.
+- **Ratification of any row** waits on recorded evidence for that row, distinct EE and market reviews of the ratifying PR head, and the operator ([`CLAUDE.md`](CLAUDE.md)).
+
+## Not planned
+
+Each line is something the repository already rules out.
+
+- USB 2.0 High-Speed (480 Mb/s) signaling and a 480 MHz CDR. Full-Speed is the only transmit mode; Low-Speed appears only as the LS-TOL tolerance check ([README](README.md), [`spec/target-spec.md`](spec/target-spec.md)).
+- A USB device MAC, endpoint SIE or descriptor RAM. The controller owns PIDs, CRC, endpoints, descriptors and requests.
+- A 48 MHz clock generator. The integrator supplies the reference; the README names `sg13g2-pll` as its source.
+- The chip-wide pad ring, its clamps and their rail returns, which belong to the integrator.
+- A third from-scratch NRZI, bit-stuffing or 4x CDR implementation. The digital RTL is pinned from the sibling PHYs through `reuse.lock.json`, and a divergence needs a decision record ([`CLAUDE.md`](CLAUDE.md)).
+- Relaxing a specification row to make a result pass, or narrowing the 3.0–3.6 V `VDD33` window to meet device stress limits.
+
+## Open direction questions
+
+1. Is the target specification ratified? The README says "Specification ratified through issue #1", while `spec/target-spec.md` and DR-0001 both read `Status: proposed` and DR-0001 says every row stays proposed until its evidence is recorded. Which is the status of record, and which file should change?
+2. Which issue owns the switched D+ pull-up (row ATTACH, trim or regulated source)? DR-0001 assigns the analog implementation to #3–#6, but none of #4, #5 or #6 lists the pull-up in its acceptance criteria. Should it be a new sub-issue of #3?
+3. #5 and #6 are parked on #4 for the shared SG13G2 simulation configuration, which is already on `main`. Should the receivers be released now, or wait until the transmitter closes TX-OFF and #4 is done?
+4. No issue covers the digital back end (routed multi-corner STA, place-and-route with a power network) or the remaining protocol regression (jitter, duty cycle, response turnaround, TX during bus reset). Should that work be opened now, in parallel with the analog leaves, or held until they reach schematic-level evidence?
+5. How far along the README's stage ladder should planning reach? The ladder ends at `silicon` and `measurements/` waits for a tape-out, but the repository names no shuttle, integration target or integrator. Is the working endpoint `extracted-verified`, or a tape-out?
