@@ -10,8 +10,13 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #28**: docs: write the roadmap
+
 ### 2026-12-20
 
+- **Issue #2** (closed): Pin reusable UTMI digital PHY RTL via reuse.lock.json, verify cocotb packet benches, and wire sg13g2_stdcell synthesis flow
 - **PR #25**: test: verify USB stuffing at SYNC and error recovery in smoke
 - **PR #17**: test: add cocotb packet and RX clock-offset regressions
 - **Issue #22** (closed): Present RxError to the controller before the aborted packet ends
