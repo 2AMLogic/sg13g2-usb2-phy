@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import CORNERS, PvtPoint
+from harness.runner import PointResult
 from sg13g2 import campaign, rpu
 from sg13g2.benches import RPU_T_EN_NS, evaluate, extract_rpu_attach, extract_rpu_cal
 from sg13g2.corners import register_corners
@@ -119,22 +120,41 @@ class DieGateTests(unittest.TestCase):
         with self.assertRaises(MeasurementError):
             rpu.die_verdict([])
 
+    @staticmethod
+    def graded_die(shift_by_temp_c: dict[float, float]):
+        """One ``tt`` die at VDD33 3.3 V for the control that
+        ``spec/target-spec.md`` (Mismatch) requires for fixed trim, graded by
+        the gate that produces the recorded verdicts. Its branch is a resistor
+        of 1500 ohms at code 16 and 20 ohms per code, moved by ``shift`` at
+        that temperature; the envelope is 150 ohms wide, so seven codes pass
+        at one temperature. Returns ``(held, margins, results)``: the code
+        selected once at 25 C, the envelope margin of every code at every
+        temperature, and the point results of the held code, as ``attach``
+        hands them to :func:`campaign.die_verdicts`.
+        """
+        register_corners()
+        resistance = {temp: [rpu.R_NOMINAL_OHMS + 20.0 * (code - 16) + shift for code in range(rpu.CODE_MAX + 1)]
+                      for temp, shift in shift_by_temp_c.items()}
+        margins = {temp: {code: rpu.envelope_margin(*sweep(RAIL, ohms), RAIL)[0] for code, ohms in enumerate(by_code)}
+                   for temp, by_code in resistance.items()}
+        held = rpu.select_code([RAIL / ohms for ohms in resistance[rpu.CAL_TEMP_C]]).code
+        results = [PointResult(PvtPoint(CORNERS["tt"], temp, RAIL), "ok",
+                               {"env_margin_min": margins[temp][held], "t_attach_us": 0.1}) for temp in resistance]
+        return held, margins, results
+
     def test_codes_passing_per_temperature_but_none_overall_fail(self):
-        margins = {
-            "-40 C": {10: 0.02, 16: -0.03, 22: -0.08},
-            "25 C": {10: -0.03, 16: 0.02, 22: -0.03},
-            "125 C": {10: -0.08, 16: -0.03, 22: 0.02},
-        }
-        verdict = rpu.single_code_verdict(margins)
-        self.assertEqual(verdict["per_point_best"], {"-40 C": 10, "25 C": 16, "125 C": 22})
-        self.assertFalse(verdict["held"])
-        self.assertIsNone(verdict["code"])
+        held, margins, results = self.graded_die({-40.0: -120.0, 25.0: 0.0, 125.0: 120.0})
+        inside = {temp: [code for code, value in by_code.items() if value >= 0.0] for temp, by_code in margins.items()}
+        self.assertEqual(inside, {-40.0: list(range(19, 26)), 25.0: list(range(13, 20)), 125.0: list(range(7, 14))},
+                         "codes pass at every temperature, a different band each time")
+        self.assertEqual(set.intersection(*map(set, inside.values())), set(), "no single code passes the full sweep")
+        self.assertEqual([temp for temp in margins if margins[temp][held] >= 0.0], [25.0], "the held code passes at 25 C only")
+        self.assertFalse(campaign.die_verdicts(results)[0]["pass"])
 
     def test_a_code_held_over_every_point_passes(self):
-        margins = {"-40 C": {16: 0.01, 22: -0.08}, "125 C": {16: 0.02, 22: 0.02}}
-        verdict = rpu.single_code_verdict(margins)
-        self.assertTrue(verdict["held"])
-        self.assertEqual(verdict["code"], 16)
+        held, margins, results = self.graded_die({-40.0: -40.0, 25.0: 0.0, 125.0: 40.0})
+        self.assertTrue(all(by_code[held] >= 0.0 for by_code in margins.values()), "the held code passes at every temperature")
+        self.assertTrue(campaign.die_verdicts(results)[0]["pass"])
 
 
 class NetlistTests(unittest.TestCase):
