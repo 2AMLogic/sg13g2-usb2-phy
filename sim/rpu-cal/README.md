@@ -18,6 +18,14 @@ The code whose branch current at D+ = 0 V is nearest 3.3 V / 1.5 kΩ =
 and holds it, with the die's device parameters, through every supply,
 temperature and D+ voltage point of `rpu-attach`. Nothing re-calibrates.
 
+Every sweep writes the trim switches' gate-source drives next to the
+current. The extractor reads the setting actually reached and refuses the
+die unless it is the swept code at every one of the 32 rows, and code 0 and
+31 at the two extremes: a current read at another setting is not that
+code's. The first grid's `floor()` decode read one code low at some
+operating points (`rpu-attach/README.md`); this bench decodes with a
+piecewise-linear table that is exact at every integer code.
+
 ## Metrics
 
 | Metric | Definition |

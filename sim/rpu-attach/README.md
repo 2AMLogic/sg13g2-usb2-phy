@@ -19,8 +19,17 @@ mid-code, which must fail at the resistor corners.
 ## Fixture and stimulus
 
 `rpu_en`, the trim pins and the rails are the DUT's only inputs. The trim
-pins come from five behavioural sources that decode `rpu_code` (or the swept
-`VCODE` in `rpu-cal`), so a code is a parameter of the deck, never an edit.
+pins come from five behavioural sources that decode `rpu_code`, so a code
+is a parameter of the deck, never an edit. The decode is a piecewise-linear
+table per bit (`rpu.trim_bit_table`): exact at every integer code and flat
+there. The first grid decoded with `floor(v(code) / 2**k)`, a step in a
+solved node voltage; ngspice's operating-point homotopy settles that node a
+hair under its value (16 − 1.6e-11 V), and 24 of that grid's 135 points
+were simulated one code low. The bench now writes the trim switches'
+gate-source drives with the enabled sweep (`vgs4..vgs0`), the extractor
+reads back the setting actually reached (`code_reached`), and a point
+whose reached code is not `rpu_code` is refused.
+
 D+ is forced through a voltage-controlled switch (`ron` 1 mΩ) so the
 transient can release it; the DUT's D+ pin current is read at `VSENSE2`, a
 0 V source in the pin, so the 15 kΩ host load never mixes into a branch or
@@ -30,7 +39,7 @@ leakage current.
 |---|---|---|
 | 1 | enabled sweep | `rpu_en` high, D+ forced 0 → 3.6 V in 0.05 V steps; graded from 0 V up to the termination rail |
 | 2 | disabled sweep | `rpu_en` low, D+ forced 0 → 3.6 V in 0.1 V steps |
-| 3 | transient | D+ forced to 3.6 V at 100 ns, `rpu_en` low from 160 ns, rails fall to 0 V at 400 ns and ramp back by 1200 ns (sequencing with a 3.6 V pad); D+ forced to 0 V from 1710 ns; at 2.2 µs the pad is released into 15 kΩ ∥ 50 pF as `rpu_en` rises (attach), 0.5 ns steps to 3.3 µs |
+| 3 | transient | D+ forced to 3.6 V at 100 ns, `rpu_en` low from 160 ns, rails fall to 0 V at 400 ns and ramp back by 1200 ns (sequencing with a 3.6 V pad); D+ forced to 0 V from 1710 ns; at 2.2 µs the pad is released into the charge-check load as `rpu_en` rises (attach), 0.5 ns steps to 5.3 µs. The load is 15 kΩ ∥ 300 pF: the 50 pF macro-boundary allocation, 25 pF of pad-ring clamps and package, the 75 pF maximum cable lump and the 150 pF host/hub input capacitance of row RX-CAP |
 | 4 | capacitance | pad switch open, 1 µA AC injected at the released D+ node: released state (near 0 V) and attached at idle J; 1 MHz and 100 MHz |
 
 The DC value of each source is what the DC and AC analyses see; the PWL
@@ -47,19 +56,22 @@ LV-rail override on the opposing-rail points.
 |---|---|
 | `env_margin_min`, `env_margin_at_v` | worst signed clearance of the branch current from the 1.425–1.575 kΩ envelope over the whole enabled sweep, as a fraction of the nominal 1.5 kΩ current at the same rail and pad voltage, and the D+ voltage where it occurs. Negative fails. At the rail the envelope current is zero, so the branch must carry at most 1 µA there |
 | `r_eff_ohms`, `r_0v_ohms` | effective resistance from the sweep (least-squares (rail − D+)/I) and from the 0 V point |
-| `t_attach_us` | from `rpu_en` rising until D+ reaches 2.0 V (limit 2.5 µs) |
+| `code_reached` | the trim setting the switches reached over the enabled sweep, read from their gate-source drives; it must equal `rpu_code` or the point is refused |
+| `t_attach_us` | from `rpu_en` rising until D+ reaches 2.0 V (limit 2.5 µs). The digital partition raises `rpu_en` at most two 48 MHz cycles after the integrator's `attach_req`, inside the same budget |
 | `v_dp_idle`, `i_branch_idle` | idle J: D+ voltage and branch current into the 15 kΩ host pull-down |
 | `i33_idle`, `i_static_idle`, `ivdd_idle` | VDD33 current of the whole block at the last transient sample, the part of it that is not the pull-up branch (the transient resolves this only to about ±10 µA; use `i_static_dc`), and the VDD current |
-| `i_static_dc` | the control circuitry's current with attach enabled, from the DC sweep: rail current minus branch current at D+ = rail − 0.3 V, where idle J sits into the 15 kΩ pull-down. This is the number PWR-SUSP counts, separately from the pull-up |
+| `i_static_dc`, `ivdd_static_dc` | the control circuitry's VDD33 and VDD current with attach enabled, from the DC sweep at D+ = rail − 0.3 V, where idle J sits into the 15 kΩ pull-down: rail current minus branch current. These are the numbers PWR-SUSP counts, separately from the pull-up |
 | `leak_off_max`, `leak_off_3v6` | current into the DUT at D+ with `rpu_en` low: largest over the sweep, and at 3.6 V |
+| `leak_off_source_max` | largest current the disabled branch still drives out at D+ over the sweep (it is negative when the pad current never reverses): the switch's subthreshold current at a 0 V pad |
 | `backpower_33_3v6` | current the 3.6 V pad drives back into VDD33 through the block, `rpu_en` low |
 | `seq_leak_max`, `seq_backpower_33_max` | the same two currents at their largest during rail sequencing with the pad at 3.6 V |
 | `c_dp_*` | small-signal capacitance the block adds at its D+ pin, released and attached (counts against RX-CAP): `Im(I_pin / V_pin) / ω`, a ratio that needs no known excitation amplitude |
-| `st_<state>_<device>_*` | terminal voltages of every `sg13_hv` device: `sw` the main switch, `s4..s0` the trim switches (drain-source magnitude, gate-source and gate-drain extremes), and for the two level-shifter loads `lse` (enable) and `lst` (a trim bit) the four HV devices each (magnitudes). `on` is the enabled sweep, `off` the disabled sweep, `seq` the transient |
+| `st_<state>_<device>_*` | terminal voltages of every `sg13_hv` device: `sw` the main switch and `s4..s0` the trim switches (drain-source magnitude, gate-source and gate-drain extremes), and the four HV devices (`hn1`, `hn2`, `hp1`, `hp2`) of each of the six level shifters, `lsen` for the enable and `ls4..ls0` for the trim bits (magnitudes). `on` is the enabled sweep, `off` the disabled sweep, `seq` the transient |
 
-Signs: `leak_*` and `seq_leak_*` are positive for current into the DUT at
-D+; `backpower_*` and `seq_backpower_33_max` are positive for current driven
-into VDD33.
+Signs: `leak_off_max`, `leak_off_3v6` and `seq_leak_max` are positive for
+current into the DUT at D+; `leak_off_source_max` is positive for current
+the disabled branch drives out of D+; `backpower_*` and
+`seq_backpower_33_max` are positive for current driven into VDD33.
 
 ## Limits
 

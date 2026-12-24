@@ -393,32 +393,48 @@ takes the lower code) and then held, with the die's device parameters,
 through every supply, temperature and D+ voltage point. `sim/rpu-cal/` is
 that sweep; `sim/rpu-attach/` holds the code.
 
+The bench writes the trim switches' gate drives with every sweep and reads
+the setting actually reached back; a point whose reached code differs from
+the intended one is refused, never graded, as the row requires ("the setting
+actually reached by the implemented calibration"). The first grid did not
+have this check and graded 24 of its 135 points one code low (see the
+results).
+
 ### HV stress topology
 
 The pad-facing `sg13_hv` devices are the main switch `XSW` and the five trim
-switches; every other `sg13_hv` device is a level shifter that sees no more
-than `vdd33`.
+switches; the other twenty are the four devices of each of the six level
+shifters, which see no more than `vdd33` once the rails are up. The limits
+are the 3.3 V maximum drain-source voltage `cornerMOShv.lib` quotes and the
+gate limit of the process specification, which the PDK does not carry. The
+model card in `sg13g2_moshv_parm.lib` also notes `VGS_MAX = VGD_MAX =
+VDS_MAX = 3.0 V` for both HV devices; the results are read against both.
 
 - **Enabled.** `XSW` is in triode with a few millivolts across it and
-  |Vgs| = |Vgd| = VDD33, up to 3.6 V at the top of the window. The trim
-  switches that are on see the same gate drive.
+  |Vgs| = |Vgd| = VDD33. The trim switches that are on see the same gate
+  drive. Against the 3.3 V drain-source figure this is inside the limit;
+  against the model card's 3.0 V gate figure the switch is over it over the
+  whole 3.0–3.6 V window, at nominal included.
 - **Disabled with D+ low.** `XSW` is off and its drain falls to the pad
   through the resistor network, so it holds VDD33: 3.6 V at the top of the
-  window, against the 3.3 V maximum drain-source voltage
-  `cornerMOShv.lib` quotes. **This exceeds the model's figure at
-  VDD33 > 3.3 V and is reported as a failure**, not bounded: a 3.3 V device
-  on a 3.0–3.6 V rail cannot be spared by this topology, and the row forbids
-  narrowing the window.
-- **D+ at 3.6 V with VDD33 at 3.0 V.** The `XSW` drain-body diode is
-  forward-biased through the network and feeds current back into `vdd33`:
-  a few microamperes at 25 °C. Reported as back-power.
+  window. **This exceeds both figures at VDD33 above 3.0 V and is reported
+  as a failure**, not bounded: a 3.3 V device on a 3.0–3.6 V rail cannot be
+  spared by this topology, and the row forbids narrowing the window.
+- **D+ at 3.6 V with VDD33 at 3.0 V.** The `XSW` drain-body junction is
+  forward-biased through the resistor network and feeds current back into
+  `vdd33`: the pad minus one diode drop across about 1.5 kΩ, so some
+  150–250 µA. The disabled branch sinks there; it never sources more than
+  a fraction of a nanoamp (the switch's subthreshold current at a 0 V pad).
+  Reported as back-power, not bounded.
 - **Power-up and sequencing with a 3.6 V pad.** While `vdd33` is still low
-  the same diode conducts through the network: about 2.3 mA peak into the
-  rail at TT / 25 °C. `rpu_en` is held low through reset (row IF-CTRL), so
-  the block never drives the pad on its own during sequencing, but it
-  cannot stop the diode. The TX driver's `XPD` is the same path.
+  the same junction conducts through the network with almost the full pad
+  voltage across it: about 2.1–2.6 mA into the rail. `rpu_en` is held low
+  through reset (row IF-CTRL), so the block never drives the pad on its own
+  during sequencing, but it cannot stop the diode, and while the rails
+  collapse the level shifters' devices see up to about 4 V between
+  terminals. The TX driver's `XPD` is the same path.
 
-Row SUP stays open on this evidence, as it does for the TX.
+Row SUP stays open on this evidence, as it does for the TX and the receiver.
 
 ### Recorded results
 
