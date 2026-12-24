@@ -22,7 +22,7 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 - Over the 45-point grid, rise/fall matching passes at 24 of 45 points, and the grid's TX-DC and TX-Z coverage claims are withdrawn pending a corrected grid.
 - TX-OFF fails: a released pad at 3.6 V with `VDD33` at 3.0 V shows 103.36 Ω incremental impedance against the 300 kΩ requirement, with back-power into `VDD33`. The design does not claim to bound a 3.6 V pad, and row SUP stays open on that evidence.
 - The first nominal mismatch population completed 399 of 400 seeds, 371 passing; the corrected-fixture population is pending.
-- [`design/usb2_fs_rpu.spice`](design/usb2_fs_rpu.spice) is the switched D+ pull-up (#32): a trimmed `rppd` network behind an `sg13_hv` PMOS switch, calibrated once per die at 25 °C. The ATTACH grid evidence and what is still open are in [`design/README.md`](design/README.md); its mismatch populations are not run, so row ATTACH stays unmet.
+- [`design/usb2_fs_rpu.spice`](design/usb2_fs_rpu.spice) is the switched D+ pull-up (#32): a trimmed `rppd` network behind an `sg13_hv` PMOS switch, calibrated once per die at 25 °C. With the code held it passes the envelope on 15 of 15 dies over the 45-point grid at each resistor section and at both opposing rail extremes, and fails the mid-code negative control; the evidence and what is still open are in [`design/README.md`](design/README.md). Its mismatch populations are not run, so row ATTACH stays unmet.
 
 **Not started.** The differential receiver, the single-ended receivers, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
 

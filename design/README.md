@@ -374,10 +374,10 @@ needs a nominal 1.667 kΩ and a `res_wcs` die (×1.10) a nominal 1.364 kΩ:
 both sit several codes inside the range (margin stated per die in the
 calibration record). The step is g·VDD33 = 23.4 µA at 3.3 V, which is 1.5 %
 of 1.5 kΩ at code 0 and 0.8 % at code 31, so the quantization error left
-after calibration is at most 0.76 %. With the `rppd` temperature
-coefficients of the model (`tc1` 170 ppm/°C, `tc2` 0.4 ppm/°C² about
-27 °C) the resistance moves +2.1 % at 125 °C and −0.9 % at −40 °C from its
-25 °C value; the envelope is ±5 %, which leaves about 2 % for the switch.
+after calibration is at most 0.76 % (0.52 % measured over the fifteen
+dies). Over temperature the effective resistance moves +1.9 % at 125 °C and
+−0.8 % at −40 °C from its 25 °C value; the envelope is ±5 %, and the
+measured worst margin of 2.4 % is what remains of it there.
 
 Only `rppd` is used, so the range does not depend on `rhigh`, whose corners
 differ between the PDK copies: `rsh_rhigh` is 1160 / 1360 / 1560 Ω/□ (±14.7 %)
@@ -422,10 +422,10 @@ VDS_MAX = 3.0 V` for both HV devices; the results are read against both.
   spared by this topology, and the row forbids narrowing the window.
 - **D+ at 3.6 V with VDD33 at 3.0 V.** The `XSW` drain-body junction is
   forward-biased through the resistor network and feeds current back into
-  `vdd33`: the pad minus one diode drop across about 1.5 kΩ, so some
-  150–250 µA. The disabled branch sinks there; it never sources more than
-  a fraction of a nanoamp (the switch's subthreshold current at a 0 V pad).
-  Reported as back-power, not bounded.
+  `vdd33`: the pad minus one diode drop across about 1.5 kΩ, so 80–240 µA
+  over the grid at VDD33 = 3.0 V. The disabled branch sinks there; what it
+  still sources is the main switch's subthreshold current at a 0 V pad,
+  below 0.1 µA everywhere. Reported as back-power, not bounded.
 - **Power-up and sequencing with a 3.6 V pad.** While `vdd33` is still low
   the same junction conducts through the network with almost the full pad
   voltage across it: about 2.1–2.6 mA into the rail. `rpu_en` is held low
@@ -438,53 +438,101 @@ Row SUP stays open on this evidence, as it does for the TX and the receiver.
 
 ### Recorded results
 
-Schematic level, IHP-Open-PDK 0.3.0 (`rsh_rppd` 234 / 260 / 286 Ω/□), ngspice
-47 on the batch fleet. The records are append-only under
+Schematic level, IHP-Open-PDK 0.3.0, ngspice 47 on the batch fleet. Each
+record states the `rsh_rppd` / `rsh_rhigh` sheet resistances read from the
+installed `cornerRES.lib` (234 / 260 / 286 and 1020 / 1360 / 1700 Ω/□ at
+`res_bcs` / `res_typ` / `res_wcs`; only `rppd` is used), the netlist
+revision and a replay command. The records are append-only under
 `sim/rpu-cal/records/` and `sim/rpu-attach/records/`; replay with
 `python3 -m sg13g2.campaign attach` from `sim/`.
 
-**Calibration** ([record](../sim/rpu-cal/records/20261224-133514-9c5072b.md),
+**Calibration** ([record](../sim/rpu-cal/records/20261224-171813-e8c7630.md),
 15 dies). Codes are monotonic on every die (smallest step 20.8 µA, at ss /
 `res_wcs`). The selected code is 16 on all five `res_typ` dies, 7 on all five
 `res_bcs` dies and 25 on all five `res_wcs` dies: the resistor corner picks
 the code, the MOS corner does not. The setting extremes bracket the envelope
 as designed: code 0 measures 1624 Ω (`ff_res_bcs`) to 1977 Ω (`ss_res_wcs`),
 code 31 1168 Ω to 1424 Ω. The `res_bcs` dies sit 7 codes above the bottom of
-the range and the `res_wcs` dies 6 codes below the top.
+the range and the `res_wcs` dies 6 codes below the top. The record
+reproduces the [first calibration](../sim/rpu-cal/records/20261224-133514-9c5072b.md)
+value for value and adds the check that every code was the setting actually
+reached.
 
 **ATTACH over the 45-point grid at each resistor section**
-([record](../sim/rpu-attach/records/20261224-140057-9c5072b.md), 135 points,
-code held): **pass, 15 of 15 dies.** The worst envelope margin over every
-D+ sweep is 1.457 % of the nominal current (ss / `res_wcs`, 125 °C, 3.0 V);
-the best is 5.001 %. The effective resistance from the sweeps spans
-1480.1 Ω (`ff_res_bcs`, −40 °C, 3.6 V) to 1551.3 Ω (`ss_res_wcs`, 125 °C,
-3.0 V). The margin is smallest at 125 °C, where the resistor has risen 2 %
-from its calibrated value, and largest at −40 °C. D+ reaches 2.0 V 0.073 to
-0.108 µs after `rpu_en` rises (limit 2.5 µs) and idles at 2.719 V
-(`ss_res_wcs`, 125 °C, 3.0 V) to 3.277 V (`ff_res_bcs`, −40 °C, 3.6 V).
+([record](../sim/rpu-attach/records/20261224-172951-e8c7630.md), 135 points,
+code held): **pass, 15 of 15 dies.** Every point reached its intended code.
+The worst envelope margin over every D+ sweep is 2.381 % of the nominal
+current (ss / `res_wcs`, 125 °C, 3.0 V, at D+ = 0 V); the best is 5.001 %
+(ff, 25 °C, 3.6 V). The effective resistance from the sweeps spans 1480.1 Ω
+(`ff_res_bcs`, −40 °C, 3.6 V) to 1536.6 Ω (`ss_res_wcs`, 125 °C, 3.0 V).
+The margin is smallest at 125 °C, where the resistor has risen about 2 %
+from its calibrated value, and every worst point lies on the
+high-resistance side of the envelope. D+ reaches 2.0 V 0.390 to 0.569 µs
+after `rpu_en` rises, into the 300 pF charge-check load (limit 2.5 µs; the
+digital partition adds at most two 48 MHz cycles after `attach_req`), and
+idles at 2.720 V (`ss_res_wcs`, 125 °C, 3.0 V) to 3.275 V (`ff_res_bcs`,
+−40 °C, 3.6 V) into the 15 kΩ host pull-down.
 
-**Disabled state and stress.** With `rpu_en` low the pad leakage is at most
-236 µA at a 3.6 V pad with VDD33 at 3.0 V (ff / `res_bcs`, 125 °C): that is
-the `XSW` body diode feeding the rail through the network, and it is also the
-back-power into VDD33 (236.2 µA). At VDD33 = 3.6 V the leakage is below
-0.1 µA everywhere. During sequencing with a 3.6 V pad the back-power peaks
-at 2.08–2.60 mA while `vdd33` is low. `XSW` in the enabled state holds at
-most 23 mV drain-source with |Vgs| = |Vgd| = VDD33; disabled with D+ low it
-holds VDD33, **3.60 V at the top of the window against the 3.3 V figure of
-`cornerMOShv.lib`**; during sequencing its drain-source reaches 3.68 V. The
-level shifters' PMOS devices reach 3.995 V drain-source and gate-source
-while the rails collapse. These exceed the library's figure at VDD33 above
-3.3 V and are recorded as failures against it, not bounded. The trim
-switches never hold more than 58 mV drain-source disabled, with |Vgs| up to
-3.65 V during sequencing.
+*Why this record supersedes the first grid.* [20261224-140057](../sim/rpu-attach/records/20261224-140057-9c5072b.md)
+decoded the trim code with `floor()` of a solved node voltage and simulated
+24 of its 135 points one code below the calibrated one; its worst margin
+(1.457 %) was read at code 24 on a die calibrated to 25. It is kept as
+append-only evidence and not cited.
+
+**Opposing rail extremes**, listed separately and additional to the grid:
+(3.0 V, 1.32 V) ([record](../sim/rpu-attach/records/20261224-173427-7db060c.md),
+45 points) and (3.6 V, 1.08 V) ([record](../sim/rpu-attach/records/20261224-173637-7db060c.md),
+45 points), same codes held: **pass, 15 of 15 dies on each.** The envelope
+margins equal those of the paired-rail points at the same VDD33 and
+temperature (worst 2.381 % and 2.458 %, both ss / `res_wcs` at 125 °C): the
+pull-up does not depend on the 1.2 V rail beyond the level shifters'
+rail-to-rail gate drive. Over all 225 points the effective resistance spans
+1480.1 Ω to 1536.6 Ω and the attach time 0.390 to 0.569 µs.
+
+**Negative control** ([record](../sim/rpu-attach/records/20261224-174138-7db060c.md),
+same bench, no calibration, every die forced to mid-code 16 at 25 °C and
+3.3 V): **fail, 5 of 15 dies**, as it must. The five `res_bcs` dies are
+outside the envelope on the high-current side (−5.75 % to −5.39 %, about
+1353 Ω) and the five `res_wcs` dies on the low-current side (−4.16 % to
+−3.91 %, about 1645 Ω); only the five `res_typ` dies, for which 16 is the
+calibrated code, pass (4.67 % to 4.97 %). Uncalibrated, the same silicon
+misses the envelope by 3.9 % to 5.8 % where the calibrated code leaves
+2.4 % at its worst.
+
+**Disabled state and stress.** With `rpu_en` low the branch stops sourcing
+D+: at most 98 nA leaves D+ over the whole grid (`leak_off_source_max`,
+`ff_res_bcs` at 125 °C with a 3.6 V rail and a 0 V pad), the main switch's
+subthreshold current. What the disabled branch draws is larger: with a
+3.6 V pad the main switch's drain-body junction is forward-biased through
+the network and sinks up to 236 µA at VDD33 = 3.0 V (`ff_res_bcs`, 125 °C)
+and 47 µA at 3.3 V, and nothing measurable at 3.6 V; that current is the
+back-power into VDD33 (236.2 µA). During sequencing with a 3.6 V pad the
+back-power peaks at 2.08–2.60 mA while `vdd33` is low.
+
+Terminal stress, worst over the grid per device class and state:
+
+| Devices | Enabled sweep | Disabled sweep | Sequencing |
+|---|---|---|---|
+| main switch `XSW` | 23 mV drain-source; \|Vgs\| = \|Vgd\| = VDD33 | VDD33 drain-source and gate-drain (3.60 V) | 3.68 V drain-source; 3.60 V gate |
+| trim switches `XS4..XS0` | on: 58 mV drain-source; off: VDD33 drain-source (3.59 V); \|Vgs\| = \|Vgd\| = VDD33 | 57 mV drain-source; VDD33 gate and gate-drain | 3.59 V drain-source; 3.68 V gate; 3.67 V gate-drain |
+| level shifters (24 devices) | VDD33 between any two terminals | VDD33 between any two terminals | 3.995 V drain-source and gate-source; 3.74 V gate-drain |
+
+Against the 3.3 V drain-source figure of `cornerMOShv.lib`, every device
+that holds VDD33 is **over it at VDD33 above 3.3 V**, in every steady state,
+and the sequencing stresses are over it at every VDD33: like every
+`sg13_hv` device on that rail. Against the model card's 3.0 V gate figure,
+the enabled switch's |Vgs| = |Vgd| = VDD33 is **over it at all 135 points**,
+nominal included. These are recorded as failures against those figures, not
+bounded; the process specification's gate limit is not in the PDK.
 
 **Capacitance and control current.** The block adds 581–595 fF (about
-0.59 pF) at its D+ pin when released and 169–314 fF when attached at idle J,
-at 1 MHz; at 100 MHz 429–449 fF released and 169–198 fF attached. Most of it
+0.59 pF) at its D+ pin when released and 193–314 fF when attached at idle J,
+at 1 MHz; at 100 MHz 429–449 fF released and 174–198 fF attached. Most of it
 is the `rppd` parasitic of the 0.0016 mm² trim network, and it counts against
-RX-CAP. The control circuitry's DC current with attach enabled is 0–15 nA
-over the grid (`i_static_dc`), separately from the 181–218 µA pull-up branch
-current into the 15 kΩ host pull-down.
+RX-CAP. With attach enabled the control circuitry draws at most 15 nA from
+VDD33 and 67 nA from VDD over the grid (`i_static_dc`, `ivdd_static_dc`,
+worst at 125 °C), separately from the 183–220 µA pull-up branch current
+into the 15 kΩ host pull-down.
 
 ### Open items
 
