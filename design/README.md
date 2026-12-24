@@ -209,7 +209,7 @@ not recorded: the fleet refused every launch on 2026-12-24.
 The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
 input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
 the HV model's 3.3 V, at VDD33 = 3.3 V and at 3.0 V. Row SUP stays open on
-this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-155831-e0479fb.md)
+this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-161244-279df8d.md)
 
 The corrected TT / 25 °C / 3.3 V line-drive run passes TX-DC, TX-Z and
 TX-EDGE at this point. On both pads, VOH/VOL are 3.2922/0.0814 V under
