@@ -1,5 +1,6 @@
 """Regression checks for per-unit provenance and binding-grid selection."""
 import csv
+import gzip
 import hashlib
 import json
 import shutil
@@ -21,13 +22,42 @@ from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.corners import register_corners
 from sg13g2.deck import dut_path, load
 from sg13g2.pdk import find_sg13g2_pdk
 
 
-#: A report-only stress measurement of each shipped bench: collect must
-#: treat its absence as a failed point, not silently drop it.
-REPORT_ONLY = {"rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max"}
+def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -> None:
+    """A synthetic rpu-cal unit as a bundle retains it: the code sweep selects
+    ``code``, then the two setting extremes swept in D+, every row carrying
+    the trim switches' gate drives (switch 4 first)."""
+    def write(name: str, rows: list[list[float]]) -> None:
+        # wrdata repeats the scale (the first value of a row) before every vector.
+        text = "".join(" ".join(f"{row[0]:.10e} {value:.10e}" for value in row[1:]) + "\n" for row in rows)
+        if compress:
+            with gzip.open(unit_dir / f"{name}.gz", "wt") as handle:
+                handle.write(text)
+        else:
+            (unit_dir / name).write_text(text)
+
+    def drives(reached: int) -> list[float]:
+        return [-3.3 if reached >> bit & 1 else 0.01 for bit in range(4, -1, -1)]
+
+    unit_dir.mkdir(parents=True)
+    write("cal.txt", [[k, k, 3.3, *drives(k), -(2.2e-3 + 23e-6 * (k - code))] for k in range(32)])
+    sweep = [round(k * 0.05, 6) for k in range(73)]
+    for name, reached, ohms in (("ext0.txt", 0, 1800.0), ("ext31.txt", 31, 1290.0)):
+        write(name, [[dp, dp, 3.3, *drives(reached), (dp - 3.3) / ohms] for dp in sweep])
+
+
+#: A report-only measurement of each shipped bench that is not one of its
+#: graded checks: collect must treat its absence as a failed point, not
+#: silently drop it. The TX benches and rpu-attach print a terminal-stress
+#: value; rpu-cal derives the resistance at code 0 from its waveforms.
+REPORT_ONLY = {
+    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max",
+    "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms",
+}
 
 
 class CampaignTests(unittest.TestCase):
@@ -336,8 +366,10 @@ class ReceiverCampaignTests(unittest.TestCase):
     def test_each_experiment_stages_its_own_dut_and_parameters(self):
         self.assertEqual(dut_path(load(campaign.SIM_DIR / "tx-off")).name, "usb2_fs_tx.spice")
         self.assertEqual(dut_path(load(campaign.SIM_DIR / "rx-mismatch")).name, "usb2_fs_rx.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "rpu-attach")).name, "usb2_fs_rpu.spice")
         pdk = SharedFixtureTests.PDK
-        expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",)}
+        expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",),
+                        "rpu-cal": ("mm_en=1",)}
         for experiment, parameters in expectations.items():
             tb = load(campaign.SIM_DIR / experiment)
             point, = campaign.build_points(tb, ["tt"], [25], [3.3])
@@ -349,8 +381,8 @@ class ReceiverCampaignTests(unittest.TestCase):
                 self.assertTrue((decks / dut_path(load(campaign.SIM_DIR / experiment)).name).is_file())
                 for parameter in parameters:
                     self.assertIn(f".param {parameter}\n", deck)
-                other = "vos_mv" if experiment == "tx-off" else "rser_scale"
-                self.assertNotIn(f".param {other}=", deck)
+                for other in {"rser_scale", "ramp_scale", "vos_mv"} - {p.split("=")[0] for p in parameters}:
+                    self.assertNotIn(f".param {other}=", deck)
 
     def test_lv_rail_override_reaches_every_deck_without_touching_the_grid(self):
         tb = load(campaign.SIM_DIR / "rx-diff")
@@ -416,6 +448,174 @@ class ReceiverCampaignTests(unittest.TestCase):
             population = [{"binding": "RX-DIFF"}]
             campaign.resolve_bindings(population, root / "rx-diff" / campaign.EVIDENCE_DIR / "grid-record", "rx-mismatch")
             self.assertEqual(population[0]["corner"], points[19].corner.name)
+
+
+class PullUpCampaignTests(unittest.TestCase):
+    """The ATTACH campaign: one held code per die, the opposing rails, and
+    the per-die gate."""
+
+    @staticmethod
+    def code_of(corner_name: str) -> int:
+        """The code a die's resistor section implies; the MOS corner does not
+        move it, as in the recorded calibration."""
+        if corner_name.endswith("_res_bcs"):
+            return 7
+        return 25 if corner_name.endswith("_res_wcs") else 16
+
+    def fake_execute(self, calls, margins=None):
+        """A stand-in for ``execute``: it records each run and grades every
+        point inside the envelope, with the code the die's name implies.
+        ``margins`` maps a corner id to the envelope margin to report."""
+        def rows(experiment, points):
+            if experiment == "rpu-cal":
+                return [PointResult(p, "ok", {"cal_code": float(self.code_of(p.corner.name)), "cal_min_step_a": 2e-5})
+                        for p in points]
+            return [PointResult(p, "ok", {"env_margin_min": (margins or {}).get(p.corner_id, 0.02), "t_attach_us": 0.1})
+                    for p in points]
+
+        def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, **kwargs):
+            results = rows(experiment, points)
+            calls.append({"experiment": experiment, "points": list(points), "params": point_params, "lv_rail": lv_rail,
+                          "verdict": result_notes(results) if result_notes else [], **kwargs})
+            failed = any(campaign.evaluate(experiment, row.measurements) for row in results)
+            record = None if kwargs.get("no_write") else {"record_id": f"{experiment}-record", "status": "fail" if failed else "pass"}
+            return int(failed), record, results
+        return execute
+
+    def test_attach_calibrates_once_then_holds_the_code_through_every_point(self):
+        calls = []
+        with patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()) as out:
+            self.assertEqual(campaign.attach(backend="batch", no_write=False), 0)
+        self.assertEqual([call["experiment"] for call in calls],
+                         ["rpu-cal", "rpu-attach", "rpu-attach", "rpu-attach"])
+        self.assertEqual([len(call["points"]) for call in calls], [15, 135, 45, 45],
+                         "a calibration per die, the 45-point grid at each of three resistor sections, then each opposing rail")
+        calibration, grid, low, high = calls
+        self.assertEqual({(p.temp_c, p.vdd) for p in calibration["points"]}, {(25.0, 3.3)}, "the declared condition")
+        self.assertIn("calibration record rpu-cal-record", grid["notes"][0])
+        for call in (grid, low, high):
+            codes = {p.corner_id: call["params"][p.corner_id]["rpu_code"] for p in call["points"]}
+            self.assertEqual(set(codes.values()), {7, 16, 25}, "the resistor corner picks the code")
+            self.assertEqual({cid: self.code_of(cid.rsplit("_", 2)[0]) for cid in codes}, codes,
+                             "and it is the same code on every point of a die")
+            self.assertEqual(set().union(*map(set, call["params"].values())) - {"rpu_code"}, set(),
+                             "no other parameter moves with the code")
+        self.assertEqual({p.vdd for p in grid["points"]}, {3.0, 3.3, 3.6})
+        self.assertEqual({p.temp_c for p in grid["points"]}, {-40.0, 25.0, 125.0})
+        self.assertEqual(grid["lv_rail"], None, "the paired rails derive VDD from VDD33")
+        self.assertEqual((low["lv_rail"], {p.vdd for p in low["points"]}), (1.32, {3.0}))
+        self.assertEqual((high["lv_rail"], {p.vdd for p in high["points"]}), (1.08, {3.6}))
+        for call in (low, high):
+            self.assertIn("Opposing rail extreme", call["subset_reason"])
+            self.assertEqual(call["notes"], grid["notes"], "the provenance and the held codes travel with every record")
+            self.assertEqual(len(call["verdict"]), 16, "a verdict line per die under the summary")
+        self.assertIn("15 of 15 dies pass", grid["verdict"][0])
+        self.assertEqual(next(line for line in grid["verdict"] if line.startswith("tt:")),
+                         "tt: pass, 9 points, worst envelope margin 2.000 % of the nominal current at tt_-40c_3.00v")
+        self.assertIn("ATTACH: 15 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_a_disposable_calibration_leaves_no_record_to_cite(self):
+        # --no-write is the documented way to probe one die on a host: the
+        # calibration then writes no record, and the campaign must still run.
+        for no_write in (True, False):
+            calls = []
+            with self.subTest(no_write=no_write), \
+                    patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()):
+                self.assertEqual(campaign.attach(backend="local", no_write=no_write, opposing=False, corner_names=["tt"]), 0)
+            self.assertEqual([call["experiment"] for call in calls], ["rpu-cal", "rpu-attach"])
+            self.assertEqual("calibration record rpu-cal-record" in calls[1]["notes"][0], not no_write)
+
+    def test_attach_fails_when_a_die_fails_at_one_point(self):
+        # ss / res_wcs at 125 C and 3.0 V: the binding point of the record.
+        calls = []
+        margins = {"ss_res_wcs_125c_3.00v": -0.002}
+        with patch.object(campaign, "execute", self.fake_execute(calls, margins)), redirect_stdout(StringIO()) as out:
+            self.assertEqual(campaign.attach(backend="batch", no_write=True, supersedes="old-grid"), 1)
+        grid = calls[1]
+        self.assertEqual(grid["supersedes"], "old-grid")
+        self.assertIn("14 of 15 dies pass", grid["verdict"][0])
+        failing = next(line for line in grid["verdict"] if line.startswith("ss_res_wcs:"))
+        self.assertEqual(failing, "ss_res_wcs: FAIL, 9 points, worst envelope margin -0.200 % of the nominal current "
+                                 "at ss_res_wcs_125c_3.00v")
+        self.assertIn("ATTACH: 14 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_negative_control_forces_one_code_and_skips_the_opposing_rails(self):
+        calls = []
+        with patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()) as out:
+            campaign.attach(backend="batch", no_write=True, fixed_code=16, temps=[25], supplies=[3.3])
+        self.assertEqual([call["experiment"] for call in calls], ["rpu-attach"], "no calibration is run")
+        control, = calls
+        self.assertEqual(len(control["points"]), 15)
+        self.assertEqual({p["rpu_code"] for p in control["params"].values()}, {16})
+        self.assertIn("must fail at the resistor corners", control["subset_reason"])
+        self.assertIn("negative control, code 16", out.getvalue())
+        with self.assertRaisesRegex(campaign.CampaignError, "0..31"):
+            campaign.attach(backend="batch", no_write=True, fixed_code=32)
+
+    def test_codes_come_from_a_recorded_calibration_or_every_die_fails_to_start(self):
+        calls = []
+        recorded = {"tt": 16, "tt_res_bcs": 7}
+        with patch.object(campaign, "codes_from_record", return_value=recorded) as read, \
+                patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()):
+            campaign.attach(backend="batch", no_write=True, codes_from="cal-record", opposing=False,
+                            corner_names=["tt", "tt_res_bcs"])
+        read.assert_called_once_with("cal-record")
+        self.assertEqual([call["experiment"] for call in calls], ["rpu-attach"], "the calibration is not re-run")
+        with patch.object(campaign, "codes_from_record", return_value={"tt": 16}):
+            with self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
+                campaign.attach(backend="batch", no_write=True, codes_from="cal-record", corner_names=["tt", "tt_res_bcs"])
+        with self.assertRaisesRegex(campaign.CampaignError, "no retained calibration sweeps"):
+            campaign.codes_from_record("19700101-000000-0000000")
+
+    def test_codes_read_back_from_a_retained_calibration(self):
+        dies = campaign.resolve_corners(["tt", "tt_res_bcs", "ss_res_wcs"])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "rpu-cal" / campaign.EVIDENCE_DIR / "cal-record"
+            for index, die in enumerate(dies):
+                retained_calibration(root / f"{die.name}_25c_3.30v", self.code_of(die.name), compress=index == 1)
+            with patch.object(campaign, "SIM_DIR", Path(tmp)):
+                self.assertEqual(campaign.codes_from_record("cal-record"),
+                                 {die.name: self.code_of(die.name) for die in dies})
+            with patch.object(campaign, "SIM_DIR", root.parent.parent):
+                with self.assertRaisesRegex(campaign.CampaignError, "no retained calibration sweeps"):
+                    campaign.codes_from_record("19700101-000000-0000000")
+            # A die with no retained sweep is absent from the codes, and the
+            # campaign refuses to grade a die it has no code for.
+            (root / "tt_res_bcs_25c_3.30v" / "cal.txt.gz").unlink()
+            with patch.object(campaign, "SIM_DIR", Path(tmp)), \
+                    self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
+                campaign.attach_codes(dies, backend="batch", no_write=True, fixed_code=None, codes_from="cal-record",
+                                      allow_toolchain_drift=False)
+    def test_a_calibration_that_does_not_pass_stops_the_campaign(self):
+        calls = []
+        real_codes = self.code_of
+
+        def non_monotonic(experiment, *, points, **kwargs):
+            calls.append(experiment)
+            rows = [PointResult(p, "ok", {"cal_code": float(real_codes(p.corner.name)), "cal_min_step_a": -1e-6})
+                    for p in points]
+            return 1, {"record_id": "cal", "status": "fail"}, rows
+
+        with patch.object(campaign, "execute", non_monotonic):
+            with self.assertRaisesRegex(campaign.CampaignError, "calibration record cal is fail"):
+                campaign.attach(backend="batch", no_write=True)
+        self.assertEqual(calls, ["rpu-cal"], "nothing is graded on a failed calibration")
+
+    def test_lv_rail_override_reaches_the_pull_up_decks_beside_the_code(self):
+        tb = load(campaign.SIM_DIR / "rpu-attach")
+        points, params = campaign.attach_points(campaign.resolve_corners(["tt", "ss"]), [25], [3.0], {"tt": 16, "ss": 25})
+        self.assertEqual([p.corner_id for p in points], ["tt_25c_3.00v", "ss_25c_3.00v"])
+        self.assertEqual(params, {"tt_25c_3.00v": {"rpu_code": 16}, "ss_25c_3.00v": {"rpu_code": 25}})
+        for point in points:
+            params[point.corner_id].update(campaign.lv_rail_override(tb, [point], 1.32)[point.corner_id])
+        with TemporaryDirectory() as tmp:
+            deck_dir = Path(tmp) / "decks"
+            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            deck = (deck_dir / "tt_25c_3.00v.spice").read_text()
+            self.assertIn(".param vdd_lv=1.32\n", deck)
+            self.assertIn(".param rpu_code=16\n", deck)
+            self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
+            self.assertIn(".param vdd_val=3.0\n", deck)
 
 
 class SharedFixtureTests(unittest.TestCase):

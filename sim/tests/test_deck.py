@@ -96,7 +96,8 @@ class DutNetlistTests(unittest.TestCase):
     def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
         for design, names in (("usb2_fs_tx.spice", ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
                               ("usb2_fs_rx.spice", ["usb2_fs_rx", "usb2_fs_rx_lvlshev"]),
-                              ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"])):
+                              ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"]),
+                              ("usb2_fs_rpu.spice", ["usb2_fs_rpu", "usb2_fs_rpu_lvlshev"])):
             with self.subTest(design=design):
                 self.check_parameters(DESIGNS / design, names)
 

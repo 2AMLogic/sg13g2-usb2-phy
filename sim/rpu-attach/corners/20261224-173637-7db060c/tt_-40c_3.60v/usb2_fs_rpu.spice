@@ -1,0 +1,71 @@
+* usb2_fs_rpu -- SG13G2 USB 2.0 Full-Speed switched D+ pull-up (ATTACH slice,
+* issue #32).
+*
+* Transistor-level source for every ATTACH record under sim/. Pin map (spec
+* rows ATTACH, IF-CTRL and IF-PAD):
+*   dp       D+ terminal of the pull-up (pad side, 3.3 V domain)
+*   rpu_en   1.2 V enable from the digital partition (row IF-CTRL); 1 connects
+*            the pull-up, 0 releases it
+*   t4..t0   1.2 V trim code, t4 the MSB: 0 selects the highest resistance
+*            (all trim branches open), 31 the lowest
+*   vdd33    termination rail, 3.0-3.6 V
+*   vdd      1.2 V rail of the trim / enable inputs
+*   vss      common ground
+*
+* Structure (design/README.md for the decision note and the sizing):
+*   XSW       main switch from vdd33 (sg13_hv PMOS, source at the rail)
+*   XRB       base rppd resistor, sets the top of the trim range
+*   XS4..XS0  trim switches, each in series with an rppd resistor XR4..XR0;
+*             branch k adds the conductance g * 2^k, so the branch current
+*             falls monotonically with the code
+*   XLS_EN, XLS4..XLS0  LV-to-HV level shifters (1.2 V inputs to 3.3 V gates)
+*
+* mm_en      1 draws mismatch (monte_carlo sections), 0 forces every
+*            instance to its nominal point (parameter check)
+
+.subckt usb2_fs_rpu dp rpu_en t4 t3 t2 t1 t0 vdd33 vdd vss
++ mm_en=1
+
+* ---- main switch: source at the rail, gate low when rpu_en is high --------
+XSW nsw gsw vdd33 vdd33 sg13_hv_pmos w=800u l=0.45u ng=80 m=1 mm_ok={mm_en}
+
+* ---- base resistor: 1800 ohm, the top of the trim range -----------------
+XRB nsw dp vss rppd w=1.5u l=10.16u m=1 mm_ok={mm_en}
+
+* ---- trim branches: binary-weighted conductance, 7.085 uS per LSB --------
+* R_k = 1 / (g * 2^k) with the switch sized so its on-resistance stays near
+* one percent of the resistor it selects.
+XR4 nr4 dp vss rppd w=1.5u l=50.82u m=1 mm_ok={mm_en}
+XS4 nr4 gs4 nsw vdd33 sg13_hv_pmos w=60u l=0.45u ng=6 m=1 mm_ok={mm_en}
+XR3 nr3 dp vss rppd w=1.5u l=101.9u m=1 mm_ok={mm_en}
+XS3 nr3 gs3 nsw vdd33 sg13_hv_pmos w=30u l=0.45u ng=3 m=1 mm_ok={mm_en}
+XR2 nr2 dp vss rppd w=1.5u l=204.1u m=1 mm_ok={mm_en}
+XS2 nr2 gs2 nsw vdd33 sg13_hv_pmos w=15u l=0.45u ng=2 m=1 mm_ok={mm_en}
+XR1 nr1 dp vss rppd w=1.5u l=408.5u m=1 mm_ok={mm_en}
+XS1 nr1 gs1 nsw vdd33 sg13_hv_pmos w=8u  l=0.45u ng=1 m=1 mm_ok={mm_en}
+XR0T nr0 dp vss rppd w=1.5u l=817.2u m=1 mm_ok={mm_en}
+XS0 nr0 gs0 nsw vdd33 sg13_hv_pmos w=4u  l=0.45u ng=1 m=1 mm_ok={mm_en}
+
+* ---- level shifters: a follows in at 3.3 V levels, b is its complement -----
+XLS_EN rpu_en a_en gsw vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+XLS4  t4 a4 gs4 vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+XLS3  t3 a3 gs3 vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+XLS2  t2 a2 gs2 vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+XLS1  t1 a1 gs1 vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+XLS0  t0 a0 gs0 vdd33 vdd vss usb2_fs_rpu_lvlshev mm_en={mm_en}
+.ends
+
+* usb2_fs_rpu_lvlshev: balanced (cross-coupled, ratioed) LV-to-HV shifter,
+* the topology of usb2_fs_lvlshev in usb2_fs_tx.spice (copied so each design
+* netlist stays self-contained). a follows in, b is its complement. The 2 um
+* pull-up pair is what lets the 12 um NMOS win the ratioed fight at a 1.2 V
+* input; with the LV rail absent both outputs rise to vdd33, so every switch
+* rests off.
+.subckt usb2_fs_rpu_lvlshev in a b vdd33 vdd vss mm_en=1
+XLP inb in vdd vdd sg13_lv_pmos w=1.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XLN inb in vss vss sg13_lv_nmos w=0.5u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XHN1 b   in  vss vss sg13_hv_nmos w=12u l=0.45u ng=6 m=1 mm_ok={mm_en}
+XHN2 a   inb vss vss sg13_hv_nmos w=12u l=0.45u ng=6 m=1 mm_ok={mm_en}
+XHP1 a   b   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+.ends

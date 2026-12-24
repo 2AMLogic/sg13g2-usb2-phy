@@ -7,11 +7,11 @@ extension points (``FAMILIES`` plus per-corner ``sections``) and never forks
 the generic grid arithmetic.
 
 Corner sections follow ``harness.corners.FAMILIES`` = ``("moslv", "moshv",
-"res")``: one IHP ``.lib`` section per family, in that order. The five
-classic MOS corners carry the typical resistor section, because the 45-point
-grid of ``spec/target-spec.md`` ("Analog corners") is five MOS sections x
-three temperatures x three supply pairs; the resistor corners are separate,
-additional corners.
+"res")``: one IHP ``.lib`` section per family, in that order. Every MOS
+section meets every resistor section: fifteen dies. The five with the
+typical resistor section are the 45-point grid of ``spec/target-spec.md``
+("Analog corners": five MOS sections x three temperatures x three supply
+pairs); a resistor-dependent row such as ATTACH is graded on all fifteen.
 
 Rails: the harness's one swept supply ``vdd_val`` is VDD33. Its mandated
 window is the USB 3.0-3.6 V transceiver range, not the generic +/-10 %, so
@@ -24,6 +24,7 @@ window is the USB 3.0-3.6 V transceiver range, not the generic +/-10 %, so
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from harness.corners import (
     CORNERS,
@@ -48,13 +49,12 @@ OSDI_LIBS: tuple[str, ...] = (
 )
 
 _MOS: tuple[str, ...] = ("tt", "ff", "ss", "fs", "sf")
+_RES: tuple[str, ...] = ("bcs", "typ", "wcs")
+RES_SECTIONS: tuple[str, ...] = tuple(f"res_{res}" for res in _RES)
 
-_RESISTOR_CORNERS: tuple[tuple[str, str, str], ...] = (
-    ("tt_res_bcs", "tt", "bcs"),
-    ("tt_res_wcs", "tt", "wcs"),
-    ("ss_res_wcs", "ss", "wcs"),
-    ("ff_res_bcs", "ff", "bcs"),
-)
+#: The opposing rail extremes of the qualification grid, as (VDD33, VDD) V:
+#: additional to the mandated pairs, which derive VDD from VDD33.
+OPPOSING_RAILS_V: tuple[tuple[float, float], ...] = ((3.0, 1.32), (3.6, 1.08))
 
 #: The mandated (VDD33, VDD) pairs of the ratified grid, in rail order.
 RAIL_PAIRS_V: tuple[tuple[float, float], ...] = (
@@ -63,18 +63,65 @@ RAIL_PAIRS_V: tuple[tuple[float, float], ...] = (
 
 
 
+def die_name(mos: str, res: str) -> str:
+    """The corner name of one MOS / resistor die (``res_typ`` is the bare MOS name)."""
+    return mos if res == "typ" else f"{mos}_res_{res}"
+
+
 def register_corners() -> None:
-    """Install the SG13G2 corners into ``harness.corners`` (idempotent)."""
-    for name in _MOS:
-        section = f"mos_{name}"
-        CORNERS[name] = Corner(
-            name, (section, section, "res_typ"), f"{section} MOS / res_typ"
-        )
-    for name, mos, res in _RESISTOR_CORNERS:
-        section = f"mos_{mos}"
-        CORNERS[name] = Corner(
-            name, (section, section, f"res_{res}"), f"{section} MOS / res_{res}"
-        )
+    """Install the SG13G2 corners into ``harness.corners`` (idempotent).
+
+    Every MOS section meets every resistor section: fifteen dies, the five
+    classic ones (``res_typ``) and ten resistor corners. A resistor-dependent
+    row such as ATTACH is graded on all fifteen.
+    """
+    for mos in _MOS:
+        for res in _RES:
+            name = die_name(mos, res)
+            section = f"mos_{mos}"
+            CORNERS[name] = Corner(
+                name, (section, section, f"res_{res}"), f"{section} MOS / res_{res}"
+            )
+
+
+def dies() -> list[Corner]:
+    """The fifteen MOS x resistor corners in a stable order."""
+    return [CORNERS[die_name(mos, res)] for mos in _MOS for res in _RES]
+
+
+def resistor_sheets(pdk) -> dict[str, dict[str, float]]:
+    """Sheet resistances of the resistor sections the decks load.
+
+    ``{section: {"rppd": ohm/sq, "rhigh": ohm/sq}}`` for ``res_bcs``,
+    ``res_typ`` and ``res_wcs``, read from ``cornerRES.lib`` of the installed
+    PDK so a record can state the resistor values a run actually used. The
+    PDK's copies disagree on ``rhigh`` (the pinned commit and release 0.3.0
+    differ by ten points of corner spread); ``rppd`` is the same in both.
+    """
+    path = Path(pdk.path) / MODELS_DIR / FAMILY_LIBS["res"]
+    sections: dict[str, dict[str, float]] = {}
+    current = None
+    for raw in path.read_text().splitlines():
+        fields = raw.split("*", 1)[0].split()
+        if not fields:
+            continue
+        keyword = fields[0].lower()
+        if keyword == ".lib":
+            current = fields[1].lower()
+            if current in RES_SECTIONS:
+                sections[current] = {}
+        elif keyword == ".endl":
+            current = None
+        elif keyword == ".param" and current in RES_SECTIONS:
+            # One assignment per line: ``.param rsh_rppd = 260.0``.
+            name, _, value = " ".join(fields[1:]).partition("=")
+            name = name.strip().lower()
+            if name in ("rsh_rppd", "rsh_rhigh"):
+                sections[current][name[4:]] = float(value)
+    missing = [name for name in RES_SECTIONS if set(sections.get(name, ())) != {"rppd", "rhigh"}]
+    if missing:
+        raise ValueError(f"{path}: no rsh_rppd / rsh_rhigh in section(s) {', '.join(missing)}")
+    return sections
 
 
 def mismatch_corner(corner: Corner) -> Corner:
@@ -140,10 +187,15 @@ __all__ = [
     "FAMILY_LIBS",
     "MODELS_DIR",
     "OSDI_LIBS",
+    "OPPOSING_RAILS_V",
     "RAIL_PAIRS_V",
+    "RES_SECTIONS",
+    "die_name",
+    "dies",
     "lib_sections",
     "lv_rail_v",
     "mismatch_corner",
     "osdi_lines",
     "register_corners",
+    "resistor_sheets",
 ]

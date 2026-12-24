@@ -1,0 +1,61 @@
+* Frozen netlist snapshot for record 20261224-173427-7db060c
+* sha256     : 5cdedca62d27a273ba4b864f31542205153e745032cce0cbd27b4126ebcabcd7
+* This is a verbatim copy taken at record time. Do not edit.
+* tb_rpu_attach.spice -- ATTACH bench for design/usb2_fs_rpu.spice
+*
+* One deck holds every state of one die at one operating point:
+*   1. enabled branch sweep: D+ forced 0 V to the termination rail in 0.05 V
+*      steps, rpu_en high, the calibrated code on t4..t0
+*   2. disabled sweep: rpu_en low, D+ forced 0 to 3.6 V in 0.1 V steps
+*   3. one transient: D+ is forced to 3.6 V, rpu_en drops, the rails fall to
+*      0 V and ramp back (sequencing), D+ is forced to 0 V, and at t_en the
+*      pad is released into the charge-check load as rpu_en rises: the 15 kOhm
+*      host pull-down with c_dp, the capacitance of row RX-CAP's 2.5 us check
+*      (50 pF macro boundary, 25 pF clamps and package, 75 pF cable, 150 pF
+*      host/hub input)
+*   4. small-signal capacitance at D+ (DUT pin only), released then attached
+*
+* The DC value of each source is what the DC and AC analyses see; the PWL
+* drives only the transient. Every PWL starts at its source's DC value: when
+* a DC point needs ngspice's transient operating-point fallback, that
+* fallback evaluates the PWL at t = 0, and a PWL that started elsewhere
+* returned the wrong state (rails at 0 V) as if it were the sweep point. D+
+* is forced through a voltage-controlled switch so the transient can
+* release it into the load.
+*
+* vdd_lv, the 1.2 V rail of the enable and trim inputs, is the manifest's
+* parameter: VDD paired with VDD33 by default, or the opposing-rail override
+* a campaign passes per point.
+* The trim bits are a piecewise-linear decode of the swept code node:
+* exact at every integer code and flat there, so an operating point that
+* settles a hair off the integer still reads the right code (floor() read
+* one code low at some points). The switch gate drives are written with
+* every sweep so the extractor can check the setting actually reached.
+.param t_en=2.2u
+.param r_host=15k
+.param c_dp=300p
+.param dp_max=3.6
+.param dp_step=0.05
+
+V33   vdd33 0 DC {vdd_val} PWL(0 {vdd_val} 300n {vdd_val} 400n 0 1200n {vdd_val} 10u {vdd_val})
+VDDLV vdd   0 DC {vdd_lv} PWL(0 {vdd_lv} 300n {vdd_lv} 400n 0 1200n {vdd_lv} 10u {vdd_lv})
+XDUT  dutdp rpu_en t4 t3 t2 t1 t0 vdd33 vdd 0 usb2_fs_rpu mm_en={mm_en}
+VSENSE2 dp dutdp 0
+
+Ven_raw en_p 0 DC {vdd_lv} PWL(0 {vdd_lv} 150n {vdd_lv} 160n 0 {t_en} 0 {t_en+10n} {vdd_lv} 10u {vdd_lv})
+Een rpu_en 0 en_p 0 1
+VCODE code 0 DC {rpu_code}
+Bt4 t4 0 V={vdd_lv*pwl(v(code), 0, 0, 15, 0, 16, 1, 31, 1)}
+Bt3 t3 0 V={vdd_lv*pwl(v(code), 0, 0, 7, 0, 8, 1, 15, 1, 16, 0, 23, 0, 24, 1, 31, 1)}
+Bt2 t2 0 V={vdd_lv*pwl(v(code), 0, 0, 3, 0, 4, 1, 7, 1, 8, 0, 11, 0, 12, 1, 15, 1, 16, 0, 19, 0, 20, 1, 23, 1, 24, 0, 27, 0, 28, 1, 31, 1)}
+Bt1 t1 0 V={vdd_lv*pwl(v(code), 0, 0, 1, 0, 2, 1, 3, 1, 4, 0, 5, 0, 6, 1, 7, 1, 8, 0, 9, 0, 10, 1, 11, 1, 12, 0, 13, 0, 14, 1, 15, 1, 16, 0, 17, 0, 18, 1, 19, 1, 20, 0, 21, 0, 22, 1, 23, 1, 24, 0, 25, 0, 26, 1, 27, 1, 28, 0, 29, 0, 30, 1, 31, 1)}
+Bt0 t0 0 V={vdd_lv*pwl(v(code), 0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1, 6, 0, 7, 1, 8, 0, 9, 1, 10, 0, 11, 1, 12, 0, 13, 1, 14, 0, 15, 1, 16, 0, 17, 1, 18, 0, 19, 1, 20, 0, 21, 1, 22, 0, 23, 1, 24, 0, 25, 1, 26, 0, 27, 1, 28, 0, 29, 1, 30, 0, 31, 1)}
+
+VDP   dpf 0 DC 0 PWL(0 0 100n {dp_max} 1700n {dp_max} 1710n 0 10u 0)
+IAC   0 dp 0 AC 1u
+VCTL  swc 0 DC 1.2 PWL(0 1.2 {t_en} 1.2 {t_en+1n} 0 10u 0)
+SWS   dp dpf swc 0 swclose
+VLOAD dpl 0 0
+RLOAD dp dpl {r_host}
+CLOAD dp dpl {c_dp}
+.model swclose sw(ron=1m roff=1e9 vt=0.6 vh=0.1)
