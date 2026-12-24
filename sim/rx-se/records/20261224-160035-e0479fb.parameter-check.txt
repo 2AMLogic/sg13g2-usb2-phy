@@ -1,0 +1,47 @@
+vt_p_rise_o0                 pvt       1.55  mismatch-disabled       1.55
+vt_p_fall_o0                 pvt       1.37  mismatch-disabled       1.37
+rxlo_p_0v8_rise_o0           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_p_2v0_rise_o0           pvt          1  mismatch-disabled          1
+rxlo_p_0v8_fall_o0           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_p_2v0_fall_o0           pvt          1  mismatch-disabled          1
+vt_p_rise_o1                 pvt       1.55  mismatch-disabled       1.55
+vt_p_fall_o1                 pvt       1.37  mismatch-disabled       1.37
+rxlo_p_0v8_rise_o1           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_p_2v0_rise_o1           pvt          1  mismatch-disabled          1
+rxlo_p_0v8_fall_o1           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_p_2v0_fall_o1           pvt          1  mismatch-disabled          1
+rxse0_p_frac                 pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_j_p_frac                pvt          1  mismatch-disabled          1
+wake_k_p_frac                pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_se0_p_frac              pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_j2_p_frac               pvt          1  mismatch-disabled          1
+seq_partial_p_min_frac       pvt          1  mismatch-disabled          1
+seq_p_final_frac             pvt          1  mismatch-disabled          1
+vt_m_rise_o0                 pvt       1.55  mismatch-disabled       1.55
+vt_m_fall_o0                 pvt       1.37  mismatch-disabled       1.37
+rxlo_m_0v8_rise_o0           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_m_2v0_rise_o0           pvt          1  mismatch-disabled          1
+rxlo_m_0v8_fall_o0           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_m_2v0_fall_o0           pvt          1  mismatch-disabled          1
+vt_m_rise_o1                 pvt       1.55  mismatch-disabled       1.55
+vt_m_fall_o1                 pvt       1.37  mismatch-disabled       1.37
+rxlo_m_0v8_rise_o1           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_m_2v0_rise_o1           pvt          1  mismatch-disabled          1
+rxlo_m_0v8_fall_o1           pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+rxhi_m_2v0_fall_o1           pvt          1  mismatch-disabled          1
+rxse0_m_frac                 pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_j_m_frac                pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_k_m_frac                pvt          1  mismatch-disabled          1
+wake_se0_m_frac              pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+wake_j2_m_frac               pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+seq_partial_m_min_frac       pvt          1  mismatch-disabled          1
+seq_m_final_frac             pvt 5.1601e-08  mismatch-disabled 5.1601e-08
+i33_j                        pvt   2.06e-10  mismatch-disabled   2.06e-10  (leakage, reported)
+i33_k                        pvt   1.22e-12  mismatch-disabled   1.22e-12  (leakage, reported)
+i33_se0                      pvt   1.14e-12  mismatch-disabled   1.14e-12  (leakage, reported)
+ivdd_j                       pvt   2.63e-10  mismatch-disabled   2.63e-10  (leakage, reported)
+ivdd_k                       pvt   2.63e-10  mismatch-disabled   2.63e-10  (leakage, reported)
+ivdd_se0                     pvt   2.64e-10  mismatch-disabled   2.64e-10  (leakage, reported)
+model sections: mos_tt mos_tt res_typ (pvt) and their *_mismatch twins (check), mm_en 1 / 0
+Enabled draws: seeds 20001 and 20002: rising trip 1.570 V vs 1.570 V; largest transfer-curve gap 0.122 V (must exceed 0.1)
+PARAMETER CHECK: PASS

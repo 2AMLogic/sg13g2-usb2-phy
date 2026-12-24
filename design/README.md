@@ -1,9 +1,9 @@
 # design
 
 Transistor-level schematics (xschem) and the netlists the `sim/` records were
-taken on. The xschem capture of the TX, RX and pull-up slices is not drawn yet: the
-committed SPICE subcircuits below are the simulated source of every record,
-and the schematic sheets are a follow-up (see "Open items").
+taken on. The xschem capture of the TX, receiver and pull-up slices is not drawn yet:
+the committed SPICE subcircuits below are the simulated source of every
+record, and the schematic sheets are a follow-up (see "Open items").
 
 ## SG13G2 USB 2.0 Full-Speed line driver — `usb2_fs_tx.spice`
 
@@ -102,7 +102,114 @@ assumes:
 Row SUP stays open on this evidence; the assembled pad-ring path (IF-PAD) is
 not owned here.
 
+## SG13G2 USB 2.0 Full-Speed single-ended receivers — `usb2_fs_rx_se.spice`
+
+Status: schematic-level simulation only (no layout, no extraction).
+
+### Pin map (spec rows IF-RX and IF-PAD)
+
+| Pin | Domain | Role |
+|---|---|---|
+| `dp`, `dm` | 3.3 V `sg13_hv`, pad side | D+ and D− pads; they drive gates only |
+| `rx_dp`, `rx_dm` | 1.2 V `sg13_lv` outputs referenced to `vss` | Non-inverting: a high pad gives a high `rx_dp` / `rx_dm`; both low is SE0 |
+| `vdd33`, `vdd`, `vss` | supplies | 3.0–3.6 V analog rail, 1.08–1.32 V digital rail, common ground |
+
+The leaf has no `suspend_en` pin. Row IF-CTRL asks `suspend_en` to disable
+the transmitter and the *active* receiver bias while single-ended sensing is
+retained; these receivers carry no bias to disable, so nothing in them
+changes between active and suspend, and the PHY's `suspend_en` has no path
+into the cell. Instance parameters `mm_en` (1 draws mismatch, 0 forces every
+instance to its nominal point) and `n_scale` (multiplies the input NMOS
+width; the negative control of the mismatch campaign) exist for the
+Monte-Carlo checks; a production instance leaves them at their defaults.
+
+### Blocks
+
+| Block | Instances | What it does |
+|---|---|---|
+| `usb2_fs_rx_se_chan` | `XCH_P`, `XCH_M` | One receiver channel: an HV Schmitt trigger on `vdd33` (`XN1`/`XP1` input inverter, `XNF`/`XPF` feedback devices gated by the restored output phase `st`, `XN2`/`XP2` restoring it), an HV-device inverter on the 1.2 V rail that translates the result down (`XSN`/`XSP`), and an `sg13_lv` latch and output buffer (`XKN`, `XKP`, `XK`, `XON`, `XOP`). |
+
+Both channels are identical, so the D+ / D− threshold offset is mismatch
+only.
+
+### Thresholds and hysteresis
+
+With `st` low, `XPF` is on: the pad must rise until `XN1` sinks more than
+`XP1` and `XPF` together before the first-stage output `a` falls. With `st`
+high, `XNF` is on: the pad must fall until `XP1` sources more than `XN1` and
+`XNF` before `a` rises. The rising and falling trip voltages differ by the
+hysteresis; both are recorded at half the output rail and must lie inside
+the 0.8 V / 2.0 V window of row RX-SE over the grid. The spec sets no
+minimum hysteresis, so the benches report it and gate nothing on it.
+
+### Level translation
+
+`XSN` / `XSP` form an inverter on the 1.2 V rail built from `sg13_hv`
+devices: their gates take the full `vdd33` swing of `a`, and their drain
+`al` never leaves the 1.2 V rail, so no `sg13_lv` gate sees more than `vdd`.
+`XSP` is driven with only |V_GS| = `vdd` (1.08 V at the low rail), so it is
+wide and `XKN` / `XK` latch `al` once it has crossed `XKN`'s threshold:
+the weak pull-up only starts the rise, the latch completes it. When `a`
+goes high, `XSN` (|V_GS| = `vdd33`) overcomes the latch's keeper `XK` and
+pulls `al` low.
+
+### Transistor sizing
+
+| Devices | Size | Why |
+|---|---|---|
+| `XN1` (input NMOS) | 1.0 µm / 0.45 µm | With `XP1`, sets the centre of the trip window near 1.45 V at 3.3 V. |
+| `XP1` (input PMOS) | 2.0 µm / 0.45 µm | Twice the NMOS width: the HV PMOS is the weaker device per micron, so this balances the pair. |
+| `XNF`, `XPF` (feedback) | 0.3 µm / 1.35 µm, 0.45 µm / 1.35 µm | Long-channel devices about a fifth of the input pair's strength, inside the model's valid 0.3–10 µm width range; they set about 0.18 V of hysteresis. |
+| `XN2`, `XP2` (restore `st`) | 1.0 / 2.0 µm, 0.45 µm | Same ratio as the input pair, so `st` switches where `a` has already decided. |
+| `XSN`, `XSP` (translator) | 2.0 µm and 10 µm, 0.45 µm | The NMOS has full `vdd33` gate drive; the PMOS has 1.08–1.32 V, hence five times the width. |
+| `XKN` / `XKP`, `XON` / `XOP` | 0.5 / 1.0 µm and 1.0 / 2.0 µm, 0.13 µm | `sg13_lv` inverter and output buffer. |
+| `XK` (keeper) | 0.5 µm / 0.50 µm | Long-channel keeper: far weaker than `XSN`, strong enough to hold `al`. |
+
+### Operating states
+
+| State | What the cell does |
+|---|---|
+| Active | Complementary paths only; the sole current beyond leakage is the crowbar current of a transition. |
+| Suspend (`suspend_en` at the PHY) | Identical to active: the cell has no bias to remove, so resume K and reset SE0 reach `rx_dp` / `rx_dm` as in active operation. |
+| Power-up, both rails from zero | Until `vdd33` passes the HV logic's threshold region (about 0.6–1 V) the outputs are high; a low pad then drives its output low. With the bus bias of an attached device the pads sit at J, so the outputs settle at (`rx_dp`, `rx_dm`) = (1, 0). |
+| Partial rail: `vdd` present, `vdd33` at zero | Both translators see `a` at zero, so both outputs are high: the digital partition reads SE1, which is not a legal line state and raises no attach, reset or packet event (`rtl/sg13g2_usb_utmi_phy.v` decodes SE1 as LineState 11 only). |
+
+### Receiver stress topology
+
+The pad-facing `sg13_hv` devices are the input pair `XN1` / `XP1` of each
+channel. The pad drives their gates only: no pad-facing drain, no pad-facing
+junction, no DC path from the pad into either rail. That is the topology
+that bounds the receiver's terminal stress: every pad-facing terminal
+voltage is the pad voltage itself or the pad referred to `vdd33` or to `a`.
+A 3.6 V pad therefore puts 3.6 V on the input NMOS gate (`V_GS`, and `V_GD`
+while `a` is low) and 3.6 V of `V_GD` on the input PMOS when `a` is low,
+above the 3.3 V maximum the HV model quotes; with `vdd33` at zero and the
+pad at 3.6 V the PMOS also sees 3.6 V of `V_DS`. These excesses are
+recorded as failures under `sim/rx-se-stress/`; bounding them at the pad is
+the integrator's connector-path protection (IF-PAD), not this leaf. The
+translator devices `XSN` / `XSP` are not pad-facing: their gates are driven
+by `a`, whose swing is `vdd33`.
+
 ## Recorded results
+
+The single-ended receivers are recorded under `sim/rx-se/` and
+`sim/rx-se-stress/`; the line driver under `sim/tx-*/`.
+
+At TT / 25 °C / 3.3 V the single-ended receivers pass the RX-SE bench on
+both pads: rising and falling trip voltages of 1.55 V and 1.37 V (hysteresis
+0.18 V), valid levels at 0.8 V and 2.0 V, both outputs low at SE0, resume K
+and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
+J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-162205-9059168.md)
+The mismatch-disabled unit reproduces that point and two enabled seeds move
+its transfer curve. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
+The 45-point grid, the opposing-rail record and the 400-seed populations are
+not recorded: the fleet refused every launch on 2026-12-24.
+[Pending records](../sim/rx-se/README.md#recorded-results)
+
+The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
+input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
+the HV model's 3.3 V, at VDD33 = 3.3 V and at 3.0 V. Row SUP stays open on
+this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-161244-279df8d.md)
 
 The corrected TT / 25 °C / 3.3 V line-drive run passes TX-DC, TX-Z and
 TX-EDGE at this point. On both pads, VOH/VOL are 3.2922/0.0814 V under
@@ -291,6 +398,9 @@ The opposing rail extremes and the mismatch populations are fleet runs too;
 
 - Rise/fall matching over temperature (24 / 45 points pass): a
   temperature-stable per-side ramp bias.
+- A pad-facing receiver input that bounds the gate stress of a pad above
+  VDD33: the pad-facing `sg13_hv` gates see the pad voltage itself (see the
+  receiver stress section below).
 
 - xschem sheets for the three subcircuits (the netlist is the source today).
 - A pad-facing topology that bounds the released-state stress: a cascoded

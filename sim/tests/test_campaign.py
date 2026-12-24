@@ -19,10 +19,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
-from harness.testbench import freeze, load
+from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
 from sg13g2.corners import register_corners
+from sg13g2.deck import dut_path, load
 from sg13g2.pdk import find_sg13g2_pdk
 
 
@@ -54,7 +55,7 @@ def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -
 #: silently drop it. The TX benches and rpu-attach print a terminal-stress
 #: value; rpu-cal derives the resistance at code 0 from its waveforms.
 REPORT_ONLY = {
-    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd",
+    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max",
     "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms",
 }
 
@@ -165,7 +166,13 @@ class CampaignTests(unittest.TestCase):
             root = Path(tmp)
             experiment = root / "tx-line-drive"
             shutil.copytree(source / "testbench", experiment / "testbench")
-            dut = root / campaign.DUT_PATH.name
+            dut = root / "usb2_fs_tx.spice"
+            # The manifest names the design the bench simulates; here a copy
+            # that can be edited while the staged deck runs.
+            manifest_path = experiment / "testbench" / "tb.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["dut"] = str(dut)
+            manifest_path.write_text(json.dumps(manifest))
             original = (nominal / dut.name).read_bytes()
             modified = original.replace(b"0.77u*rser_scale", b"1.54u*rser_scale")
             self.assertNotEqual(original, modified)
@@ -186,7 +193,6 @@ class CampaignTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
                  patch.object(campaign, "SIM_DIR", root), \
-                 patch.object(campaign, "DUT_PATH", dut), \
                  patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
                  patch.object(campaign, "run_klt", side_effect=submit), \
                  redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -290,7 +296,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
+            (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
             campaign.export_metrics(bundle, tb.experiment, reversed(results))
             populations = [{"binding": group} for group in groups]
             campaign.resolve_bindings(populations, bundle)
@@ -329,7 +335,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
+            (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
             path = campaign.export_metrics(bundle, tb.experiment, results)
             with path.open() as handle:
                 self.assertTrue(all(row["verdict"] == "pass" for row in csv.DictReader(handle)))
@@ -358,9 +364,9 @@ class ReceiverCampaignTests(unittest.TestCase):
     """Per-experiment DUT selection, the VDD override and the RX binding."""
 
     def test_each_experiment_stages_its_own_dut_and_parameters(self):
-        self.assertEqual(campaign.dut_path("tx-off").name, "usb2_fs_tx.spice")
-        self.assertEqual(campaign.dut_path("rx-mismatch").name, "usb2_fs_rx.spice")
-        self.assertEqual(campaign.dut_path("rpu-attach").name, "usb2_fs_rpu.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "tx-off")).name, "usb2_fs_tx.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "rx-mismatch")).name, "usb2_fs_rx.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "rpu-attach")).name, "usb2_fs_rpu.spice")
         pdk = SharedFixtureTests.PDK
         expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",),
                         "rpu-cal": ("mm_en=1",)}
@@ -371,8 +377,8 @@ class ReceiverCampaignTests(unittest.TestCase):
                 decks = Path(tmp) / "decks"
                 campaign.write_decks(tb, pdk, [point], decks, style="klt")
                 deck = (decks / f"{point.corner_id}.spice").read_text()
-                self.assertIn(f'.include "{campaign.dut_path(experiment).name}"', deck)
-                self.assertTrue((decks / campaign.dut_path(experiment).name).is_file())
+                self.assertIn(f'.include "{dut_path(load(campaign.SIM_DIR / experiment)).name}"', deck)
+                self.assertTrue((decks / dut_path(load(campaign.SIM_DIR / experiment)).name).is_file())
                 for parameter in parameters:
                     self.assertIn(f".param {parameter}\n", deck)
                 for other in {"rser_scale", "ramp_scale", "vos_mv"} - {p.split("=")[0] for p in parameters}:
@@ -381,9 +387,9 @@ class ReceiverCampaignTests(unittest.TestCase):
     def test_lv_rail_override_reaches_every_deck_without_touching_the_grid(self):
         tb = load(campaign.SIM_DIR / "rx-diff")
         points = campaign.build_points(tb, ["tt"], [25], [3.0])
-        params = campaign.lv_rail_override(points, 1.32)
+        params = campaign.lv_rail_override(tb, points, 1.32)
         self.assertEqual(params, {points[0].corner_id: {"vdd_lv": "1.32"}})
-        self.assertEqual(campaign.lv_rail_override(points, None), {})
+        self.assertEqual(campaign.lv_rail_override(tb, points, None), {})
         with TemporaryDirectory() as tmp:
             deck_dir = Path(tmp) / "decks"
             campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
@@ -392,6 +398,19 @@ class ReceiverCampaignTests(unittest.TestCase):
             self.assertIn(".param vdd_lv=1.32\n", deck)
             self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
             self.assertIn(".param vdd_val=3.0\n", deck)
+
+    def test_lv_rail_override_is_refused_by_a_bench_without_the_parameter(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        points = campaign.build_points(tb, ["tt"], [25], [3.0])
+        for flags in ({"lv_rail": 1.32}, {"lv_rails": {3.0: 1.32}}):
+            with self.subTest(flags=flags), self.assertRaisesRegex(campaign.CampaignError, "would not reach the deck"):
+                campaign.run("tx-line-drive", backend="local", points=points, no_write=True, **flags)
+
+    def test_superseding_a_population_needs_one_label_and_a_reason(self):
+        config = campaign.SIM_DIR / "rx-se" / "campaign.json"
+        for kwargs in ({"supersede_reason": "why"}, {"label": "nominal"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(campaign.CampaignError, "replaces one record"):
+                campaign.mismatch("rx-se", config, backend="local", no_write=True, supersedes="old", **kwargs)
 
     def test_negative_control_is_per_experiment(self):
         self.assertEqual(campaign.negative_control("tx-mismatch", scale=1.6), {"rser_scale": "1.6"})
@@ -412,7 +431,7 @@ class ReceiverCampaignTests(unittest.TestCase):
             bundle = root / "bundle"
             bundle.mkdir()
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.dut_path("rx-diff").name).write_bytes(campaign.dut_path("rx-diff").read_bytes())
+            (bundle / dut_path(load(campaign.SIM_DIR / "rx-diff")).name).write_bytes(dut_path(load(campaign.SIM_DIR / "rx-diff")).read_bytes())
             campaign.export_metrics(bundle, "rx-diff", reversed(results))
             population = [{"binding": "RX-DIFF"}]
             campaign.resolve_bindings(population, bundle, "rx-diff")
@@ -588,7 +607,7 @@ class PullUpCampaignTests(unittest.TestCase):
         self.assertEqual([p.corner_id for p in points], ["tt_25c_3.00v", "ss_25c_3.00v"])
         self.assertEqual(params, {"tt_25c_3.00v": {"rpu_code": 16}, "ss_25c_3.00v": {"rpu_code": 25}})
         for point in points:
-            params[point.corner_id].update(campaign.lv_rail_override([point], 1.32)[point.corner_id])
+            params[point.corner_id].update(campaign.lv_rail_override(tb, [point], 1.32)[point.corner_id])
         with TemporaryDirectory() as tmp:
             deck_dir = Path(tmp) / "decks"
             campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)

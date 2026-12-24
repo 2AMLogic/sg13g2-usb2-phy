@@ -1,0 +1,31 @@
+* Frozen netlist snapshot for record 20261224-155829-e0479fb
+* sha256     : d044e484379cde14b6095ebc302e4e5d47e5a04e7fb23e75f9b94bdcd711dcb8
+* This is a verbatim copy taken at record time. Do not edit.
+* tb_rx_stress.spice -- terminal-stress bench for design/usb2_fs_rx_se.spice
+*
+* Each pad is forced 0 to 3.6 V and back by an ideal source with the other
+* pad at 0 V (receive, including the 3.6 V pad at VDD33 = 3.0 V of the grid),
+* then both pads are held at 3.6 V while VDD33 and VDD ramp from zero
+* (rail sequencing from the discharged state, VDD first: 500 to 600 ns is
+* VDD at its rail with VDD33 still at zero). The idle pad states (J, K, SE0) are points of the forced
+* sweep, so the sweep extrema bound them.
+*
+* The ramps record the pad, the first-stage output both pad-facing drains
+* share, and VDD33, so the extractor derives every terminal voltage.
+.param vdd_lv='vdd_lv_ovr >= 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+.param pad_max=3.6
+
+V33R v33r 0 DC {vdd_val} PWL(0 0 600n 0 1000n {vdd_val} 1.4u {vdd_val})
+VDDR vddr 0 DC {vdd_lv} PWL(0 0 100n 0 500n {vdd_lv} 1.4u {vdd_lv})
+VS33 vdd33 v33r 0
+VSLV vdd   vddr 0
+XDUT padp padm rxp rxm vdd33 vdd 0 usb2_fs_rx_se
++ mm_en={mm_en} n_scale={n_scale}
+
+* Each pad is a gain on a 1 V reference (altered per analysis) so the DC
+* sweeps and the held 3.6 V both see exact voltages whatever VDD33 is.
+VONE one 0 1
+Edp  padp_d 0 one 0 0
+Edm  padm_d 0 one 0 0
+Vdp  padp padp_d PWL(0 0 1.4u 0)
+Vdm  padm padm_d PWL(0 0 1.4u 0)

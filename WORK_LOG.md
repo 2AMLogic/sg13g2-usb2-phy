@@ -12,6 +12,9 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-24
 
+- **PR #41**: Design the SG13G2 single-ended Schmitt receivers and their benches
+- **PR #39**: rx: RX-DIFF binding mismatch population and its parameter check
+- **Issue #6** (closed): Design and characterize the SG13G2 single-ended Schmitt receivers for USB SE0
 - **PR #38**: rx: RX-DIFF 45-point grid record from the fleet and the remaining receiver evidence
 - **PR #37**: rx: SG13G2 wide-common-mode differential receiver, RX-DIFF bench and nominal record
 - **PR #36**: rtl: protocol limits across clock, jitter, turnaround and bus reset (#31)

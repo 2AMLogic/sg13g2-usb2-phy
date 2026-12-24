@@ -1,22 +1,22 @@
 # sim
 
-Analog testbenches and append-only ngspice evidence for the SG13G2 blocks.
-The generic mechanics live in `harness/` (the sim-harness-core scaffold:
+Analog testbenches and append-only ngspice evidence for the SG13G2 blocks
+(line driver and single-ended receivers). The generic mechanics live in `harness/` (the sim-harness-core scaffold:
 manifests, the PVT grid, deck composition, record minting); the SG13G2 layer
 this repository owns lives in `sg13g2/` and is shared by every bench:
 
 | Module | Role |
 |---|---|
 | `sg13g2/corners.py` | IHP-Open-PDK corner families (`cornerMOSlv.lib`, `cornerMOShv.lib`, `cornerRES.lib`), the corner-matched `*_mismatch` twins, the mandated rail pairs and the OSDI model list. |
-| `sg13g2/deck.py` | Deck composition for `klt sim`: three per-family `.lib` lines, `pre_osdi` control lines and `$PDK_ROOT` spelling for the fleet's deck transport. Reuses the harness's reserved-name checks. |
+| `sg13g2/deck.py` | Deck composition for `klt sim`: three per-family `.lib` lines, `pre_osdi` control lines and `$PDK_ROOT` spelling for the fleet's deck transport. Reuses the harness's reserved-name checks. A manifest names the design it simulates with a top-level `dut` key (absent means the transmitter); the DUT instance parameters and the negative-control parameter follow from that design. |
 | `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
 | `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
 | `sg13g2/rx.py` | RX-DIFF sensitivity extraction (trip points to the 1 mV step, valid-level fractions), propagation delay and the suspend / stress summaries of the printed operating points. |
-| `sg13g2/campaign.py` | `run` (one experiment's PVT grid), `mismatch` (seeded populations) and `attach` (the ATTACH campaign: calibrate each die, hold its code, grade every point): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
+| `sg13g2/campaign.py` | `run` (one experiment's PVT grid, with an optional LV-rail override, `--lv-rail` or `--lv-rails`, for the opposing rail extremes) and `mismatch` (seeded populations) and `attach` (the ATTACH campaign: calibrate each die, hold its code, grade every point): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
 | `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep, the fixed-trim calibration and the per-die gate. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
-| `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. |
-| `tests/test_extract.py` | Synthetic-trace tests of the extractor and the gates. |
+| `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. The single-ended receivers use `sg13g2/rx_parameter_check.py`. |
+| `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
 
 ## Configuration this slice owns
 
@@ -48,7 +48,8 @@ matrix.
 
 VDD is derived from `vdd_val` in every bench fragment
 (`sg13g2.corners.lv_rail_v`); the `rx-*` benches take it from the manifest's
-`params.vdd_lv` expression instead, which is what `--lv-rail` overrides: the three mandated (VDD33, VDD) pairs are
+`params.vdd_lv` expression (`rx-diff`, `rx-mismatch`) or from `vdd_lv_ovr`
+(`rx-se*`) instead, which is what `--lv-rail` / `--lv-rails` override: the three mandated (VDD33, VDD) pairs are
 (3.0, 1.08), (3.3, 1.20) and (3.6, 1.32) V, a linear map that saturates at
 the 1.08–1.32 V VDD window edge. Anything outside that grid is a separate
 stress record that says so:
@@ -57,7 +58,7 @@ stress record that says so:
 |---|---|---|
 | The 45-point grid | the default axes of a bench manifest | the bench's main record |
 | Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
-| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`) on an `rx-*` bench; `campaign attach` runs both crossings for `rpu-attach`. The manifest's `vdd_lv` is the per-point override the campaign fills | a separate record per crossing, labelled a subset. The `tx-*` fragments still derive VDD from VDD33 inside the fragment and cannot take the override |
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | on an `rx-*` bench, `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither | a separate record, labelled a subset. The `tx-*` fragments still derive VDD from VDD33 inside the fragment and cannot take the override | `campaign attach` runs both crossings for `rpu-attach`, whose manifest declares `vdd_lv`.
 | Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
 
 ## Benches
@@ -69,6 +70,8 @@ stress record that says so:
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
 | `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |
+| `rx-se/` | RX-SE, IF-RX, the single-ended part of IF-CTRL / BUS-SUSP / PWR-SUSP | each pad ramped up and down with the other low and high, SE0, resume K and reset SE0, idle rail current, power-up and partial-rail output state (`design/usb2_fs_rx_se.spice`) |
+| `rx-se-stress/` | SUP (single-ended receivers) | each pad forced 0 to 3.6 V and back, and both pads at 3.6 V during rail sequencing; terminal stress of the pad-facing devices |
 | `rpu-cal/` | ATTACH calibration | the declared condition (25 °C, 3.3 V / 1.2 V, D+ at 0 V), trim code swept 0 → 31, both setting extremes swept in D+ |
 | `rpu-attach/` | ATTACH, terminal stress in enabled, disabled and sequencing states, D+ capacitance, control current | enabled D+ sweep 0 V to the rail, disabled D+ sweep 0 to 3.6 V, rail sequencing with a 3.6 V pad, attach into 15 kΩ ∥ 50 pF |
 
@@ -110,10 +113,16 @@ python3 -m sg13g2.campaign run rx-diff --supplies 3.0 --lv-rail 1.32 --subset-re
 python3 -m sg13g2.campaign mismatch rx-mismatch --config rx-mismatch/campaign.json --binding-grid rx-diff/corners/<grid-record>
 python3 -m sg13g2.campaign mismatch rx-mismatch --config rx-mismatch/campaign.negative-control.json --offset-mv 220   # negative control: must FAIL
 python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
-python3 -m unittest tests.test_extract
+python3 -m sg13g2.campaign run rx-se                                                   # 45-point grid, fleet, writes a record
+python3 -m sg13g2.campaign run rx-se --supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08 --subset-reason "..."   # opposing rail extremes
+python3 -m sg13g2.campaign mismatch rx-se --config rx-se/campaign.json --label nominal
+python3 -m sg13g2.campaign mismatch rx-se --config rx-se/campaign.negative-control.json --scale 0.25   # negative control: must FAIL
+python3 -m sg13g2.campaign run rx-se-stress
+python3 -m sg13g2.campaign run rx-se --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
+python3 -m unittest discover -s tests
 ```
 
-Recorded and disposable runs use the same electrical limit checks and exit nonzero on a limit violation, simulation error, or duplicate, missing or unexpected simulator result ID. Binding-population selection is documented in `tx-mismatch/README.md`.
+Recorded and disposable runs use the same electrical limit checks and exit nonzero on a limit violation, simulation error, or duplicate, missing or unexpected simulator result ID. Binding-population selection is documented in `tx-mismatch/README.md` and `rx-se/README.md`; the receiver circuits depend on no resistor, so the resistor corners do not apply to them.
 A run whose points fall short of the 45-point grid needs `--subset-reason`.
 `--supersedes <record-id>` links a corrected record to the one it replaces.
 
@@ -128,7 +137,7 @@ Under `sim/<experiment>/`:
 | `corners/<record-id>/<corner-id>.spice`, `.log` | the exact deck each point ran and its raw ngspice stdout |
 | `corners/<record-id>/<corner-id>/` | the unit's declared waveform files (`wrdata`), gzip-compressed, for runs of up to 100 points |
 | `corners/<record-id>/_batch/` | the `klt sim` request, its report envelope and the submission transcript |
-| `corners/<record-id>/<dut>.spice` | the DUT netlist the decks included (`usb2_fs_tx.spice` for `tx-*`, `usb2_fs_rx.spice` for `rx-*`, `usb2_fs_rpu.spice` for `rpu-*`) |
+| `corners/<record-id>/<dut>.spice` | the design netlist the decks included (`usb2_fs_tx.spice` for `tx-*`, `usb2_fs_rx.spice` for `rx-diff` / `rx-mismatch`, `usb2_fs_rx_se.spice` for `rx-se*`, `usb2_fs_rpu.spice` for `rpu-*`) |
 | `_build/` | scratch (git-ignored) |
 
 `_batch/units/` and `_batch/decks/` duplicate the two per-point copies
@@ -141,7 +150,7 @@ fleet's job identity and engine version.
 ## Replaying a record
 
 Each record names its deck, log and bundle. To replay one point, copy its
-`<corner-id>.spice` next to `corners/<record-id>/usb2_fs_tx.spice` and the
+`<corner-id>.spice` next to the design netlist in `corners/<record-id>/` and the
 experiment's `netlist-snapshots/<record-id>.spice` renamed to the fragment
 name the deck includes, set `PDK_ROOT`, and run `ngspice -b` there, or
 re-run the campaign with the same corner, temperature and supply and
