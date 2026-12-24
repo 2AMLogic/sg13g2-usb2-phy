@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_LIMITS
-from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample
+from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
 from tests.test_rx import unit
 
 PVT = {name: 1.0 for name in LINE_DRIVE_LIMITS}
@@ -238,6 +238,60 @@ class RxParameterCheckCliTests(unittest.TestCase):
             (check / "stdout.bin").write_text("\n".join(lines) + "\n")
             report = self.assert_fails_without_writing(root, pvt, check)
             self.assertIn("FAIL: i33_act:", report)
+
+    def test_population_spread_can_show_the_perturbation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            spread = root / "population"
+            spread.mkdir()
+            (spread / "metrics.csv").write_text(
+                "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                "ss_s1_27c,ok,pass,-5.0,5.0\nss_s2_27c,ok,pass,3.0,9.0\nss_s3_27c,failed,error,,\n")
+            code, report, target = self.run_check(root, pvt, check)
+            self.assertEqual(code, 0, report)
+            self.assertNotIn("spread", report)
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 0)
+            self.assertIn("trip-point spread: trip_hi_mv_max 8 mV, trip_lo_mv_max 4 mV", stdout.getvalue())
+            (spread / "metrics.csv").write_text("corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                                                "ss_s1_27c,ok,pass,5.0,5.0\nss_s2_27c,ok,pass,5.0,5.0\n")
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 1)
+            self.assertIn("FAIL: population_spread", stdout.getvalue())
+
+    def test_population_across_pvt_points_cannot_show_the_perturbation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            mixed = root / "population"
+            mixed.mkdir()
+            for second, reason in (("ss_s2_125c", "several PVT points"), ("ss_27c", "not a seeded unit")):
+                with self.subTest(second=second):
+                    (mixed / "metrics.csv").write_text(
+                        "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                        f"ss_s1_27c,ok,pass,-5.0,5.0\n{second},ok,pass,3.0,9.0\n")
+                    stdout = StringIO()
+                    with redirect_stdout(stdout):
+                        self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(mixed)]), 1)
+                    self.assertIn(reason, stdout.getvalue())
+
+    def test_committed_layout_compares_every_metric(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            expected = rx_metrics(check)
+            for unit_dir in (pvt, check):
+                (unit_dir / "stdout.bin").rename(root / (unit_dir.name + ".log"))
+            self.assertEqual(sorted(expected), sorted(RX_CHECK_METRICS))
+            self.assertEqual(rx_metrics(check), expected)
+            code, report, _ = self.run_check(root, pvt, check)
+            self.assertEqual(code, 0, report)
+            (root / "check.log").unlink()
+            report = self.assert_fails_without_writing(root / "gone", pvt, check)
+            self.assertIn("no stdout.bin or check.log", report)
 
     def test_identical_draws_fail_the_perturbation_check(self):
         with TemporaryDirectory() as tmp:

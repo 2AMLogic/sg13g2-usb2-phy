@@ -283,14 +283,44 @@ RX_PERTURBATION_FLOOR_MV = 1e-4
 
 def rx_metrics(unit: Path) -> dict[str, float]:
     """The RX-DIFF metrics of one unit: printed operating points plus files."""
-    from sg13g2.rx import extract_rx_diff
+    from sg13g2.rx import extract_rx_diff, unit_stdout
 
+    unit = Path(unit)
+    stdout = unit_stdout(unit)
+    if stdout is None:
+        raise FileNotFoundError(f"{unit}: no stdout.bin or {unit.name}.log")
     metrics = extract_rx_diff(unit)
-    metrics.update(parse_measurements((unit / "stdout.bin").read_text(errors="replace")))
+    metrics.update(parse_measurements(stdout.read_text(errors="replace")))
     return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
 
 
-def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws) -> tuple[bool, list[str]]:
+def population_spread(bundle: Path) -> dict[str, float]:
+    """Trip-point spread of a mismatch population's ``metrics.csv``.
+
+    The rows must be seeds of one PVT point (``<section>_s<seed>_<temp>_<vdd>``);
+    otherwise the spread could come from PVT rather than from mismatch.
+    """
+    import csv
+
+    with (Path(bundle) / "metrics.csv").open(newline="") as handle:
+        rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
+    points = set()
+    for row in rows:
+        point, seeded = re.subn(r"_s\d+_", "_", row["corner_id"])
+        if seeded != 1:
+            raise ValueError(f"population row {row['corner_id']} is not a seeded unit")
+        points.add(point)
+    if len(points) > 1:
+        raise ValueError(f"population spans several PVT points: {', '.join(sorted(points))}")
+    out = {}
+    for name in ("trip_hi_mv_max", "trip_lo_mv_max"):
+        values = [float(row[name]) for row in rows if row.get(name)]
+        if values:
+            out[name] = max(values) - min(values)
+    return out
+
+
+def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path | None = None) -> tuple[bool, list[str]]:
     """Mismatch-disabled RX unit against its PVT unit; ``draws`` are two
     enabled seeds that must differ.
 
@@ -318,6 +348,13 @@ def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws) -> tuple[bool, l
             if not gaps or max(gaps.values()) <= RX_PERTURBATION_FLOOR_MV:
                 disagreements.append(("seed_perturbation", RX_PERTURBATION_FLOOR_MV,
                                       max(gaps.values()) if gaps else float("nan"), 0.0))
+        if population is not None:
+            spread = population_spread(population)
+            lines.append("Population " + Path(population).name + " trip-point spread: "
+                         + ", ".join(f"{name} {gap:.3g} mV" for name, gap in spread.items()))
+            if not spread or max(spread.values()) <= RX_PERTURBATION_FLOOR_MV:
+                disagreements.append(("population_spread", RX_PERTURBATION_FLOOR_MV,
+                                      max(spread.values()) if spread else float("nan"), 0.0))
         lines += [f"FAIL: {name}: PVT {reference:.5g} vs mismatch-disabled {value:.5g} (allowed gap {allowed:.3g})"
                   for name, reference, value, allowed in disagreements]
         ok = not disagreements
@@ -337,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
                         help="unit directories of two enabled mismatch seeds")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
+    parser.add_argument("--population", type=Path,
+                        help="with --rx: a mismatch population bundle whose metrics.csv rows are seeds "
+                             "of one PVT point and must show a trip-point spread")
     parser.add_argument("--rx", action="store_true",
                         help="RX-DIFF form: PVT_UNIT CHECK_UNIT are rx-diff / rx-mismatch unit directories, "
                              "--draws are two enabled seeds, CHECK_LOG is ignored (pass '-')")
@@ -346,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.rx:
         # The verdict, not the report text, sets the exit code and decides
         # whether anything enters the append-only evidence tree.
-        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws)
+        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws, args.population)
         print("\n".join(report))
         if ok and args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
