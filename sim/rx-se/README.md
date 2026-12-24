@@ -83,7 +83,7 @@ Recorded on this host (single units, `--backend local`): the nominal point,
 the mismatch-disabled unit and two enabled seeds at TT / 25 °C / 3.3 V, all
 on IHP-Open-PDK 0.3.0 and ngspice 47.
 
-- [Nominal, 20261224-160030-e0479fb](records/20261224-160030-e0479fb.md):
+- [Nominal, 20261224-162205-9059168](records/20261224-162205-9059168.md):
   **pass**. On both pads and with the other pad low or high, the rising trip
   voltage is 1.55 V and the falling trip voltage 1.37 V (hysteresis 0.18 V).
   The output is a valid low at 0.8 V and a valid high at 2.0 V on both ramp
@@ -94,16 +94,21 @@ on IHP-Open-PDK 0.3.0 and ngspice 47.
   carries 200 µA at J and 2.2 mA at K and SE0 and is excluded. With VDD at
   its rail and VDD33 at zero both outputs are high (SE1), and both rails
   settled in idle J give (`rx_dp`, `rx_dm`) = (1, 0).
-- [Parameter check, 20261224-160035-e0479fb](records/20261224-160035-e0479fb.md)
-  with [its comparison](records/20261224-160035-e0479fb.parameter-check.txt):
+- [Parameter check, 20261224-162210-9059168](records/20261224-162210-9059168.md)
+  with [its comparison](records/20261224-162210-9059168.parameter-check.txt):
   the mismatch sections with mismatch disabled reproduce the nominal unit's
-  every graded metric, and the enabled seeds [20001](records/20261224-160040-e0479fb.md)
-  and [20002](records/20261224-160045-e0479fb.md) (both **pass**) move the
+  every graded metric, and the enabled seeds [20001](records/20261224-162215-9059168.md)
+  and [20002](records/20261224-162219-9059168.md) (both **pass**) move the
   first-stage transfer curve by 0.122 V and the rising trip to 1.57 V. This
   check is at the nominal corner; the binding-corner check waits for the grid.
-- An earlier nominal record, [20261224-145156-648e9c5](records/20261224-145156-648e9c5.md),
-  was taken before the ramps also recorded the first-stage output; its
-  electrical results are identical.
+- Superseded records, all kept: `20261224-160030-e0479fb`,
+  `20261224-160035-e0479fb`, `20261224-160040-e0479fb`,
+  `20261224-160045-e0479fb` and the earlier nominal
+  [20261224-145156-648e9c5](records/20261224-145156-648e9c5.md) (taken before
+  the ramps also recorded the first-stage output). Their Stimulus text gives a
+  0.01 V step, a 1.5 µs conditioning time and a 100–1000 ns rail schedule; the
+  decks they ran used 0.02 V, 500 ns and 10.1–11 µs. Their electrical results
+  stand.
 
 **Not recorded: the fleet refused every launch.** The 45-point grid, the
 opposing-rail extremes and the 400-seed populations were submitted repeatedly
