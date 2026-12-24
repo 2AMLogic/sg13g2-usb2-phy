@@ -558,6 +558,7 @@ def negative_control(experiment: str, scale: float = 1.0, offset_mv: float = 0.0
 def mismatch(
     experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
     offset_mv: float = 0.0, label: str = "", binding_grid: Path | None = None,
+    supersedes: str = "", supersede_reason: str = "",
 ) -> int:
     """Monte-Carlo populations of ``config_path`` through the same gate.
 
@@ -576,6 +577,8 @@ def mismatch(
     populations = [p for p in config["populations"] if not label or p["label"] == label]
     if not populations:
         raise CampaignError(f"unknown population label {label!r}")
+    if supersedes and (len(populations) != 1 or not supersede_reason.strip()):
+        raise CampaignError("--supersedes replaces one record: select one population with --label and give --supersede-reason")
     if binding_grid is not None and any("binding" in p for p in populations):
         resolve_bindings(populations, binding_grid, experiment)
     if any("corner" not in p for p in populations):
@@ -602,7 +605,9 @@ def mismatch(
         control = negative_control(experiment, scale, offset_mv)
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
-            subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
+            subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid"
+            + (f"; supersedes {supersedes}: {supersede_reason.strip()}" if supersedes else ""),
+            supersedes=supersedes,
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
                    f"seeds {first}..{first + count - 1}, mm_en {mm_en}, "
                    + ", ".join(f"{k} {v}" for k, v in control.items())],
@@ -659,7 +664,9 @@ def main(argv: list[str] | None = None) -> int:
     p_mc.add_argument("--offset-mv", type=float, default=0.0, help="negative control (rx-diff): input-referred offset in mV in series with D-")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
     p_mc.add_argument("--binding-grid", type=Path, help="completed corners/<record-id> bundle of this bench's 45-point grid")
-    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid))
+    p_mc.add_argument("--supersedes", default="", help="record id this population replaces (needs --label)")
+    p_mc.add_argument("--supersede-reason", default="")
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid, supersedes=a.supersedes, supersede_reason=a.supersede_reason))
     args = parser.parse_args(argv)
     try:
         return args.func(args)

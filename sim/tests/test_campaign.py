@@ -374,6 +374,12 @@ class ReceiverCampaignTests(unittest.TestCase):
             with self.subTest(flags=flags), self.assertRaisesRegex(campaign.CampaignError, "would not reach the deck"):
                 campaign.run("tx-line-drive", backend="local", points=points, no_write=True, **flags)
 
+    def test_superseding_a_population_needs_one_label_and_a_reason(self):
+        config = campaign.SIM_DIR / "rx-se" / "campaign.json"
+        for kwargs in ({"supersede_reason": "why"}, {"label": "nominal"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(campaign.CampaignError, "replaces one record"):
+                campaign.mismatch("rx-se", config, backend="local", no_write=True, supersedes="old", **kwargs)
+
     def test_negative_control_is_per_experiment(self):
         self.assertEqual(campaign.negative_control("tx-mismatch", scale=1.6), {"rser_scale": "1.6"})
         self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
