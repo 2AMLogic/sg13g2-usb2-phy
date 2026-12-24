@@ -462,6 +462,8 @@ def binding_margin(group, metrics, limits=None):
                 # Fig. 7-4 excess already expressed as a fraction of current.
                 scale = 1 if group == "TX-DC" or limit == 0 else abs(limit)
                 margins.append((gap / scale, name, bound))
+    if not margins:
+        raise CampaignError(f"binding group {group!r} names no metric of this bench")
     return min(margins)
 
 

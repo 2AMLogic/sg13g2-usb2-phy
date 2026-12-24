@@ -20,7 +20,7 @@ from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze, load
 from sg13g2 import campaign
-from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS
+from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
 from sg13g2.pdk import find_sg13g2_pdk
 
 
@@ -322,6 +322,72 @@ class CampaignTests(unittest.TestCase):
             for pop, point, metric in zip(populations, (points[2], points[3]),
                                           ("reversal_frac_max", "iv_hi_p_excess")):
                 self.assertIn(f"{point.corner_id}, {metric} max", pop["source"])
+
+
+class ReceiverCampaignTests(unittest.TestCase):
+    """Per-experiment DUT selection, the VDD override and the RX binding."""
+
+    def test_each_experiment_stages_its_own_dut_and_parameters(self):
+        self.assertEqual(campaign.dut_path("tx-off").name, "usb2_fs_tx.spice")
+        self.assertEqual(campaign.dut_path("rx-mismatch").name, "usb2_fs_rx.spice")
+        pdk = SharedFixtureTests.PDK
+        expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",)}
+        for experiment, parameters in expectations.items():
+            tb = load(campaign.SIM_DIR / experiment)
+            point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+            with TemporaryDirectory() as tmp, self.subTest(experiment=experiment):
+                decks = Path(tmp) / "decks"
+                campaign.write_decks(tb, pdk, [point], decks, style="klt")
+                deck = (decks / f"{point.corner_id}.spice").read_text()
+                self.assertIn(f'.include "{campaign.dut_path(experiment).name}"', deck)
+                self.assertTrue((decks / campaign.dut_path(experiment).name).is_file())
+                for parameter in parameters:
+                    self.assertIn(f".param {parameter}\n", deck)
+                other = "vos_mv" if experiment == "tx-off" else "rser_scale"
+                self.assertNotIn(f".param {other}=", deck)
+
+    def test_lv_rail_override_reaches_every_deck_without_touching_the_grid(self):
+        tb = load(campaign.SIM_DIR / "rx-diff")
+        points = campaign.build_points(tb, ["tt"], [25], [3.0])
+        params = campaign.lv_rail_override(points, 1.32)
+        self.assertEqual(params, {points[0].corner_id: {"vdd_lv": "1.32"}})
+        self.assertEqual(campaign.lv_rail_override(points, None), {})
+        with TemporaryDirectory() as tmp:
+            deck_dir = Path(tmp) / "decks"
+            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            deck = (deck_dir / f"{points[0].corner_id}.spice").read_text()
+            # The override replaces the manifest's VDD-from-VDD33 expression.
+            self.assertIn(".param vdd_lv=1.32\n", deck)
+            self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
+            self.assertIn(".param vdd_val=3.0\n", deck)
+
+    def test_negative_control_is_per_experiment(self):
+        self.assertEqual(campaign.negative_control("tx-mismatch", scale=1.6), {"rser_scale": "1.6"})
+        self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
+        self.assertEqual(campaign.negative_control("rx-mismatch"), {"vos_mv": "0.0"})
+
+    def test_rx_binding_selects_the_worst_trip_point(self):
+        tb = load(campaign.SIM_DIR / "rx-diff")
+        points = campaign.build_points(tb, None, None, None)
+        metrics = {name: (limits["min"] if "min" in limits else limits["max"] - 10.0)
+                   for name, limits in RX_DIFF_LIMITS.items()}
+        metrics.update(trip_hi_mv_max=-5.0, trip_lo_mv_max=5.0, v_hi_frac_min=1.0, v_lo_frac_max=0.0)
+        results = [PointResult(point, "ok", dict(metrics)) for point in points]
+        results[7].measurements["trip_lo_mv_max"] = 12.0
+        results[19].measurements["trip_hi_mv_max"] = 30.0
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp)
+            freeze(tb, bundle / "_batch/frozen")
+            (bundle / campaign.dut_path("rx-diff").name).write_bytes(campaign.dut_path("rx-diff").read_bytes())
+            campaign.export_metrics(bundle, "rx-diff", reversed(results))
+            population = [{"binding": "RX-DIFF"}]
+            campaign.resolve_bindings(population, bundle, "rx-diff")
+            self.assertEqual((population[0]["corner"], population[0]["temp_c"], population[0]["vdd33"]),
+                             (points[19].corner.name, points[19].temp_c, points[19].vdd))
+            self.assertIn(f"{points[19].corner_id}, trip_hi_mv_max max", population[0]["source"])
+            # A TX group cannot be resolved against an RX grid.
+            with self.assertRaisesRegex(campaign.CampaignError, "names no metric"):
+                campaign.resolve_bindings([{"binding": "TX-DC"}], bundle, "rx-diff")
 
 
 class SharedFixtureTests(unittest.TestCase):
