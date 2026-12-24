@@ -14,8 +14,11 @@
 // ignored. The qualified pair feeds the vendored bit synchronizer, which owns
 // a two-flop synchronizer on each clock edge.
 //
-// Not implemented here, tracked by the protocol regression and synthesis
-// issues: the response-turnaround guard time and TX abort on bus reset.
+// Packet start is gated here (FS-FRAME, IF-BYTE): no packet starts while
+// one is being received, and the next start waits RESPONSE_GUARD_CYCLES
+// after reception ends, which keeps an immediate reply at least two
+// response bit times past the incoming EOP. Bus reset aborts the packet in
+// flight and releases the driver (BUS-RESET).
 `default_nettype none
 
 module sg13g2_usb_utmi_phy #(
@@ -160,7 +163,8 @@ module sg13g2_usb_utmi_phy #(
     // The framer drops rx_active when it raises rx_error on an abort.
     // Extend the controller-facing active window by one cycle on that edge
     // so the controller can sample the error. Clean EOP timing and internal
-    // framing still follow rx_active directly.
+    // framing still follow rx_active directly. The same register marks the
+    // cycle reception ends for the response guard below.
     reg rx_active_prev;
     always @(posedge clk_48m or negedge rst_n_48m) begin
         if (!rst_n_48m) rx_active_prev <= 1'b0;
@@ -224,6 +228,27 @@ module sg13g2_usb_utmi_phy #(
 
     assign rpu_en = attach_sync[1];
 
+    // ---- response guard (FS-FRAME) ----
+    // The wire's EOP SE0->J precedes the cycle rx_active falls by two or
+    // three reference periods, and the accepted reply byte needs one more
+    // edge before its SYNC launches. Four periods after reception ends put
+    // the outgoing SOP at least nine periods, 2.25 bit times, after that
+    // edge (the row requires two), and an immediate offer reaches SOP
+    // within nine periods of the edge that first samples it (the
+    // allocation in "Response turnaround" is ten).
+    localparam integer RESPONSE_GUARD_CYCLES = 4;
+    // The counter is sized from the value, so changing it cannot truncate it.
+    localparam integer GUARD_WIDTH = (RESPONSE_GUARD_CYCLES > 0)
+                                   ? $clog2(RESPONSE_GUARD_CYCLES + 1) : 1;
+    reg [GUARD_WIDTH-1:0] guard_cnt;
+    wire rx_done = rx_active_prev && !rx_active;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m)            guard_cnt <= 0;
+        else if (rx_done)          guard_cnt <= RESPONSE_GUARD_CYCLES[GUARD_WIDTH-1:0];
+        else if (guard_cnt != 0)    guard_cnt <= guard_cnt - 1'b1;
+    end
+    wire guard_over = (guard_cnt == 0) && !rx_active;
+
     // ---- transmit path ----
     wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
 
@@ -231,7 +256,8 @@ module sg13g2_usb_utmi_phy #(
     sg13g2_usb_tx_serializer u_tx_serializer (
         .clk           (clk_48m),
         .rst_n         (rst_n_48m),
-        .start_allowed (se_sample_valid[1] && idle_j && !suspend_latch),
+        .start_allowed (se_sample_valid[1] && idle_j && !suspend_latch && guard_over),
+        .abort         (bus_reset_detected),
         .tx_busy       (tx_busy),
         .TxValid       (TxValid),
         .TxReady       (TxReady),
