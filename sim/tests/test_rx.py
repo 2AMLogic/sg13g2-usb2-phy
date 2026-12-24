@@ -112,9 +112,12 @@ class SensitivityTests(unittest.TestCase):
         metrics = self.metrics(offset_mv=5.0)
         # The ideal trace steps between the 5 and 6 mV samples; the
         # interpolated crossing is reported at the middle of that 1 mV step.
+        # A +5 mV offset costs 5.5 mV of effort for the high decision and
+        # none for the low one, which is already made at dv = 0.
         self.assertAlmostEqual(metrics["trip_hi_mv_max"], 5.5, places=6)
-        self.assertAlmostEqual(metrics["trip_lo_mv_max"], 5.5, places=6)
         self.assertAlmostEqual(metrics["trip_hi_mv_min"], 5.5, places=6)
+        self.assertAlmostEqual(metrics["trip_lo_mv_max"], -5.5, places=6)
+        self.assertAlmostEqual(metrics["trip_lo_mv_maxabs"], 5.5, places=6)
         self.assertLessEqual(metrics["trip_hi_mv_max"] - 5.0, 1.0)
         self.assertLess(metrics["hyst_mv_max"], 1.0)
         self.assertEqual((metrics["v_hi_frac_min"], metrics["v_lo_frac_max"]), (1.0, 0.0))
@@ -125,6 +128,8 @@ class SensitivityTests(unittest.TestCase):
         failures = {f["measurement"]: f for f in evaluate("rx-diff", metrics)}
         self.assertIn("trip_hi_mv_max", failures)
         self.assertGreater(failures["trip_hi_mv_max"]["value"], RX_DIFF_LIMITS["trip_hi_mv_max"]["max"])
+        # The low decision costs nothing here: the offset shows on one side only.
+        self.assertNotIn("trip_lo_mv_max", failures)
         self.assertIn("v_hi_frac_min", failures)
         self.assertLess(failures["v_hi_frac_min"]["value"], 0.7)
 
@@ -203,6 +208,15 @@ class SummaryTests(unittest.TestCase):
 
 
 class DelayTests(unittest.TestCase):
+    def test_step_without_a_midpoint_sample_is_an_error(self):
+        with TemporaryDirectory() as tmp:
+            unit_dir = unit(Path(tmp) / "unit")
+            rows = [line for line in (unit_dir / "rx_tran.txt").read_text().splitlines()
+                    if abs(float(line.split()[3]) - 1.65) > 1e-9]  # drop the D+ = 1.65 V midpoint samples
+            (unit_dir / "rx_tran.txt").write_text("\n".join(rows) + "\n")
+            with self.assertRaisesRegex(MeasurementError, "no sample past its midpoint"):
+                extract_rx_diff(unit_dir)
+
     def test_delay_is_measured_from_the_input_zero_crossing(self):
         with TemporaryDirectory() as tmp:
             unit_dir = unit(Path(tmp) / "unit")

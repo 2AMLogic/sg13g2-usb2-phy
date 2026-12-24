@@ -229,13 +229,15 @@ connector path has stress and recovery evidence (DR-0001).
 ### Recorded results
 
 The nominal TT / 25 °C / 3.3 V / 1.2 V point passes every graded check of
-the `rx-diff` bench. [Nominal record](../sim/rx-diff/records/20261224-134303-8ad6b54.md)
+the `rx-diff` bench. [Nominal record](../sim/rx-diff/records/20261224-140731-c9ec1f9.md)
+(it supersedes the first nominal run, taken before the trip-point metrics
+were defined as signed effort; fixture and design are unchanged)
 
 - **RX-DIFF.** The rising trip point is −5.5 mV at every one of the 18
-  common modes from 0.8 to 2.5 V and the falling one +5.5 mV; hysteresis is
-  below 0.1 µV. At ±200 mV `rx_diff` is within 5 × 10⁻⁸ of the rail, so the
-  worst magnitude needed for either decision is **5.5 mV** of the 200 mV
-  allowed. The mean-common-mode endpoints at full differential — (0.9, 0.7),
+  common modes from 0.8 to 2.5 V and the falling one −5.5 mV: the high
+  decision is already made at zero differential and the low decision needs
+  **5.5 mV**, of the 200 mV allowed. Hysteresis is below 0.1 µV. At ±200 mV
+  `rx_diff` is within 5 × 10⁻⁸ of the rail. The mean-common-mode endpoints at full differential — (0.9, 0.7),
   (0.7, 0.9), (2.6, 2.4) and (2.4, 2.6) V — give valid high and low.
 - **Suspend.** `rx_diff` is below 6 × 10⁻⁸ of VDD for J, K, SE0 and a
   3.6 V / 0 V pair. VDD33 and VDD current are 5 × 10⁻¹³ A and 1.5 × 10⁻¹⁰ A

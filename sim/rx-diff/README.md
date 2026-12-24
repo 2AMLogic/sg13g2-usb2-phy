@@ -35,8 +35,8 @@ pads drive gates only). `rx_diff` sees 25 fF.
 
 | Metric | Definition |
 |---|---|
-| `trip_hi_mv_max` | largest `dv` at which `rx_diff` rises (rising sweep) over the 18 common modes, mV; must be ≤ 200 |
-| `trip_lo_mv_max` | largest magnitude of the falling-sweep trip point, mV; must be ≤ 200 |
+| `trip_hi_mv_max` | largest `dv` needed to reach high (rising sweep), signed, worst over the 18 common modes, mV; must be ≤ 200 |
+| `trip_lo_mv_max` | largest `dv` to give up to reach low (falling sweep), signed, worst over the 18 common modes, mV; must be ≤ 200. Both are effort beyond zero: negative means the decision is already made at `dv` = 0 and the offset shows on the other decision |
 | `trip_*_mv_min`, `trip_*_mv_maxabs`, `hyst_mv_max` | the other trip-point extremes and the largest rising/falling separation at one common mode (reported) |
 | `v_hi_frac_min`, `v_lo_frac_max` | `rx_diff` at `dv` = ±200 mV as a fraction of VDD, worst over the common modes (≥ 0.7, ≤ 0.3) |
 | `ep_*` | the four endpoint operating points as fractions of VDD |

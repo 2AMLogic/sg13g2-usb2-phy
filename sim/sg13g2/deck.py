@@ -36,7 +36,6 @@ from harness.testbench import (
 from sg13g2.corners import MODELS_DIR, lib_sections, osdi_lines
 
 DUT_NETLIST = "usb2_fs_tx.spice"
-RX_DUT_NETLIST = "usb2_fs_rx.spice"
 
 #: Instance parameters every bench passes to its DUT, with their defaults, so
 #: a per-point override (a Monte-Carlo switch, a negative-control scale or

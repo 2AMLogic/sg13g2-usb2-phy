@@ -400,11 +400,11 @@
   "checks": {
     "trip_hi_mv_max": {
       "max": 200.0,
-      "description": "RX-DIFF: rising trip point at or below +200 mV differential at every common mode (0.8 to 2.5 V)"
+      "description": "RX-DIFF: dv above zero needed for a high (signed effort, worst over common mode 0.8 to 2.5 V) at or below 200 mV differential"
     },
     "trip_lo_mv_max": {
       "max": 200.0,
-      "description": "RX-DIFF: falling trip point magnitude at or below 200 mV differential at every common mode"
+      "description": "RX-DIFF: dv below zero needed for a low (signed effort, worst over common mode) at or below 200 mV differential"
     },
     "v_hi_frac_min": {
       "min": 0.7,

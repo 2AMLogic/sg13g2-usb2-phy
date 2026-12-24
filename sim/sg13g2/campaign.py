@@ -71,8 +71,6 @@ SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
 RX_DUT_PATH = REPO_ROOT / "design" / "usb2_fs_rx.spice"
-#: The 1.2 V rail that pairs with each mandated VDD33 (sg13g2.corners.RAIL_PAIRS_V).
-LV_RAIL_FOR_VDD33 = dict(sg_corners.RAIL_PAIRS_V)
 
 
 def dut_path(experiment: str):
@@ -446,12 +444,12 @@ def binding_margin(group, metrics, limits=None):
     prefixes, bounds = BINDING_GROUPS[group]
     limits = LINE_DRIVE_LIMITS if limits is None else limits
     margins = []
-    for name, limits in limits.items():
+    for name, spec in limits.items():
         if not name.startswith(prefixes):
             continue
         for bound in bounds:
-            if bound in limits:
-                limit = limits[bound]
+            if bound in spec:
+                limit = spec[bound]
                 gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
                 # Reversal and envelope excess are nonnegative by definition.
                 # Zero satisfies their ceiling but carries no ranking

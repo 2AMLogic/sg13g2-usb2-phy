@@ -290,31 +290,41 @@ def rx_metrics(unit: Path) -> dict[str, float]:
     return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
 
 
-def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws) -> list[str]:
+def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws) -> tuple[bool, list[str]]:
     """Mismatch-disabled RX unit against its PVT unit; ``draws`` are two
-    enabled seeds that must differ. Returns the report lines; raises
-    ValueError on any disagreement."""
-    pvt, check = rx_metrics(pvt_unit), rx_metrics(check_unit)
-    lines = [f"{'metric':18s} {'pvt':>14s} {'mismatch-disabled':>18s}"]
-    lines += [f"{name:18s} {pvt.get(name, float('nan')):14.6g} {check.get(name, float('nan')):18.6g}"
-              for name in RX_CHECK_METRICS]
-    disagreements = compare(pvt, check, RX_CHECK_METRICS)
-    if draws:
-        first, second = (rx_metrics(unit) for unit in draws)
-        gaps = {name: abs(first[name] - second[name]) for name in first if name.startswith("trip_")
-                and name in second}
-        lines.append("Enabled draws: largest trip-point gap "
-                     + (f"{max(gaps.values()):.3e} mV" if gaps else "none (trip points missing)"))
-        if not gaps or max(gaps.values()) <= RX_PERTURBATION_FLOOR_MV:
-            disagreements.append(("seed_perturbation", RX_PERTURBATION_FLOOR_MV,
-                                  max(gaps.values()) if gaps else float("nan"), 0.0))
-    lines += [f"FAIL: {name}: PVT {reference:.5g} vs mismatch-disabled {value:.5g} (allowed gap {allowed:.3g})"
-              for name, reference, value, allowed in disagreements]
-    lines.append("PARAMETER CHECK: " + ("FAIL" if disagreements else "PASS"))
-    if disagreements:
-        raise ValueError("; ".join(f"{name}: PVT {reference:.5g} vs {value:.5g} (allowed {allowed:.3g})"
-                                   for name, reference, value, allowed in disagreements))
-    return lines
+    enabled seeds that must differ.
+
+    Returns ``(ok, report)``. Any condition that cannot be judged -- a
+    missing or truncated unit, a metric one side does not carry -- is a
+    failure whose report keeps the diagnostic, so the gate never passes on
+    an unreadable input.
+    """
+    lines: list[str] = []
+    ok = False
+    try:
+        pvt, check = rx_metrics(pvt_unit), rx_metrics(check_unit)
+        lines.append(f"{'metric':18s} {'pvt':>14s} {'mismatch-disabled':>18s}")
+        lines += [f"{name:18s} {pvt.get(name, float('nan')):14.6g} {check.get(name, float('nan')):18.6g}"
+                  for name in RX_CHECK_METRICS]
+        disagreements = [(name, float("nan"), float("nan"), 0.0)
+                         for name in RX_CHECK_METRICS if name not in pvt or name not in check]
+        disagreements += compare(pvt, check, RX_CHECK_METRICS)
+        if draws:
+            first, second = (rx_metrics(unit) for unit in draws)
+            gaps = {name: abs(first[name] - second[name]) for name in first if name.startswith("trip_")
+                    and name in second}
+            lines.append("Enabled draws: largest trip-point gap "
+                         + (f"{max(gaps.values()):.3e} mV" if gaps else "none (trip points missing)"))
+            if not gaps or max(gaps.values()) <= RX_PERTURBATION_FLOOR_MV:
+                disagreements.append(("seed_perturbation", RX_PERTURBATION_FLOOR_MV,
+                                      max(gaps.values()) if gaps else float("nan"), 0.0))
+        lines += [f"FAIL: {name}: PVT {reference:.5g} vs mismatch-disabled {value:.5g} (allowed gap {allowed:.3g})"
+                  for name, reference, value, allowed in disagreements]
+        ok = not disagreements
+    except (OSError, EOFError, KeyError, ValueError) as exc:
+        lines.append(f"FAIL: cannot judge the units: {exc}")
+    lines.append("PARAMETER CHECK: " + ("PASS" if ok else "FAIL"))
+    return ok, lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -334,17 +344,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.temp_c is None and not args.rx:
         parser.error("--temp-c is required")
     if args.rx:
-        report: list[str] = []
-        try:
-            report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws)
-        except (OSError, EOFError, KeyError, ValueError) as exc:
-            report = [str(exc)]
+        # The verdict, not the report text, sets the exit code and decides
+        # whether anything enters the append-only evidence tree.
+        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws)
         print("\n".join(report))
-        if args.out is not None and not any(line.startswith("FAIL") for line in report):
+        if ok and args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             with args.out.open("a") as handle:
                 handle.write("\n".join(report) + "\n")
-        return 1 if any(line.startswith(("FAIL", "PARAMETER CHECK: FAIL")) or "vs" in line for line in report) else 0
+        return 0 if ok else 1
     report: list[str] = []
 
     def say(text: str) -> None:

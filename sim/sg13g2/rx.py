@@ -128,12 +128,18 @@ def sensitivity(dv_up, rx_up, vcm, vdd, dv_dn, rx_dn) -> dict[str, float]:
         lows.append(_at(dv_up, rx_up, indices, -FULL_DIFFERENTIAL_V, vdd[indices[0]]))
     for common, indices in dn.items():
         trips_dn.append(_trip(dv_dn, rx_dn, indices, half, False))
+    # Both trip points are signed "effort": the dv beyond zero needed to
+    # force the decision, worst (largest) over the common modes. A negative
+    # value means the decision is already made at dv = 0, i.e. the offset
+    # shows up on the other decision. Symmetric, so the binding selector's
+    # "largest trip-point magnitude" reads the same way on both sides.
     millivolt = 1000.0
+    effort_dn = [-t for t in trips_dn]
     out["trip_hi_mv_max"] = max(trips_up) * millivolt
     out["trip_hi_mv_min"] = min(trips_up) * millivolt
     out["trip_hi_mv_maxabs"] = max(trips_up, key=abs) * millivolt
-    out["trip_lo_mv_max"] = max(abs(t) for t in trips_dn) * millivolt
-    out["trip_lo_mv_min"] = min(trips_dn) * millivolt
+    out["trip_lo_mv_max"] = max(effort_dn) * millivolt
+    out["trip_lo_mv_min"] = min(effort_dn) * millivolt
     out["trip_lo_mv_maxabs"] = max(trips_dn, key=abs) * millivolt
     out["hyst_mv_max"] = max(abs(a - b) for a, b in zip(trips_up, trips_dn)) * millivolt
     out["v_hi_frac_min"] = min(highs)
@@ -176,8 +182,10 @@ def propagation_delays(t_ns, rx, dp, dm, vdd) -> dict[str, float]:
         before, after = diff[start], diff[end]
         if abs(after - before) < 0.1 or start < 2:
             continue
-        crossing = next(k for k in range(start + 1, end + 1)
-                        if (diff[k - 1] - before) * (diff[k] - before) > 0 and diff[k] != diff[k - 1])
+        crossing = next((k for k in range(start + 1, end + 1)
+                         if (diff[k - 1] - before) * (diff[k] - before) > 0 and diff[k] != diff[k - 1]), None)
+        if crossing is None:
+            raise MeasurementError(f"input step at {t_ns[start]:g} ns has no sample past its midpoint")
         fraction = (0.5 * (before + after) - diff[crossing - 1]) / (diff[crossing] - diff[crossing - 1])
         t_in = t_ns[crossing - 1] + fraction * (t_ns[crossing] - t_ns[crossing - 1])
         # The response must arrive before the next input step.
