@@ -24,6 +24,7 @@ from sg13g2.extract import (
     value_at,
     worst_pad_impedance,
 )
+from sg13g2.rpu import attach_time_us, envelope_margin, select_code, sweep_resistance_ohms, to_rail
 
 # Stimulus start, settled sample (ns), bus state, named D+ and D- edges.
 LINE_DRIVE_STATES = (
@@ -164,23 +165,124 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     return out
 
 
+RPU_ATTACH_OUTPUTS: tuple[str, ...] = ("on.txt", "off.txt", "j.txt")
+RPU_CAL_OUTPUTS: tuple[str, ...] = ("cal.txt", "ext0.txt", "ext31.txt")
+#: rpu_en rises 1.5 us into the attach transient (tb_rpu_attach.spice, t_en).
+RPU_T_EN_NS = 2200.0
+RPU_ATTACH_LEVEL_V = 2.0
+
+#: The ATTACH verdict per point: the envelope at every D+ voltage of the
+#: sweep, and 2.0 V on D+ within 2.5 us of the enable (row ATTACH). Every
+#: other metric of the bench is recorded with no limit.
+RPU_ATTACH_LIMITS: dict[str, dict] = {
+    "env_margin_min": {"min": 0.0}, "t_attach_us": {"max": 2.5},
+}
+RPU_CAL_LIMITS: dict[str, dict] = {
+    "cal_min_step_a": {"min": 1e-9},
+}
+
+
+def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
+    """ATTACH metrics from one rpu-attach unit.
+
+    ``on.txt`` is the enabled sweep (D+, branch current, VDD33 current),
+    ``off.txt`` the disabled sweep (D+, pad current, rail currents) and
+    ``j.txt`` the attach transient in nanoseconds (D+, rpu_en, load current,
+    rail currents, VDD33, VDD, pad-forcing source current). Terminal-stress
+    and capacitance metrics are printed by the deck and parsed by the runner.
+    """
+    unit_dir = Path(unit_dir)
+    out: dict[str, float] = {}
+    # Every current is read at VSENSE2, the 0 V source in the DUT's D+ pin, so
+    # the 15 kOhm host load never mixes in; it reads positive into the DUT.
+    swept, (_, rail_v, i_pin_raw, i_rail) = read_wrdata(unit_dir / "on.txt")
+    rail = rail_v[0]
+    dp_v, i_branch = to_rail(swept, [-value for value in i_pin_raw], rail)
+    i_pin = [-value for value in i_pin_raw[:len(dp_v)]]
+    i_rail = list(i_rail[:len(dp_v)])
+    margin, at = envelope_margin(dp_v, i_branch, rail)
+    out["env_margin_min"] = margin
+    out["env_margin_at_v"] = at
+    out["r_eff_ohms"] = sweep_resistance_ohms(dp_v, i_branch, rail)
+    out["i_branch_0v"] = i_branch[0]
+    out["r_0v_ohms"] = rail / i_branch[0]
+    out["rail_v"] = rail
+    # Control current in suspend with attach on, from the DC sweep: the rail
+    # current that is not the pull-up branch, at D+ = rail - 0.3 V (idle J
+    # sits at 0.91 of the rail into the 15 kOhm host pull-down).
+    idle_index = min(range(len(dp_v)), key=lambda k: abs((rail - dp_v[k]) - 0.3))
+    out["i_static_dc"] = out["rail_v"] and (-i_rail[idle_index] + i_pin_raw[idle_index])
+    volts, (_, i_pad, i_33, i_vdd) = read_wrdata(unit_dir / "off.txt")
+    if len(volts) != 37:
+        raise MeasurementError("incomplete disabled sweep")
+    out["leak_off_max"] = max(i_pad)
+    out["leak_off_3v6"] = value_at(volts, i_pad, 3.6)
+    out["backpower_33_3v6"] = value_at(volts, i_33, 3.6)
+    out["ivdd_off_3v6"] = -value_at(volts, i_vdd, 3.6)
+    t, (dp, _, i_load, i_33, i_vdd, v33, vdd, i_pf) = read_wrdata(unit_dir / "j.txt", 1e9)
+    out["t_attach_us"] = attach_time_us(t, dp, RPU_T_EN_NS, RPU_ATTACH_LEVEL_V)
+    out["v_dp_idle"] = dp[-1]
+    out["v33_idle"] = v33[-1]
+    out["vdd_idle"] = vdd[-1]
+    out["i_branch_idle"] = i_load[-1]
+    # Positive source current leaves the rail source into the DUT.
+    out["i33_idle"] = -i_33[-1]
+    out["ivdd_idle"] = -i_vdd[-1]
+    out["i_static_idle"] = out["i33_idle"] - out["i_branch_idle"]
+    before = [index for index, value in enumerate(t) if value < RPU_T_EN_NS]
+    out["seq_leak_max"] = max(i_pf[index] for index in before)
+    out["seq_backpower_33_max"] = max(i_33[index] for index in before)
+    return out
+
+
+def extract_rpu_cal(unit_dir: Path) -> dict[str, float]:
+    """Calibration metrics from one rpu-cal unit: the selected code, the
+    smallest step between codes, and the two setting extremes swept in D+."""
+    unit_dir = Path(unit_dir)
+    _, (codes, i_pin) = read_wrdata(unit_dir / "cal.txt")
+    if [round(code) for code in codes] != list(range(len(codes))):
+        raise MeasurementError("calibration sweep is not the code range 0..31")
+    cal = select_code([-value for value in i_pin])
+    out = {
+        "cal_code": float(cal.code),
+        "cal_i_sel": cal.current_a,
+        "cal_min_step_a": cal.min_step_a,
+        "cal_i_min": cal.i_min_a,
+        "cal_i_max": cal.i_max_a,
+        "cal_monotonic": 1.0 if cal.monotonic else 0.0,
+    }
+    for tag, member in (("code0", "ext0.txt"), ("code31", "ext31.txt")):
+        swept, (_, rail_v, i_pin) = read_wrdata(unit_dir / member)
+        rail = rail_v[0]
+        dp_v, i_branch = to_rail(swept, [-value for value in i_pin], rail)
+        out[f"r_{tag}_ohms"] = sweep_resistance_ohms(dp_v, i_branch, rail)
+        out[f"env_margin_{tag}"] = envelope_margin(dp_v, i_branch, rail)[0]
+    return out
+
+
 EXTRACTORS: dict[str, object] = {
     "tx-line-drive": extract_line_drive,
     "tx-mismatch": extract_line_drive,
     "tx-param-check": extract_line_drive,
     "tx-off": extract_tx_off,
+    "rpu-attach": extract_rpu_attach,
+    "rpu-cal": extract_rpu_cal,
 }
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-line-drive": LINE_DRIVE_OUTPUTS,
     "tx-mismatch": LINE_DRIVE_OUTPUTS,
     "tx-param-check": LINE_DRIVE_OUTPUTS,
     "tx-off": TX_OFF_OUTPUTS,
+    "rpu-attach": RPU_ATTACH_OUTPUTS,
+    "rpu-cal": RPU_CAL_OUTPUTS,
 }
 LIMITS: dict[str, dict] = {
     "tx-line-drive": LINE_DRIVE_LIMITS,
     "tx-mismatch": LINE_DRIVE_LIMITS,
     "tx-param-check": LINE_DRIVE_LIMITS,
     "tx-off": TX_OFF_LIMITS,
+    "rpu-attach": RPU_ATTACH_LIMITS,
+    "rpu-cal": RPU_CAL_LIMITS,
 }
 
 

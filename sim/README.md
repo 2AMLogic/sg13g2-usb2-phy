@@ -12,6 +12,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
 | `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
 | `sg13g2/campaign.py` | `run` (one experiment's PVT grid) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
+| `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep, the fixed-trim calibration and the per-die gate. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
 | `tests/test_extract.py` | Synthetic-trace tests of the extractor and the gates. |
 
@@ -31,6 +32,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 - `harness/corners.py` — the one PDK-specific edit the scaffold asks for:
   `FAMILIES = ("moslv", "moshv", "res")`, the five MOS corners at
   `mos_tt`…`mos_sf` with `res_typ`, and the block's mandated axes.
+- The block layer serves more than one DUT: `sg13g2/deck.py` maps an experiment slug to its design netlist and instance parameters (`tx-` → `usb2_fs_tx.spice`, `rpu-` → `usb2_fs_rpu.spice`), and `sg13g2/corners.py` registers every MOS section against every resistor section (fifteen dies) for the resistor-dependent rows.
 
 ### Rails: the 3.0–3.6 V window versus the generic ±10 %
 
@@ -52,7 +54,7 @@ stress record that says so:
 |---|---|---|
 | The 45-point grid | the default axes of a bench manifest | the bench's main record |
 | Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
-| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | not yet run: the fragments derive VDD from VDD33, so this needs an LV-rail override parameter first | a separate record, labelled a subset, once it exists |
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | `rpu-attach` takes an LV-rail override (`vdd_lv_ovr`) on an alias corner of each die; `campaign attach` adds them automatically | a separate record, labelled a subset (`rpu-attach`) |
 | Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
 
 ## Benches
@@ -62,6 +64,8 @@ stress record that says so:
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
+| `rpu-cal/` | ATTACH calibration | the declared condition (25 °C, 3.3 V / 1.2 V, D+ at 0 V), trim code swept 0 → 31, both setting extremes swept in D+ |
+| `rpu-attach/` | ATTACH, terminal stress in enabled, disabled and sequencing states, D+ capacitance, control current | enabled D+ sweep 0 V to the rail, disabled D+ sweep 0 to 3.6 V, rail sequencing with a 3.6 V pad, attach into 15 kΩ ∥ 50 pF |
 
 Each has its own README with the stimulus and the metric definitions.
 
@@ -91,6 +95,8 @@ source sim/env.sh
 cd sim
 python3 -m sg13g2.campaign run tx-line-drive                    # 45-point grid, fleet, writes a record
 python3 -m sg13g2.campaign run tx-off
+python3 -m sg13g2.campaign attach                                      # ATTACH: calibrate each die, hold the code, 15 dies x 9 points (135) + opposing rails
+python3 -m sg13g2.campaign attach --fixed-code 16 --temps 25 --supplies 3.3 --no-opposing   # negative control: must FAIL
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --label nominal
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.negative-control.json --scale 1.6   # negative control: must FAIL
 python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
@@ -112,7 +118,7 @@ Under `sim/<experiment>/`:
 | `corners/<record-id>/<corner-id>.spice`, `.log` | the exact deck each point ran and its raw ngspice stdout |
 | `corners/<record-id>/<corner-id>/` | the unit's declared waveform files (`wrdata`), gzip-compressed, for runs of up to 100 points |
 | `corners/<record-id>/_batch/` | the `klt sim` request, its report envelope and the submission transcript |
-| `corners/<record-id>/usb2_fs_tx.spice` | the DUT netlist the decks included |
+| `corners/<record-id>/usb2_fs_tx.spice`, `usb2_fs_rpu.spice` | the DUT netlist the decks included |
 | `_build/` | scratch (git-ignored) |
 
 `_batch/units/` and `_batch/decks/` duplicate the two per-point copies

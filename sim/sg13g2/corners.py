@@ -48,13 +48,18 @@ OSDI_LIBS: tuple[str, ...] = (
 )
 
 _MOS: tuple[str, ...] = ("tt", "ff", "ss", "fs", "sf")
+_RES: tuple[str, ...] = ("bcs", "typ", "wcs")
 
+#: Resistor sections of the IHP library, by the PDK's sheet resistances.
 _RESISTOR_CORNERS: tuple[tuple[str, str, str], ...] = (
     ("tt_res_bcs", "tt", "bcs"),
     ("tt_res_wcs", "tt", "wcs"),
     ("ss_res_wcs", "ss", "wcs"),
     ("ff_res_bcs", "ff", "bcs"),
 )
+
+#: The crossing of the LV rail with the swept VDD33, additional to the grid.
+OPPOSING_RAILS_V: tuple[tuple[float, float], ...] = ((3.0, 1.32), (3.6, 1.08))
 
 #: The mandated (VDD33, VDD) pairs of the ratified grid, in rail order.
 RAIL_PAIRS_V: tuple[tuple[float, float], ...] = (
@@ -63,18 +68,42 @@ RAIL_PAIRS_V: tuple[tuple[float, float], ...] = (
 
 
 
+def die_name(mos: str, res: str) -> str:
+    """The corner name of one MOS / resistor die (``res_typ`` is the bare MOS name)."""
+    return mos if res == "typ" else f"{mos}_res_{res}"
+
+
 def register_corners() -> None:
-    """Install the SG13G2 corners into ``harness.corners`` (idempotent)."""
-    for name in _MOS:
-        section = f"mos_{name}"
-        CORNERS[name] = Corner(
-            name, (section, section, "res_typ"), f"{section} MOS / res_typ"
-        )
-    for name, mos, res in _RESISTOR_CORNERS:
-        section = f"mos_{mos}"
-        CORNERS[name] = Corner(
-            name, (section, section, f"res_{res}"), f"{section} MOS / res_{res}"
-        )
+    """Install the SG13G2 corners into ``harness.corners`` (idempotent).
+
+    Every MOS section meets every resistor section: fifteen dies, the five
+    classic ones (``res_typ``) and ten resistor corners. A resistor-dependent
+    row such as ATTACH is graded on all fifteen.
+    """
+    for mos in _MOS:
+        for res in _RES:
+            name = die_name(mos, res)
+            section = f"mos_{mos}"
+            CORNERS[name] = Corner(
+                name, (section, section, f"res_{res}"), f"{section} MOS / res_{res}"
+            )
+
+
+def dies() -> list[Corner]:
+    """The fifteen MOS x resistor corners in a stable order."""
+    return [CORNERS[die_name(mos, res)] for mos in _MOS for res in _RES]
+
+
+def opposing_rail_corner(corner: Corner, vdd_lv: float) -> Corner:
+    """An alias of ``corner`` for the opposing rail extreme with VDD ``vdd_lv``.
+
+    The alias carries the die's own sections; only its name differs, so the
+    points of the crossing get artifact ids of their own.
+    """
+    name = f"{corner.name}_lv{vdd_lv:g}"
+    if name not in CORNERS:
+        CORNERS[name] = Corner(name, corner.sections, f"{corner.name} with VDD {vdd_lv:g} V")
+    return CORNERS[name]
 
 
 def mismatch_corner(corner: Corner) -> Corner:
@@ -140,10 +169,14 @@ __all__ = [
     "FAMILY_LIBS",
     "MODELS_DIR",
     "OSDI_LIBS",
+    "OPPOSING_RAILS_V",
     "RAIL_PAIRS_V",
+    "die_name",
+    "dies",
     "lib_sections",
     "lv_rail_v",
     "mismatch_corner",
+    "opposing_rail_corner",
     "osdi_lines",
     "register_corners",
 ]

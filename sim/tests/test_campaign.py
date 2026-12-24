@@ -215,7 +215,8 @@ class CampaignTests(unittest.TestCase):
                     for destination in (None, bundle):
                         result, = campaign.collect(tb, points, [{"id": cid, "status": "pass"}], outdir, destination)
                         self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
-                        self.assertIn("st_p_nd_vds_max", result.missing)
+                        if experiment == "tx-off":
+                            self.assertIn("st_p_nd_vds_max", result.missing)
                         self.assertEqual(result.status, "failed")
                         self.assertEqual(analyze_results(tb, points, [result])["n_ok"], 0)
 

@@ -41,6 +41,30 @@ DUT_NETLIST = "usb2_fs_tx.spice"
 #: reaches the subcircuit instead of being shadowed by its own defaults.
 DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "rser_scale": 1, "ramp_scale": 1}
 
+#: The block layer serves every analog leaf: the DUT netlist and its instance
+#: parameters, by experiment slug prefix (an unknown experiment is the TX).
+DUT_NETLISTS: dict[str, str] = {"tx-": DUT_NETLIST, "rpu-": "usb2_fs_rpu.spice"}
+DUT_PARAMS_BY_PREFIX: dict[str, dict[str, str | float]] = {
+    "tx-": DUT_PARAMS,
+    "rpu-": {"mm_en": 1},
+}
+
+
+def dut_netlist_for(experiment: str) -> str:
+    """The ``design/`` netlist an experiment's decks include."""
+    for prefix, netlist in DUT_NETLISTS.items():
+        if experiment.startswith(prefix):
+            return netlist
+    return DUT_NETLIST
+
+
+def dut_params_for(experiment: str) -> dict[str, str | float]:
+    """The DUT instance parameters an experiment's decks define."""
+    for prefix, params in DUT_PARAMS_BY_PREFIX.items():
+        if experiment.startswith(prefix):
+            return dict(params)
+    return dict(DUT_PARAMS)
+
 #: Prefix of a ``measure`` expression that ngspice does not evaluate: the
 #: bench extractor derives that metric from the unit's waveform files.
 PYTHON_METRIC = "python:"
@@ -99,14 +123,20 @@ def compose_deck(
     seed: int | None = None,
     dut_path=None,
     num_threads: int = 0,
+    dut_netlist: str | None = None,
+    dut_params: dict[str, str | float] | None = None,
 ) -> str:
     """One complete ngspice deck for ``point``.
 
     ``point_params`` are extra top-level ``.param`` lines for this point
     alone (a Monte-Carlo seed, a negative-control scale). ``seed`` adds the
     ``setseed`` / ``reset`` pair that makes the mismatch draws of that deck
-    reproducible.
+    reproducible. ``dut_netlist`` / ``dut_params`` name the DUT an
+    experiment simulates (:func:`dut_netlist_for`, :func:`dut_params_for`);
+    the defaults are the TX.
     """
+    dut_netlist = dut_netlist or DUT_NETLIST
+    dut_params = DUT_PARAMS if dut_params is None else dut_params
     for key in reserved_param_collisions(tb.params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
     validate_fragment_param_ownership(tb)
@@ -123,13 +153,13 @@ def compose_deck(
         f".param vdd_val={point.vdd!r}",
         f".param temp_c={point.temp_c!r}",
     ]
-    for key, value in {**DUT_PARAMS, **tb.params, **point_params}.items():
+    for key, value in {**dut_params, **tb.params, **point_params}.items():
         lines.append(f".param {key}={value}")
     lines += ["", "* ---- IHP-Open-PDK models -------------------------------------------"]
     lines += model_lines(pdk, point, style)
     lines += ["", "* ---- design and testbench ------------------------------------------"]
     if style == "klt":
-        lines += [f'.include "{DUT_NETLIST}"', f'.include "{tb.netlist.name}"']
+        lines += [f'.include "{dut_netlist}"', f'.include "{tb.netlist.name}"']
     else:
         dut = absolute_path(dut_path) if dut_path is not None else None
         if dut is not None:
