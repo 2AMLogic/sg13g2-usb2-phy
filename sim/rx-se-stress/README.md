@@ -21,7 +21,7 @@ output. The pad drives their gates only.
 | `seq_<pad>_<dev>_<term>_max`, `_min` | the same over the rail-sequencing transient |
 | `seq_pad_max`, `seq_vdd33_max`, `seq_vdd_max` | actual pad and rail maxima of the transient; reported |
 
-Terminal voltages are rounded to 1 µV, below the `wrdata` resolution, so a
+Terminal voltages are rounded to 0.1 mV, coarser than the solver noise, so a
 terminal sitting exactly on the limit (V_DS = VDD33 at a 0 V pad) is not
 pushed over it by solver noise. Limits: `cornerMOShv.lib` quotes 3.3 V
 maximum drain-source for `sg13_hv`; the PDK ships no separate gate limit, so
