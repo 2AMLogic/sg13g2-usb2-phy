@@ -13,6 +13,9 @@
     "n_scale": 1,
     "vdd_lv_ovr": -1
   },
+  "options": [
+    "method=gear"
+  ],
   "analyses": [
     "alter @Edp[gain] = 0",
     "alter @Edm[gain] = 0",
@@ -333,7 +336,8 @@
       "Stimulus": "Each pad 0 to 3.6 V and back in 0.01 V steps with the other pad at 0 V and at VDD33, each ramp preceded by 1.5 us at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up: VDD 100-500 ns, VDD33 600-1000 ns.",
       "Trip definition": "Pad voltage where rx crosses half of VDD on a monotone ramp, linear interpolation; the output at 0.8 V and 2.0 V is read on both ramp directions.",
       "Current sign": "i33_* and ivdd_* are the magnitude of the median receiver current over the settled window of each state; ipu_* is the external pull-up branch current, excluded from the PWR-SUSP budget.",
-      "PWR-SUSP": "The limit on i33_* and ivdd_* is the whole-PHY budget of 50 uA, not an allocated share: a leaf that alone consumed the whole budget would fail it. The 15 uA stretch figure is reported in the README."
+      "PWR-SUSP": "The limit on i33_* and ivdd_* is the whole-PHY budget of 50 uA, not an allocated share: a leaf that alone consumed the whole budget would fail it. The 15 uA stretch figure is reported in the README.",
+      "Integration": "Gear integration in every analysis: the trapezoidal rule rings on the regenerative first-stage node at the resume edge and one mismatch seed collapses its timestep there."
     }
   }
 }

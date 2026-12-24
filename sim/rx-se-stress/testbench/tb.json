@@ -13,6 +13,9 @@
     "n_scale": 1,
     "vdd_lv_ovr": -1
   },
+  "options": [
+    "method=gear"
+  ],
   "analyses": [
     "alter Vdp = 0",
     "alter Vdm = 0",
