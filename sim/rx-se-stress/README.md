@@ -1,0 +1,31 @@
+# rx-se-stress — terminal stress of the pad-facing receiver devices
+
+Circuit: `design/usb2_fs_rx_se.spice` at the schematic level. Row graded:
+SUP, for the single-ended receivers. Each pad is forced by an ideal source
+0 to 3.6 V in 0.05 V steps and back with the other pad at 0 V (receive; the
+grid includes VDD33 = 3.0 V, the 3.6 V pad with the low local supply), then
+both pads are held at 3.6 V while VDD (100–500 ns) and VDD33 (600–1000 ns)
+ramp from the discharged state (`uic`). The idle pad states J, K and SE0 are
+points of the forced sweep, so the receive extrema bound the suspend-idle
+stresses.
+
+## Metrics
+
+Per channel, the input NMOS (`XN1`, source at VSS) and input PMOS (`XP1`,
+source at VDD33) of the Schmitt trigger; both drains share the first-stage
+output. The pad drives their gates only.
+
+| Metric | Definition |
+|---|---|
+| `rx_<pad>_<dev>_<term>_max`, `_min` | extremes of `VGS`, `VGD`, `VDS` over both forced ramps |
+| `seq_<pad>_<dev>_<term>_max`, `_min` | the same over the rail-sequencing transient |
+| `seq_pad_max`, `seq_vdd33_max`, `seq_vdd_max` | actual pad and rail maxima of the transient; reported |
+
+Terminal voltages are rounded to 1 µV, below the `wrdata` resolution, so a
+terminal sitting exactly on the limit (V_DS = VDD33 at a 0 V pad) is not
+pushed over it by solver noise. Limits: `cornerMOShv.lib` quotes 3.3 V
+maximum drain-source for `sg13_hv`; the PDK ships no separate gate limit, so
+the same 3.3 V is applied to every terminal and any excess is a failure.
+
+Replay: `python3 -m sg13g2.campaign run rx-se-stress` from `sim/`. Records:
+`records/`.

@@ -16,14 +16,14 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 - The cocotb regressions pass 18/18 packet tests, 6/6 clock tests and 216/216 clock-offset cases, and the Icarus smoke bench passes 8,167 checks (#8, #21, #22; [recorded runs](verification/README.md#recorded-runs)).
 - The partition maps completely onto `sg13g2_stdcell`: 713 cells of 26 types, 181 flip-flops, no latch (#9). [`flow/README.md`](flow/README.md) is explicit that this is not a timing result.
 
-**Analog front end, transmitter only, at schematic level.** [`design/usb2_fs_tx.spice`](design/usb2_fs_tx.spice) is the one committed circuit. On `main` ([recorded results](design/README.md#recorded-results)):
+**Analog front end, transmitter and single-ended receivers, at schematic level.** [`design/usb2_fs_tx.spice`](design/usb2_fs_tx.spice) and [`design/usb2_fs_rx_se.spice`](design/usb2_fs_rx_se.spice) are the committed circuits. On `main` ([recorded results](design/README.md#recorded-results)):
 
 - The nominal TT / 25 °C / 3.3 V run passes TX-DC, TX-Z and TX-EDGE.
 - Over the 45-point grid, rise/fall matching passes at 24 of 45 points, and the grid's TX-DC and TX-Z coverage claims are withdrawn pending a corrected grid.
 - TX-OFF fails: a released pad at 3.6 V with `VDD33` at 3.0 V shows 103.36 Ω incremental impedance against the 300 kΩ requirement, with back-power into `VDD33`. The design does not claim to bound a 3.6 V pad, and row SUP stays open on that evidence.
 - The first nominal mismatch population completed 399 of 400 seeds, 371 passing; the corrected-fixture population is pending.
 
-**Not started.** The differential receiver, the single-ended receivers, the switched D+ pull-up, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
+**Not started.** The differential receiver, the switched D+ pull-up, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
 
 ## Now
 
@@ -31,7 +31,8 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 
 ## Next
 
-- **#5, the wide-common-mode differential receiver** (RX-DIFF), and **#6, the single-ended Schmitt receivers** (RX-SE, SE0 detection, wake sensing in suspend). Both are sub-issues of #3 and reuse the SG13G2 simulation configuration that #4 owns. Both are still in triage.
+- **#6, the single-ended Schmitt receivers** (RX-SE, SE0 detection, wake sensing in suspend): designed and benched at the schematic level ([records](sim/rx-se/README.md)); what remains is listed under [open items](design/README.md#open-items).
+- **#5, the wide-common-mode differential receiver** (RX-DIFF). A sub-issue of #3 that reuses the SG13G2 simulation configuration #4 owns; its bench names its own design through the per-manifest `dut` key and the LV-rail override the receiver benches added to `sim/sg13g2/`.
 - **The switched D+ pull-up** (ATTACH). The specification requires a trim or a regulated source because the PDK resistor corners exceed ±5%. No issue names it yet; see the open questions.
 - **The remaining protocol regression.** [`rtl/README.md`](rtl/README.md#gaps-carried-to-the-protocol-and-synthesis-issues) and [`verification/README.md`](verification/README.md) carry these as open: RX completion margin across clock tolerance and jitter, the jitter, duty-cycle and response-turnaround regression, TX abort during bus reset with the inter-packet guard, and the provisional `attach_req` port that the pin table does not list. No issue is open for them.
 
@@ -50,7 +51,7 @@ In the order the README's stage ladder implies (`schematic-sim`, `layout-DRC-LVS
 ## Blocked and waiting
 
 - **PR #19 (and so #4)** is parked waiting for a worker with fleet batch-submit access to rerun the 45-point `tx-line-drive` grid on the final netlist. The PR names 2AMLogic/2am#9353 as the blocker.
-- **#5 and #6** are parked on #4, which provides the shared PDK resolution and ngspice configuration.
+- **#5** is parked on #4 for the shared PDK resolution and ngspice configuration, which is already on `main`.
 - **#3**, the analog front-end tracker, stays open until its sub-issues' combined evidence is checked against the specification.
 - **Rows SUP and IF-PAD** are excluded by row ID from any ratification until assembled connector-path stress and recovery evidence exists (DR-0001). That path includes the integrator's pad ring, which this repository does not own.
 - **Ratification of any row** waits on recorded evidence for that row, distinct EE and market reviews of the ratifying PR head, and the operator ([`CLAUDE.md`](CLAUDE.md)).

@@ -121,7 +121,8 @@ def unit_setup(unit: Path, role: str) -> dict:
     return {
         "experiment": manifest["name"], "unit": unit, "dut": dut_name, "fixture": fixture_name,
         "fixture_lines": spice_lines(fixture_bytes.decode()), "hashes": hashes,
-        "params": {k: v for k, v in params.items() if k != "mc_seed"},
+        # mm_en and mc_seed are the intended differences, checked by role.
+        "params": {k: v for k, v in params.items() if k not in ("mc_seed", "mm_en")},
         "seed": int(seeds[0]) if seeds else None, "mm_en": int(mm_en),
         "sections": [section.removesuffix("_mismatch") for _, section in _LIB.findall(deck)],
         "limits": list(manifest["checks"]),

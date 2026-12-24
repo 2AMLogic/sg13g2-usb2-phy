@@ -9,10 +9,15 @@ output at SE0, and fail the wake, idle-current and power-up checks.
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import json
 import re
 import shutil
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,6 +44,7 @@ from sg13g2.benches import (
     terminal_stress,
 )
 from sg13g2.deck import LV_RAIL_DEFAULT, LV_RAIL_PARAM, compose_deck, dut_path, load, scale_param
+from sg13g2 import rx_parameter_check
 from sg13g2.extract import MeasurementError, read_wrdata, trip_voltage
 
 PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
@@ -362,6 +368,94 @@ class ReceiverCampaignTests(unittest.TestCase):
             self.assertEqual((populations[0]["corner"], populations[0]["temp_c"], populations[0]["vdd33"]),
                              (points[7].corner.name, points[7].temp_c, points[7].vdd))
             self.assertIn("vt_m_fall_o1 min", populations[0]["source"])
+
+
+class RxParameterCheckTests(unittest.TestCase):
+    """The receiver parameter check against the committed nominal unit and
+    copies of its bundle edited the way a real mismatch unit differs."""
+
+    nominal = campaign.SIM_DIR / "rx-se/corners/20261224-145156-648e9c5"
+
+    def copy(self, root: Path, name: str, seed: int, mm_en: int) -> Path:
+        bundle = root / name
+        shutil.copytree(self.nominal, bundle, ignore=shutil.ignore_patterns("units", "decks"))
+        unit = bundle / "tt_25c_3.30v"
+        deck = bundle / (unit.name + ".spice")
+        text = deck.read_text()
+        text = re.sub(r'^(\.lib "[^"]+" mos_\w+)$', r"\1_mismatch", text, flags=re.MULTILINE)
+        text = re.sub(r'^(\.lib "[^"]+" res_\w+)$', r"\1_mismatch", text, flags=re.MULTILINE)
+        text = text.replace(".param mm_en=1", f".param mm_en={mm_en}\n.param mc_seed={seed}")
+        text = text.replace("pre_osdi", f"setseed {seed}\nreset\npre_osdi", 1)
+        deck.write_text(text)
+        meta = json.loads((unit / "unit.json").read_text())
+        meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        (unit / "unit.json").write_text(json.dumps(meta))
+        return unit
+
+    def rename(self, unit: Path, new_name: str) -> Path:
+        target = unit.with_name(new_name)
+        unit.rename(target)
+        deck = unit.with_name(unit.name + ".spice")
+        deck.rename(unit.with_name(new_name + ".spice"))
+        meta = json.loads((target / "unit.json").read_text())
+        meta["key"]["deck"] = meta["result"]["deck"] = new_name + ".spice"
+        meta["result"]["id"] = new_name
+        (target / "unit.json").write_text(json.dumps(meta))
+        return target
+
+    def check(self, pvt, disabled, *draws):
+        argv = [str(pvt), str(disabled)]
+        if draws:
+            argv += ["--draws", *map(str, draws)]
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return rx_parameter_check.main(argv)
+
+    def test_disabled_mismatch_unit_reproduces_the_pvt_unit(self):
+        pvt = self.nominal / "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            disabled = self.rename(self.copy(Path(tmp), "disabled", 1, 0), "tt_mm_s1_25c_3.30v")
+            self.assertEqual(self.check(pvt, disabled), 0)
+
+    def test_any_other_difference_is_rejected(self):
+        pvt = self.nominal / "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            # an enabled unit cannot stand in for the disabled one
+            self.assertRaises(SystemExit, self.check, pvt, self.rename(self.copy(Path(tmp), "enabled", 1, 1), "a"))
+            # a different seed parameter, a scaled input NMOS or a plain
+            # section in the mismatch unit is refused
+            for edit in ((".param n_scale=1", ".param n_scale=0.5"), ("mos_tt_mismatch", "mos_tt"), ("temp_c=25.0", "temp_c=27.0")):
+                unit = self.rename(self.copy(Path(tmp), f"edit{edit[1]}", 1, 0), "b")
+                deck = unit.with_name("b.spice")
+                text = deck.read_text().replace(*edit)
+                deck.write_text(text)
+                meta = json.loads((unit / "unit.json").read_text())
+                meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+                (unit / "unit.json").write_text(json.dumps(meta))
+                with self.subTest(edit=edit), self.assertRaises(SystemExit):
+                    self.check(pvt, unit)
+
+    def test_draws_must_differ_in_seed_and_in_transfer_curve(self):
+        pvt = self.nominal / "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            disabled = self.rename(self.copy(Path(tmp), "disabled", 1, 0), "tt_mm_s1_25c_3.30v")
+            first = self.rename(self.copy(Path(tmp), "first", 20001, 1), "tt_mm_s20001_25c_3.30v")
+            same = self.rename(self.copy(Path(tmp), "same", 20001, 1), "tt_mm_s20001_25c_3.30v")
+            self.assertRaises(SystemExit, self.check, pvt, disabled, first, same)
+            second = self.rename(self.copy(Path(tmp), "second", 20002, 1), "tt_mm_s20002_25c_3.30v")
+            # identical transfer curves: the model did not perturb the instances
+            self.assertEqual(self.check(pvt, disabled, first, second), 1)
+            ramp = second / "p_up_o0.txt.gz"
+            plain = gzip.decompress(ramp.read_bytes()).decode().splitlines(keepends=True)
+            for index, line in enumerate(plain):
+                parts = line.split()
+                if 0.5 < float(parts[2]) < 2.0:
+                    parts[7] = f"{1.2:.10e}"
+                    plain[index] = " ".join(parts) + "\n"
+            ramp.write_bytes(gzip.compress("".join(plain).encode()))
+            meta = json.loads((second / "unit.json").read_text())
+            meta["output_sha256"]["p_up_o0.txt"] = hashlib.sha256(gzip.decompress(ramp.read_bytes())).hexdigest()
+            (second / "unit.json").write_text(json.dumps(meta))
+            self.assertEqual(self.check(pvt, disabled, first, second), 0)
 
 
 if __name__ == "__main__":
