@@ -31,6 +31,8 @@ from sg13g2.extract import MeasurementError, read_wrdata, value_at
 COMMON_MODES_V = tuple(round(0.8 + 0.1 * k, 3) for k in range(18))
 DIFFERENTIAL_STEP_V = 0.001
 FULL_DIFFERENTIAL_V = 0.2
+#: Delay metrics, reported only for a direction the output produced.
+RX_DELAY_METRICS: tuple[str, ...] = ("tpd_rise_ns", "tpd_fall_ns")
 #: Whole-PHY budgets the receiver share is reported against (spec rows
 #: PWR-SUSP and PWR-ACT). The receiver alone must not exceed them.
 SUSPEND_BUDGET_A = 50e-6
@@ -165,11 +167,17 @@ def propagation_delays(t_ns, rx, dp, dm, vdd) -> dict[str, float]:
     The reference is the moment the differential input crosses the middle
     of a step that changes the output state; the response is ``rx``
     crossing half of VDD, both interpolated between samples. A step that
-    leaves the output where it was contributes no delay.
+    leaves the output where it was contributes no delay. A step towards
+    the other state that the output never reaches is counted in
+    ``tpd_unanswered``, and the level the output was left at when the next
+    step is due is returned as ``unanswered_hi_frac`` (rising step) or
+    ``unanswered_lo_frac`` (falling step) for :func:`extract_rx_diff` to
+    grade. A delay is reported only for a direction that was observed.
     """
     diff = [a - b for a, b in zip(dp, dm)]
     half = vdd[0] / 2
     delays = {"rise": [], "fall": []}
+    left = {"hi": [], "lo": []}
     index = 1
     while index < len(t_ns):
         if abs(diff[index] - diff[index - 1]) <= 1e-4:
@@ -194,15 +202,24 @@ def propagation_delays(t_ns, rx, dp, dm, vdd) -> dict[str, float]:
         was_high = rx[start - 2] > half
         stop = next((k for k in range(end, limit) if (rx[k] > half) != was_high), None)
         if stop is None:
+            # A step towards the state the output is already in asks for
+            # nothing (the first step from dv = 0). One towards the other
+            # state that never got there is unanswered.
+            if (after > before) != was_high:
+                left["hi" if after > before else "lo"].append(rx[limit - 1] / vdd[limit - 1])
             continue
         fraction = (half - rx[stop - 1]) / (rx[stop] - rx[stop - 1])
         t_out = t_ns[stop - 1] + fraction * (t_ns[stop] - t_ns[stop - 1])
         delays["fall" if was_high else "rise"].append(t_out - t_in)
-    out = {}
+    out = {"tpd_unanswered": float(len(left["hi"]) + len(left["lo"]))}
     if delays["rise"]:
         out["tpd_rise_ns"] = max(delays["rise"])
     if delays["fall"]:
         out["tpd_fall_ns"] = max(delays["fall"])
+    if left["hi"]:
+        out["unanswered_hi_frac"] = min(left["hi"])
+    if left["lo"]:
+        out["unanswered_lo_frac"] = max(left["lo"])
     return out
 
 
@@ -275,7 +292,13 @@ def extract_rx_diff(unit_dir: Path) -> dict[str, float]:
     out["seq_i33_max"] = max(-value for value in i_33)
     out["seq_ivdd_max"] = max(-value for value in i_vdd)
     t, (rx, dp, dm, tran_vdd) = read_wrdata(unit_dir / "rx_tran.txt", 1e9)
-    out.update(propagation_delays(t, rx, dp, dm, tran_vdd))
+    delays = propagation_delays(t, rx, dp, dm, tran_vdd)
+    # The delay steps are the row's own +-200 mV decision levels in time: a
+    # step the output never answered leaves rx_diff short of the valid
+    # level, which the sensitivity sweep alone would not see.
+    out["v_hi_frac_min"] = min(out["v_hi_frac_min"], delays.pop("unanswered_hi_frac", out["v_hi_frac_min"]))
+    out["v_lo_frac_max"] = max(out["v_lo_frac_max"], delays.pop("unanswered_lo_frac", out["v_lo_frac_max"]))
+    out.update(delays)
     stdout = unit_stdout(unit_dir)
     printed = parse_measurements(stdout.read_text(errors="replace")) if stdout else {}
     out.update(summarise(printed))

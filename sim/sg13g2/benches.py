@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from sg13g2.rx import RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
+from sg13g2.rx import RX_DELAY_METRICS, RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
 from sg13g2.extract import (
     MeasurementError,
     crossover,
