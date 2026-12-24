@@ -282,11 +282,19 @@ RX_PERTURBATION_FLOOR_MV = 1e-4
 
 
 def rx_metrics(unit: Path) -> dict[str, float]:
-    """The RX-DIFF metrics of one unit: printed operating points plus files."""
+    """The RX-DIFF metrics of one unit: printed operating points plus files.
+
+    A unit's stdout is ``stdout.bin`` in a run's working tree and
+    ``<unit>.log`` beside it in a committed bundle.
+    """
     from sg13g2.rx import extract_rx_diff
 
+    unit = Path(unit)
+    stdout = unit / "stdout.bin"
+    if not stdout.is_file():
+        stdout = unit.parent / (unit.name + ".log")
     metrics = extract_rx_diff(unit)
-    metrics.update(parse_measurements((unit / "stdout.bin").read_text(errors="replace")))
+    metrics.update(parse_measurements(stdout.read_text(errors="replace")))
     return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
 
 
