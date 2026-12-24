@@ -26,16 +26,17 @@ make -C verification smoke
 
 The bench exits nonzero on any failed check. [`../.github/workflows/smoke.yml`](../.github/workflows/smoke.yml)
 runs it on every pull request. Its scope is nominal rates and zero receiver
-skew; the clock-offset regression is the [cocotb clock-tolerance bench](#cocotb-regressions),
-and the jitter, duty-cycle and response-turnaround regression is a separate
-deliverable.
+skew; the clock-offset regression is the [cocotb clock-tolerance bench](#cocotb-regressions)
+and the rate, jitter, duty-cycle, turnaround and reset regression is the
+[cocotb protocol-limits bench](#cocotb-regressions).
 
 ## cocotb regressions
 
-Two cocotb benches run the same integrated top under Icarus Verilog through
-cocotb 2.0.1. Both are adapted from the GF180 benches at the commit pinned in
-[`reuse.lock.json`](../reuse.lock.json); the adaptation is recorded in
-[DR-0004](../spec/decision-records/DR-0004-cocotb-bench-adaptation.md).
+Three cocotb benches run the same integrated top under Icarus Verilog
+through cocotb 2.0.1. The first two are adapted from the GF180 benches at the
+commit pinned in [`reuse.lock.json`](../reuse.lock.json); the adaptation is
+recorded in [DR-0004](../spec/decision-records/DR-0004-cocotb-bench-adaptation.md).
+The third is local to this repository.
 
 | File | What it is |
 |---|---|
@@ -43,6 +44,7 @@ cocotb 2.0.1. Both are adapted from the GF180 benches at the commit pinned in
 | `test_usb_rx_clock_tolerance.py` | An independently timed host at 11.970, 12.000 and 12.030 Mb/s, eight start phases, three payload patterns and three lengths, scored on transferred bytes, the RX handshake and packet status |
 | `usb_bit_model.py` | The bit-level golden model (NRZI, stuffing), vendored unmodified from GF180 |
 | `cocotb_helpers.py` | The shared 48 MHz clock, reset and receiver-input helpers |
+| `test_usb_protocol_limits.py` | The protocol limits the other benches hold fixed: the DUT clock at 47.88, 48.00 and 48.12 MHz with 45% and 55% high times, crossed with the three host rates and wire jitter at the Table 7-9 limits; the response turnaround with the earliest and latest controller offer; the minimum gap between the PHY's own packets; and bus reset during a transmission. Each test names the specification rows it checks |
 
 ### Running them
 
@@ -64,8 +66,8 @@ PATH="$PWD/.venv/bin:$PATH" make -C verification cocotb
 [`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs the same
 command on every pull request. Each module builds into
 `build/cocotb-<module>/`, writes `build/results-<module>.xml` and fails the
-make on any failed test. `make -C verification` runs the smoke bench and both
-modules.
+make on any failed test. `make -C verification` runs the smoke bench and all
+three modules.
 
 ### The cases
 
@@ -85,7 +87,8 @@ The packet bench runs 18 tests.
   the model from SYNC through EOP. It groups accepted bytes by uninterrupted
   `RxActive` interval and compares the resulting packets with the ones sent.
 - Two packets back to back: two wire packets, two receive packets with
-  `RxActive` low between them.
+  `RxActive` low between them, and one to two bit times of idle J between
+  them on the wire.
 - A malformed SYNC never raises `RxActive` or `RxValid`.
 - Independent RX stimulus includes a literal first byte of `0xFF`. After SYNC
   the wire must show five K cells, then four J cells. The K-to-J transition
@@ -111,10 +114,47 @@ between a rising and falling edge and checks every pattern. A separate
 control drives the same long runs at nominal rate and 20% fast, requiring a
 pass and a failure respectively.
 The matrix requires all 216 cases to pass at the nominal 48 MHz DUT
-reference (20834 ps period). Independent DUT clock extremes at 47.88
-and 48.12 MHz, including opposing host and DUT rates, remain to be
-qualified along with wire jitter and reference-clock duty cycle and
-edge displacement under the [target specification](../spec/target-spec.md#qualification-and-evidence).
+reference (20834 ps period). The [protocol-limits bench](#protocol-limits-bench)
+crosses the independent DUT clock extremes with the host rates, wire jitter
+and duty cycle; IF-CLK period-jitter sequences, receiver delay and skew
+remain open under the [target specification](../spec/target-spec.md#qualification-and-evidence).
+
+### Protocol-limits bench
+
+`test_usb_protocol_limits.py` (issue #31) holds the same top against the
+rows the other benches leave at one operating point. It shares the host
+frame, payload patterns and RX scoreboard of the clock-tolerance bench. The
+DUT clock is generated at its exact rational period (cocotb's `Clock` needs
+an even whole-picosecond period, which cannot express 47.88 or 48.12 MHz),
+and a test records the periods the simulator ran.
+
+- **IF-CLK, FS-CDR.** A matrix of 3 DUT clocks × 3 host rates × 6 jitter
+  patterns × 2 high times (45%, 55%). Jitter displaces successive
+  transitions so that consecutive intervals sit at ±18.5 ns or paired
+  intervals at ±9 ns, or both limits in turn; the source rate error is
+  counted once. The default grid runs 4 start phases × 2 payload patterns
+  per cell (864 cases, 30 s); `USB_LIMITS_GRID=full` runs 8 phases × 3
+  patterns (2,592 cases). Every cell reports a pass count. A cell in
+  `KNOWN_FAILING_CELLS` that fails is reported as a known failure; a cell
+  that fails without an entry, or a recorded cell that passes, fails the
+  test, so a failing cell cannot be dropped or forgotten.
+- **FS-FRAME, IF-BYTE, response turnaround.** A host DATA0 packet, then the
+  controller's ACK offered on the edge after it observes completion and on
+  the last edge its deadline allows. Completion within 6 `Tmax`, first
+  sampled offer to SOP within 10 `Tmax`, pad gap 2 to 6.5 response bit
+  times, at 47.88 and 48.12 MHz, three host rates, four EOP phases. The pad
+  scoreboard is also fed synthetic replies: one 1.5 and one 1.99 bit times
+  after the EOP and one 8 bit times after it are rejected; exactly 2 and
+  exactly 6.5 pass.
+- **FS-FRAME, minimum gap.** Four packets looped back to back at the three
+  DUT clocks, with the EOP SE0→J to next SOP gap recorded in bit times.
+- **BUS-RESET.** SE0 forced onto `rx_*` while a 64-byte packet is being
+  transmitted: `tx_en` low on every clock that reports `bus_reset`, no
+  byte accepted, `rpu_en` held, and the packet after the reset complete.
+  A controller that holds `TxValid` through the reset has the held byte
+  start that packet.
+- **Negative controls.** Jitter of ±40 ns fails where ±18.5 ns passes, both
+  on SYNC and with SYNC left clean; `TxReady` is never high with `RxActive`.
 
 `USB_RXTOL_GRID=full` adds 1024-byte packets to the matrix and
 `USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON, including
@@ -201,3 +241,39 @@ all three phases. Two scratch controls exercised the controller-facing signals.
 
 On the unmodified RTL, `make -C verification cocotb` passed all 18 packet
 tests, all six clock tests and all 216 clock-offset cases.
+
+**2026-12-24, issue #31: protocol limits.** With the RTL of the issue #31
+pull request, branch `feature/issue-31` (the response guard, `TxReady`
+gated on reception, and TX abort on bus reset; the RTL on `main` at
+`74f2145` lacks them), Icarus 13.0 and cocotb 2.0.1 on the builder host:
+`make -C verification` passed the smoke bench (8,167 checks), 18/18 packet
+tests, 6/6 clock tests and 10/10 protocol-limits tests in 72 s.
+
+| Check | Result on this RTL |
+|---|---|
+| IF-CLK periods actually simulated | 47.879999 MHz (−2500.0 ppm), 48.000004 MHz (+0.1 ppm), 48.119995 MHz (+2499.9 ppm); every period 20885–20886, 20833–20834, 20781–20782 ps; high time 9398–9399 / 11487–11488, 9375 / 11458–11459, 9351–9352 / 11429–11430 ps |
+| FS-CDR / IF-CLK matrix, default grid | 864/864 cases, 108/108 cells pass. `USB_LIMITS_GRID=full`: 2,592/2,592 cases, 108/108 cells (85 s) |
+| Response turnaround, earliest offer | EOP→SOP 210.2–288.6 ns at 47.88 MHz and 211.5–289.4 ns at 48.12 MHz, 2.52–3.45 response bit times |
+| Response turnaround, latest offer | EOP→SOP 274.8–353.2 ns at 47.88 MHz and 289.4–332.5 ns at 48.12 MHz, 3.27–4.23 response bit times |
+| Latency components | completion 62.4–83.5 ns after the EOP (3.95 `Tmax` of 6); first sampled offer to SOP 41.6–188.0 ns (8.89 `Tmax` of 10); pad to pad 16.71 `Tmax` of 24 |
+| Minimum gap, the PHY's own packets | EOP SE0→J to next SOP 3.00 bit times, 8 idle clocks, at all three DUT clocks |
+| BUS-RESET during TX | `tx_en` released on the clock edge that reports `bus_reset` (0 clocks after it); 51 bytes of the aborted packet had been accepted; the packet after the reset is bit-exact, whether `TxValid` was dropped or held |
+| Jitter negative control | ±40 ns consecutive: SYNC not recognized (0 bytes) on the alternating stream; with SYNC left clean, `corrupt_byte` with 7 of 8 bytes. ±18.5 ns passes both |
+| Scoreboard negative controls | Replies at 1.5, 1.99 and 8 response bit times after the EOP are rejected; exactly 2 and exactly 6.5 pass; a NAK for an ACK is rejected |
+
+On the RTL at `74f2145`, without the guard, the same bench failed five of its
+ten tests. The reply to the earliest offer started 126.7–167.1 ns after the
+EOP at 47.88 MHz (1.52–2.00 response bit times; `reply_before_two_bit_times`)
+and 128.4–138.8 ns at 48.12 MHz; `TxReady` read high during `RxActive`; the
+gap between the PHY's own packets fell to 2.00 bit times (1.99995 measured);
+and with `TxValid` held, `tx_en` stayed high for every one of the 240 clocks
+after `bus_reset` rose.
+
+Open after this record: the turnaround and gap are measured at the digital
+boundary, without driver and receiver delays, pad or connector effects; the
+DUT clock carries no IF-CLK period-jitter sequence beyond the duty extremes;
+and the release latency after `bus_reset` and the gap between the PHY's own
+packets are proposals of the issue #31 pull request awaiting review, since the specification
+gives no number for either. The place-and-route record under
+[`flow/`](../flow/README.md) predates these RTL changes and has not been
+repeated on them.

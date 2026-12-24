@@ -16,10 +16,10 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | Specification row | Port | Direction | Contract |
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
-| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset. `TxReady` is low while the register is full. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
+| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset, no packet being received, and four clocks since reception last ended (the response guard of FS-FRAME). `TxReady` is low while the register is full, while `RxActive` is high, and from `bus_reset` until the aborted packet's framer is back in idle. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` and `RxActive` high. After a bit-stuff or missing-EOP abort, `RxActive` stays high for one controller sampling edge with `RxError` high. `RxError` clears at the next start of packet. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. While suspended it reports the synchronized single-ended receiver pair, because the differential receiver bias is off. |
-| IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. `suspended` while the suspend latch is set. |
+| IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. On the same edge the driver releases and the packet in flight is dropped: no byte is accepted and nothing is driven until the framer is back in idle and `bus_reset` is low (BUS-RESET). `suspended` while the suspend latch is set. |
 | IF-RX | `rx_diff`, `rx_dp`, `rx_dm` | in | Translated receiver outputs, asynchronous. `rx_diff` supplies the data level; `rx_dp` and `rx_dm` qualify SE0 and SE1, where `rx_diff` is ignored. |
 | IF-TX | `tx_en`, `tx_dp`, `tx_dm` | out | With `tx_en` high, drive J = (1,0), K = (0,1), SE0 = (0,0). With `tx_en` low, release. SE1 is never driven. |
 | IF-CTRL | `rpu_en`, `suspend_en` | out | `rpu_en` follows `attach_req`. `suspend_en` disables TX and the active receiver bias; the single-ended inputs stay watched for resume K or reset SE0. |
@@ -28,6 +28,15 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 Parameters `RESET_DETECT_CYCLES` (120), `SUSPEND_DETECT_CYCLES` (144 000) and
 `MAX_PACKET_CYCLES` (66 667) are thresholds in 48 MHz cycles for bus reset
 (2.5 µs), suspend (3 ms) and the missing-EOP watchdog (1.39 ms).
+`RESPONSE_GUARD_CYCLES` (4) is the response guard: clocks after reception
+ends before the next packet's first byte can be accepted. The wire's EOP
+SE0→J precedes the cycle `rx_active` falls by two or three clocks, so the
+outgoing SOP lands at least nine clocks, 2.25 bit times, after that edge
+where FS-FRAME requires two, and an immediate offer reaches SOP within nine
+clocks of the edge that first samples it, inside the ten of the
+specification's turnaround allocation. One rule covers a reply and the
+PHY's own next packet: the receiver is not blanked during a transmission,
+so the PHY sees its own EOP and keeps the same gap.
 
 ## Source list
 
@@ -45,8 +54,8 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly and bus reset timing |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
 | `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
-| `sg13g2_usb_tx_serializer.v` | local | /4 bit strobe, UTMI byte register, wiring of the three TX modules |
-| `sg13g2_usb_utmi_phy.v` | local | Top: reset synchronizer, receiver qualification, suspend and attach controls, port adapters |
+| `sg13g2_usb_tx_serializer.v` | local | /4 bit strobe, UTMI byte register, TX abort on bus reset, wiring of the three TX modules |
+| `sg13g2_usb_utmi_phy.v` | local | Top: reset synchronizer, receiver qualification, response guard, suspend and attach controls, port adapters |
 
 Not imported from the pin, because they encode the upstream 144/30 MHz clock
 plan: `usb_tx_serializer.v` (a fixed /12 divider), `usb_rx_path.v`,
@@ -160,21 +169,28 @@ pinned sibling, runs both modes, and requires that an unrecorded edit to a
 vendored file fails. To move the pin, re-copy the files, re-stamp, run the
 checker with `--siblings-root`, and update the commit in this page.
 
-## Gaps carried to the protocol and synthesis issues
+## Gaps carried to the analog integration and synthesis issues
 
-- **RX completion margin.** The 127 ns allocation still needs qualification
-  across independent source and reference clock tolerances, jitter and
-  receiver delays. The cocotb clock-offset regression holds the reference
-  clock at nominal 48 MHz.
-- **TX during bus reset and between packets.** The framer continues to transmit
-  during `bus_reset`. TX abort, the minimum inter-packet gap and the
-  two-response-bit guard remain with the protocol regression.
+- **RX completion margin beyond the digital boundary.** The
+  [protocol-limits bench](../verification/README.md#protocol-limits-bench)
+  passes the 127 ns completion allocation and the clock, rate, jitter and
+  duty-cycle matrix at `rx_*` and `tx_*`, with ideal mean-rate clocks. The
+  receiver delay variation, receiver-output skew and IF-CLK period-jitter
+  sequences are still to be combined with it, and the turnaround is to be
+  repeated at the pads and connector.
+- **Numbers the specification does not give.** BUS-RESET names no release
+  latency after the 2.5 µs detection, and FS-FRAME gives no gap between a
+  device's own back-to-back packets. The PHY releases on the edge that
+  reports `bus_reset` and keeps its response guard before its own next
+  packet; both are proposals of [issue #31](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/31)
+  awaiting review, not specification rows.
 - **Receiver skew.** The qualification is combinational ahead of the
   synchronizers. Short single-ended-to-differential skew shows up as a
   one-cycle transient state at class changes; the seam check with skewed
   receiver outputs belongs to the analog integration.
 - **Attach port.** IF-CTRL conditions `rpu_en` on an integrator request that
-  the pin table does not list; `attach_req` is the provisional name.
+  the pin table does not list; `attach_req` is the provisional name and an
+  open interface question of issue #31.
 - **Half-cycle timing.** The falling-edge synchronizer and the rising-to-
   falling capture paths need the setup and hold closure of the synthesis
   issue.
