@@ -12,6 +12,10 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-24
 
+- **PR #46**: rx: RX-DIFF mismatch populations, negative control and opposing-rail records; grade an unanswered delay step
+- **PR #47**: campaign: state the resistor model in every record again
+- **Issue #5** (closed): Design and characterize the SG13G2 wide-common-mode differential USB receiver
+- **Issue #45** (closed): Campaign records no longer state the resistor model: the merge for #43 dropped the resistor_model_note call
 - **PR #43**: attach: switched D+ pull-up with rppd trim, ATTACH benches and corrected grid evidence
 - **Issue #32** (closed): Design the switched D+ pull-up with trim or a regulated source and show 1.5 kOhm +/-5% over corners
 - **PR #41**: Design the SG13G2 single-ended Schmitt receivers and their benches
