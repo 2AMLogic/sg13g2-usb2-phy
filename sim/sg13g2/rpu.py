@@ -219,32 +219,3 @@ def die_verdict(margins) -> bool:
     if not margins:
         raise MeasurementError("a die needs at least one operating point")
     return all(math.isfinite(value) and value >= 0.0 for value in margins)
-
-
-def single_code_verdict(margin_by_point: dict[str, dict[int, float]]) -> dict:
-    """Fixed-trim qualification over a die's operating points and codes.
-
-    ``margin_by_point[point][code]`` is the envelope margin of ``code`` at
-    ``point``. The result carries ``held`` (whether at least one code passes
-    every point, and which), and ``per_point_best`` (the best code at each
-    point). A die whose best code differs per temperature has no single
-    passing code and must fail, however good each per-point best code is.
-    """
-    if not margin_by_point:
-        raise MeasurementError("a die needs at least one operating point")
-    points = list(margin_by_point)
-    common = set(margin_by_point[points[0]])
-    for point in points[1:]:
-        common &= set(margin_by_point[point])
-    passing = sorted(
-        code for code in common
-        if all(margin_by_point[point][code] >= 0.0 for point in points)
-    )
-    return {
-        "held": bool(passing),
-        "code": passing[0] if passing else None,
-        "per_point_best": {
-            point: max(margin_by_point[point], key=lambda c: (margin_by_point[point][c], -c))
-            for point in points
-        },
-    }
