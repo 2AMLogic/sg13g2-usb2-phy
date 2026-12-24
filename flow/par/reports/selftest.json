@@ -1,0 +1,99 @@
+{
+ "klt": "uvx --from git+https://github.com/2AMLogic/klayout-tools@77c037faabfc8144bceabcbbe2c200178ae776da klt",
+ "results": [
+  {
+   "control": "committed record",
+   "gate_failures": [],
+   "status": "pass"
+  },
+  {
+   "control": "tight-clock",
+   "corners": {
+    "fast_1p32V_m40C": {
+     "negative_setup_slack": true,
+     "setup_violation_count": 55,
+     "worst_slack_ns": -1.23603
+    },
+    "slow_1p08V_125C": {
+     "negative_setup_slack": true,
+     "setup_violation_count": 234,
+     "worst_slack_ns": -2.0481
+    },
+    "typ_1p20V_25C": {
+     "negative_setup_slack": true,
+     "setup_violation_count": 80,
+     "worst_slack_ns": -1.31881
+    }
+   },
+   "gate_failures": [
+    "tight-clock slow_1p08V_125C: setup slack -2.0481 ns, TNS -160.29, 234 violating endpoints at 2.0 ns",
+    "tight-clock typ_1p20V_25C: setup slack -1.31881 ns, TNS -41.6298, 80 violating endpoints at 2.0 ns",
+    "tight-clock fast_1p32V_m40C: setup slack -1.23603 ns, TNS -24.3673, 55 violating endpoints at 2.0 ns"
+   ],
+   "period_ns": 2.0,
+   "status": "pass"
+  },
+  {
+   "control": "no-power",
+   "gates": [
+    {
+     "control": "gate 1",
+     "gate_failures": [
+      "gate 1: power.pdn is not true: no power grid was built",
+      "gate 1: power.preset is None, expected 'sg13g2'",
+      "gate 1: sg13g2_stdcell has no tap cells; expected tapless true and tapcell_master null, got False / None",
+      "gate 1: power.placed is absent with missing ['fillers', 'special_nets', 'followpin_segments', 'stripe_segments', 'pdn_vias']",
+      "gate 1: the routed DEF has no VDD SPECIALNET",
+      "gate 1: the routed DEF has no VSS SPECIALNET",
+      "gate 1: no filler cells were placed; the rows do not abut"
+     ],
+     "status": "pass"
+    },
+    {
+     "control": "gate 2",
+     "gate_failures": [
+      "gate 2: power_connectivity.status is 'mismatch'",
+      "gate 2: 2 power-connectivity findings"
+     ],
+     "status": "pass"
+    },
+    {
+     "control": "gate 3",
+     "gate_failures": [
+      "gate 3: erc_status is violations",
+      "gate 3: VDD resolves to 183 electrical islands",
+      "gate 3: VSS resolves to 159 electrical islands",
+      "gate 3: 2 erc.unconnected_net findings"
+     ],
+     "status": "pass"
+    }
+   ],
+   "reads": {
+    "erc_findings": {
+     "erc.unconnected_net": 2
+    },
+    "erc_islands": {
+     "VDD": 183,
+     "VSS": 159
+    },
+    "erc_status": "violations",
+    "lvs_status": "match",
+    "power": {
+     "pdn": false,
+     "placed": {
+      "components": 849,
+      "endcaps": 0,
+      "fillers": 0,
+      "status": "absent",
+      "tapcells": 0
+     }
+    },
+    "power_connectivity": "mismatch"
+   },
+   "route_drc_violation_count": 0,
+   "route_status": "ok",
+   "stage_reached": "route",
+   "status": "pass"
+  }
+ ]
+}
