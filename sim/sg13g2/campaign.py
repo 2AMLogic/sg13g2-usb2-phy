@@ -456,6 +456,7 @@ def execute(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
+        "Resistor model": resistor_model_note(pdk),
         "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),

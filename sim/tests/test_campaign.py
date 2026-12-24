@@ -210,6 +210,45 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(digest, unit["key"]["includes"][dut.name])
             self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
 
+    def test_record_states_the_resistor_model_of_the_installed_pdk(self):
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment = root / "tx-line-drive"
+            shutil.copytree(source / "testbench", experiment / "testbench")
+            variant = root / "ihp-sg13g2"
+            models = variant / campaign.sg_corners.MODELS_DIR
+            models.mkdir(parents=True)
+            (models / "cornerMOSlv.lib").touch()
+            library = models / "cornerRES.lib"
+            library.write_text(
+                ".LIB res_bcs\n  .param rsh_rhigh = 1020\n  .param rsh_rppd  = 234.0\n.ENDL res_bcs\n"
+                ".LIB res_typ\n  .param rsh_rhigh = 1360\n  .param rsh_rppd  = 260.0\n.ENDL res_typ\n"
+                ".LIB res_wcs\n  .param rsh_rhigh = 1700\n  .param rsh_rppd  = 286.0\n.ENDL res_wcs\n")
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                shutil.copytree(nominal / cid, outdir / cid)
+                shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                return {"units": [{"id": cid, "status": "pass"}]}
+
+            with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                 patch.object(campaign, "SIM_DIR", root), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", side_effect=submit), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(campaign.run(
+                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point"), 0)
+
+            record, = (experiment / "records").glob("*.md")
+            digest = hashlib.sha256(library.read_bytes()).hexdigest()
+            self.assertIn(f"**Resistor model**: `rppd` 234 / 260 / 286, `rhigh` 1020 / 1360 / 1700 ohm/sq "
+                          f"at res_bcs / res_typ / res_wcs, read from cornerRES.lib of ihp-sg13g2 0.3.0 "
+                          f"(sha256 {digest})", record.read_text())
+
     def test_matrix_requires_all_five_named_mos_corners(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         full = campaign.build_points(tb, None, None, None)
