@@ -121,7 +121,7 @@ RESET_HOLD_CLOCKS = 240  # 5 us of SE0 after detection; a host reset lasts 10 ms
 
 # BUS-RESET says "release the driver" and names no latency after the 2.5 us
 # detection. Proposal under review: the driver is released on the clock edge
-# that reports bus_reset. The test records the measured latency.
+# that reports bus_reset. The test asserts it and records the measured latency.
 PROPOSED_RELEASE_CLOCKS = 0
 
 PATTERNS_REDUCED = ["ones", "zeros"]
@@ -917,6 +917,7 @@ async def test_bus_reset_aborts_transmit_and_next_packet_is_correct(dut, control
     assert not violations, f"driver active, byte accepted or attach dropped during reset at {violations[:4]}"
     # Clocks from the edge that reports bus_reset to the first with tx_en low.
     release = next(i for i in range(reset_edge, len(s.en)) if not s.en[i]) - reset_edge
+    assert release <= PROPOSED_RELEASE_CLOCKS, f"tx_en released {release} clocks after bus_reset"
     set_line(dut, J)
     while True:
         n = await s.edge()

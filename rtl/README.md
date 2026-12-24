@@ -16,7 +16,7 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 | Specification row | Port | Direction | Contract |
 |---|---|---|---|
 | IF-CLK | `clk_48m`, `rst_n` | in | 48 MHz reference. `rst_n` asserts low asynchronously; the top releases it synchronously to the rising edge. TX and the pull-up request stay off in reset. |
-| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset, no packet being received, and four clocks since reception last ended (the response guard of FS-FRAME). `TxReady` is low while the register is full, while `RxActive` is high, and from `bus_reset` until the aborted packet's framer is back in idle. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
+| IF-BYTE | `TxValid`, `TxReady`, `DataOut[7:0]` | in, out, in | A byte is accepted on the rising edge with `TxValid` and `TxReady` high. The first byte requires an awake PHY and synchronized idle J sampled after hardware reset, no packet being received, and four clocks since reception last ended (the response guard of FS-FRAME). `TxReady` is low while the register is full, while `RxActive` is high with no packet in flight (the PHY's own packet, seen by its receiver, keeps its bytes flowing), and from `bus_reset` until the aborted packet's framer is back in idle. A sampled low `TxValid` ends the packet and holds off the next byte until the framer releases the bus. |
 | IF-BYTE | `RxValid`, `DataIn[7:0]`, `RxActive`, `RxError` | out | One byte per rising edge with `RxValid` and `RxActive` high. After a bit-stuff or missing-EOP abort, `RxActive` stays high for one controller sampling edge with `RxError` high. `RxError` clears at the next start of packet. |
 | IF-STATE | `LineState[1:0]` | out | `{D-, D+}` of the synchronized line: 00 SE0, 01 J, 10 K, 11 SE1. While suspended it reports the synchronized single-ended receiver pair, because the differential receiver bias is off. |
 | IF-STATE | `bus_reset`, `suspended` | out | `bus_reset` after more than 2.5 µs of continuous SE0. On the same edge the driver releases and the packet in flight is dropped: no byte is accepted and nothing is driven until the framer is back in idle and `bus_reset` is low (BUS-RESET). `suspended` while the suspend latch is set. |
@@ -28,7 +28,8 @@ ports are 1.2 V logic on one clock domain, `clk_48m`.
 Parameters `RESET_DETECT_CYCLES` (120), `SUSPEND_DETECT_CYCLES` (144 000) and
 `MAX_PACKET_CYCLES` (66 667) are thresholds in 48 MHz cycles for bus reset
 (2.5 µs), suspend (3 ms) and the missing-EOP watchdog (1.39 ms).
-`RESPONSE_GUARD_CYCLES` (4) is the response guard: clocks after reception
+`RESPONSE_GUARD_CYCLES` (4), a `localparam` of the top that cannot be
+overridden at instantiation, is the response guard: clocks after reception
 ends before the next packet's first byte can be accepted. The wire's EOP
 SE0→J precedes the cycle `rx_active` falls by two or three clocks, so the
 outgoing SOP lands at least nine clocks, 2.25 bit times, after that edge

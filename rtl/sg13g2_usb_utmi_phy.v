@@ -237,14 +237,17 @@ module sg13g2_usb_utmi_phy #(
     // within nine periods of the edge that first samples it (the
     // allocation in "Response turnaround" is ten).
     localparam integer RESPONSE_GUARD_CYCLES = 4;
-    reg [2:0] guard_cnt;
+    // The counter is sized from the value, so changing it cannot truncate it.
+    localparam integer GUARD_WIDTH = (RESPONSE_GUARD_CYCLES > 0)
+                                   ? $clog2(RESPONSE_GUARD_CYCLES + 1) : 1;
+    reg [GUARD_WIDTH-1:0] guard_cnt;
     wire rx_done = rx_active_prev && !rx_active;
     always @(posedge clk_48m or negedge rst_n_48m) begin
-        if (!rst_n_48m)            guard_cnt <= 3'd0;
-        else if (rx_done)          guard_cnt <= RESPONSE_GUARD_CYCLES[2:0];
-        else if (guard_cnt != 3'd0) guard_cnt <= guard_cnt - 3'd1;
+        if (!rst_n_48m)            guard_cnt <= 0;
+        else if (rx_done)          guard_cnt <= RESPONSE_GUARD_CYCLES[GUARD_WIDTH-1:0];
+        else if (guard_cnt != 0)    guard_cnt <= guard_cnt - 1'b1;
     end
-    wire guard_over = (guard_cnt == 3'd0) && !rx_active;
+    wire guard_over = (guard_cnt == 0) && !rx_active;
 
     // ---- transmit path ----
     wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
