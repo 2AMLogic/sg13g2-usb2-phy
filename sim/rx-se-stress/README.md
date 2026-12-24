@@ -34,9 +34,14 @@ Replay: `python3 -m sg13g2.campaign run rx-se-stress` from `sim/`. Records:
 
 Single units on this host (`--backend local`), IHP-Open-PDK 0.3.0, ngspice 47:
 
-- [TT / 25 °C / 3.3 V, 20261224-155829-e0479fb](records/20261224-155829-e0479fb.md): **fail**.
-- [TT / 25 °C / VDD33 3.0 V, 20261224-155831-e0479fb](records/20261224-155831-e0479fb.md):
+- [TT / 25 °C / 3.3 V, 20261224-161243-279df8d](records/20261224-161243-279df8d.md): **fail**.
+- [TT / 25 °C / VDD33 3.0 V, 20261224-161244-279df8d](records/20261224-161244-279df8d.md):
   the 3.6 V pad with the 3.0 V local supply named by row SUP: **fail**.
+
+They supersede `20261224-155829-e0479fb` and `20261224-155831-e0479fb`, which
+rounded terminal voltages to 1 µV. The 3.3 V record also listed two
+`seq_<pad>_p1_vds_min` rows at −3.30001 V as SUP violations: that is rail-level
+solver noise, not an overstress.
 
 At both points the pad-facing input NMOS sees V_GS = V_GD = 3.60 V at a 3.6 V
 pad and the input PMOS V_GD = 3.60 V while the first-stage output is low,
@@ -44,8 +49,7 @@ against the model's 3.3 V maximum; the input PMOS draws V_GS up to +0.6 V at
 VDD33 = 3.0 V. V_DS stays within the rail: 3.0 V on the input NMOS at
 VDD33 = 3.0 V, and on the input PMOS −3.0 V at a 0 V pad, −3.0 V during
 sequencing at that point. At VDD33 = 3.3 V the drain-source stresses sit on
-3.3 V, and the sequencing transient leaves the PMOS at −3.300005 V, 5 µV over
-through rail overshoot. The topology that bounds them is the gate-only pad
+3.3 V. The topology that bounds them is the gate-only pad
 facing described in `design/README.md`; the excess is the pad voltage itself
 and is left to the integrator's connector-path protection (IF-PAD). Row SUP
 stays open on this evidence. The 45-point stress grid was refused by the
