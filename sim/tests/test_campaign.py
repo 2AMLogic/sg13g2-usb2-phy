@@ -376,7 +376,9 @@ class ReceiverCampaignTests(unittest.TestCase):
         results[7].measurements["trip_lo_mv_max"] = 12.0
         results[19].measurements["trip_hi_mv_max"] = 30.0
         with TemporaryDirectory() as tmp:
-            bundle = Path(tmp)
+            root = Path(tmp)
+            bundle = root / "bundle"
+            bundle.mkdir()
             freeze(tb, bundle / "_batch/frozen")
             (bundle / campaign.dut_path("rx-diff").name).write_bytes(campaign.dut_path("rx-diff").read_bytes())
             campaign.export_metrics(bundle, "rx-diff", reversed(results))
@@ -388,6 +390,13 @@ class ReceiverCampaignTests(unittest.TestCase):
             # A TX group cannot be resolved against an RX grid.
             with self.assertRaisesRegex(campaign.CampaignError, "names no metric"):
                 campaign.resolve_bindings([{"binding": "TX-DC"}], bundle, "rx-diff")
+            # A mismatch bench selects its binding from a PVT record bundle:
+            # the PVT experiment comes from the bundle's path, not from the
+            # caller's differently named bench.
+            shutil.copytree(bundle, root / "rx-diff" / campaign.EVIDENCE_DIR / "grid-record")
+            population = [{"binding": "RX-DIFF"}]
+            campaign.resolve_bindings(population, root / "rx-diff" / campaign.EVIDENCE_DIR / "grid-record", "rx-mismatch")
+            self.assertEqual(population[0]["corner"], points[19].corner.name)
 
 
 class SharedFixtureTests(unittest.TestCase):

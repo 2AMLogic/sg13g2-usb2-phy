@@ -466,16 +466,25 @@ def binding_margin(group, metrics, limits=None):
 
 
 def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive"):
-    """Pin each binding population to the least margin on a corrected full grid."""
-    tb = load(SIM_DIR / experiment)
-    dut = dut_path(experiment)
-    limits = LIMITS[experiment]
+    """Pin each binding population to the least margin on a corrected full grid.
+
+    ``bundle`` is a PVT record bundle, ``sim/<experiment>/corners/<record-id>``.
+    A mismatch bench's manifest differs from the PVT bench whose fixture it
+    shares, so the PVT experiment is read from the bundle's path;
+    ``experiment`` is only the fallback for a bundle outside that layout.
+    """
+    bundle = Path(bundle)
+    grid = bundle.parent.parent.name if bundle.parent.name == EVIDENCE_DIR else ""
+    source = grid if grid in EXTRACTORS else experiment
+    tb = load(SIM_DIR / source)
+    dut = dut_path(source)
+    limits = LIMITS[source]
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
                            (bundle / dut.name, dut.read_bytes())):
         if path.read_bytes() != expected:
-            raise CampaignError(f"{path} differs from the current {experiment} fixture or DUT")
+            raise CampaignError(f"{path} differs from the current {source} fixture or DUT")
     points = build_points(tb, None, None, None)
     with (bundle / "metrics.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))

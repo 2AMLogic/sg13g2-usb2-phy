@@ -258,8 +258,34 @@ were defined as signed effort; fixture and design are unchanged)
 - **Delay.** 4.3 ns rise and 5.8 ns fall at 1.65 V common mode from ±200 mV
   steps, into 25 fF.
 
-The 45-point grid, the opposing rail extremes and the mismatch populations
-are fleet runs; see `sim/rx-diff/README.md` for their records.
+The 45-point grid ran on the fleet (IHP-Open-PDK 0.3.0, ngspice 47, all 45
+points completed). [Grid record](../sim/rx-diff/records/20261224-140820-35c1768.md)
+
+- **RX-DIFF.** The rising trip point is −7.5 to −3.5 mV and the falling
+  effort 4.5 to 14.5 mV over the grid, so the worst magnitude needed for
+  either decision is **14.5 mV** (SS / −40 °C / 3.6 V) of the 200 mV
+  allowed. `rx_diff` at ±200 mV and at the four endpoint pad pairs is within
+  2 × 10⁻⁵ of the rail; hysteresis is below 0.5 µV.
+- **Suspend.** `rx_diff` in suspend is at most 2 × 10⁻⁵ of VDD; the summed
+  VDD33 + VDD current is at most **50.3 nA** (FF / 125 °C / 3.6 V), 0.1 %
+  of the 50 µA budget and 0.34 % of the 15 µA stretch. The tail and
+  reference currents fall below 1.9 × 10⁻⁵ of their active values.
+- **Active current.** 54–141 µA from VDD33 and 8.5–15.2 µA from VDD in the
+  J state over the grid.
+- **Terminal stress.** With the pads from 0 to 3.6 V, active or suspended,
+  the pad-coupled maximum is 3.00–3.17 V at the 3.0 V rail and 3.30 V at the
+  3.3 V rail: within the 3.3 V limit, including the 3.6 V pad with VDD33 =
+  3.0 V. At the 3.6 V rail it is 3.60 V — a pad at 0 V against a source held
+  at `vdd33` in suspend, and a diode load pulled to `vdd33` — as for every
+  `sg13_hv` device on that rail (`st_int_max_v` 3.60 V too). The grid record
+  therefore reads FAIL on `st_pad_max_v` alone: at the fifteen 3.6 V-rail
+  points, and at SS / 125 °C / 3.3 V by 3.5 nV of solver noise on a quantity
+  that equals `vdd33`. Sequencing with the pads at 3.6 V leaves 3.60 V on the
+  input gates (`st_seq_max_v`, reported).
+- **Delay.** 3.3–6.0 ns rise and 4.3–8.3 ns fall over the grid into 25 fF.
+
+The opposing rail extremes and the mismatch populations are fleet runs too;
+`sim/rx-diff/README.md` and `sim/rx-mismatch/README.md` list their records.
 
 ## Open items
 
