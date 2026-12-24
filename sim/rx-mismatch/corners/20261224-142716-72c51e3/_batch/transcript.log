@@ -1,0 +1,4 @@
+klt: batch job klt-sim-3eab5acb6273 submitting to s3://<bucket>/jobs/klt-sim-3eab5acb6273
+klt: batch job klt-sim-3eab5acb6273 state=running elapsed=32s instance=i-06df43a3a2fd2b007
+klt: batch job klt-sim-3eab5acb6273 state=running elapsed=278s instance=i-06df43a3a2fd2b007
+klt sim: warning: batch job bound 360120s (serial upper bound: sum of decks[].timeout_s 360000s + 120s startup) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config). A job still running at the ceiling is killed and reported batch_job_timeout. lower the sum of decks[].timeout_s to at most 3480s

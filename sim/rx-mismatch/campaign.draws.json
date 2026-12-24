@@ -1,0 +1,11 @@
+{
+  "_comment": "Two enabled seeds of the binding population, kept inline with their waveforms so the parameter check can show that the model perturbs the input devices (the 400-seed bundles keep decks and logs only).",
+  "populations": [
+    {
+      "label": "draws",
+      "binding": "RX-DIFF",
+      "count": 2,
+      "first_seed": 20001
+    }
+  ]
+}

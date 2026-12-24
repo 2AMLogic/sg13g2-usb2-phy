@@ -239,6 +239,29 @@ class RxParameterCheckCliTests(unittest.TestCase):
             report = self.assert_fails_without_writing(root, pvt, check)
             self.assertIn("FAIL: i33_act:", report)
 
+    def test_population_spread_can_show_the_perturbation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            spread = root / "population"
+            spread.mkdir()
+            (spread / "metrics.csv").write_text(
+                "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                "a,ok,pass,-5.0,5.0\nb,ok,pass,3.0,9.0\nc,failed,error,,\n")
+            code, report, target = self.run_check(root, pvt, check)
+            self.assertEqual(code, 0, report)
+            self.assertNotIn("spread", report)
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 0)
+            self.assertIn("trip-point spread: trip_hi_mv_max 8 mV, trip_lo_mv_max 4 mV", stdout.getvalue())
+            (spread / "metrics.csv").write_text("corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                                                "a,ok,pass,5.0,5.0\nb,ok,pass,5.0,5.0\n")
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 1)
+            self.assertIn("FAIL: population_spread", stdout.getvalue())
+
     def test_identical_draws_fail_the_perturbation_check(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
