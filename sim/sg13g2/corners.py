@@ -50,15 +50,8 @@ OSDI_LIBS: tuple[str, ...] = (
 _MOS: tuple[str, ...] = ("tt", "ff", "ss", "fs", "sf")
 _RES: tuple[str, ...] = ("bcs", "typ", "wcs")
 
-#: Resistor sections of the IHP library, by the PDK's sheet resistances.
-_RESISTOR_CORNERS: tuple[tuple[str, str, str], ...] = (
-    ("tt_res_bcs", "tt", "bcs"),
-    ("tt_res_wcs", "tt", "wcs"),
-    ("ss_res_wcs", "ss", "wcs"),
-    ("ff_res_bcs", "ff", "bcs"),
-)
-
-#: The crossing of the LV rail with the swept VDD33, additional to the grid.
+#: The opposing rail extremes of the qualification grid, as (VDD33, VDD) V:
+#: additional to the mandated pairs, which derive VDD from VDD33.
 OPPOSING_RAILS_V: tuple[tuple[float, float], ...] = ((3.0, 1.32), (3.6, 1.08))
 
 #: The mandated (VDD33, VDD) pairs of the ratified grid, in rail order.
@@ -92,18 +85,6 @@ def register_corners() -> None:
 def dies() -> list[Corner]:
     """The fifteen MOS x resistor corners in a stable order."""
     return [CORNERS[die_name(mos, res)] for mos in _MOS for res in _RES]
-
-
-def opposing_rail_corner(corner: Corner, vdd_lv: float) -> Corner:
-    """An alias of ``corner`` for the opposing rail extreme with VDD ``vdd_lv``.
-
-    The alias carries the die's own sections; only its name differs, so the
-    points of the crossing get artifact ids of their own.
-    """
-    name = f"{corner.name}_lv{vdd_lv:g}"
-    if name not in CORNERS:
-        CORNERS[name] = Corner(name, corner.sections, f"{corner.name} with VDD {vdd_lv:g} V")
-    return CORNERS[name]
 
 
 def mismatch_corner(corner: Corner) -> Corner:
@@ -176,7 +157,6 @@ __all__ = [
     "lib_sections",
     "lv_rail_v",
     "mismatch_corner",
-    "opposing_rail_corner",
     "osdi_lines",
     "register_corners",
 ]

@@ -1,4 +1,4 @@
-"""Per-experiment waveform extraction and the limits each TX bench grades.
+"""Per-experiment waveform extraction and the limits each bench grades.
 
 Every ``extract_*`` function reads only the files a unit's deck declared as
 ``klt sim`` outputs and returns a flat ``{metric: value}`` dict; a metric it
@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+from sg13g2.rx import RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -198,8 +199,6 @@ def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
     swept, (_, rail_v, i_pin_raw, i_rail) = read_wrdata(unit_dir / "on.txt")
     rail = rail_v[0]
     dp_v, i_branch = to_rail(swept, [-value for value in i_pin_raw], rail)
-    i_pin = [-value for value in i_pin_raw[:len(dp_v)]]
-    i_rail = list(i_rail[:len(dp_v)])
     margin, at = envelope_margin(dp_v, i_branch, rail)
     out["env_margin_min"] = margin
     out["env_margin_at_v"] = at
@@ -207,11 +206,11 @@ def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
     out["i_branch_0v"] = i_branch[0]
     out["r_0v_ohms"] = rail / i_branch[0]
     out["rail_v"] = rail
-    # Control current in suspend with attach on, from the DC sweep: the rail
+    # Control current with attach enabled, from the DC sweep: the rail
     # current that is not the pull-up branch, at D+ = rail - 0.3 V (idle J
     # sits at 0.91 of the rail into the 15 kOhm host pull-down).
     idle_index = min(range(len(dp_v)), key=lambda k: abs((rail - dp_v[k]) - 0.3))
-    out["i_static_dc"] = out["rail_v"] and (-i_rail[idle_index] + i_pin_raw[idle_index])
+    out["i_static_dc"] = i_pin_raw[idle_index] - i_rail[idle_index]
     volts, (_, i_pad, i_33, i_vdd) = read_wrdata(unit_dir / "off.txt")
     if len(volts) != 37:
         raise MeasurementError("incomplete disabled sweep")
@@ -265,6 +264,8 @@ EXTRACTORS: dict[str, object] = {
     "tx-mismatch": extract_line_drive,
     "tx-param-check": extract_line_drive,
     "tx-off": extract_tx_off,
+    "rx-diff": extract_rx_diff,
+    "rx-mismatch": extract_rx_diff,
     "rpu-attach": extract_rpu_attach,
     "rpu-cal": extract_rpu_cal,
 }
@@ -273,6 +274,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-mismatch": LINE_DRIVE_OUTPUTS,
     "tx-param-check": LINE_DRIVE_OUTPUTS,
     "tx-off": TX_OFF_OUTPUTS,
+    "rx-diff": RX_DIFF_OUTPUTS,
+    "rx-mismatch": RX_DIFF_OUTPUTS,
     "rpu-attach": RPU_ATTACH_OUTPUTS,
     "rpu-cal": RPU_CAL_OUTPUTS,
 }
@@ -281,6 +284,8 @@ LIMITS: dict[str, dict] = {
     "tx-mismatch": LINE_DRIVE_LIMITS,
     "tx-param-check": LINE_DRIVE_LIMITS,
     "tx-off": TX_OFF_LIMITS,
+    "rx-diff": RX_DIFF_LIMITS,
+    "rx-mismatch": RX_DIFF_LIMITS,
     "rpu-attach": RPU_ATTACH_LIMITS,
     "rpu-cal": RPU_CAL_LIMITS,
 }

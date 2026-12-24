@@ -1,0 +1,110 @@
+* usb2_fs_rx -- SG13G2 USB 2.0 Full-Speed differential receiver (RX slice, issue #5).
+*
+* Transistor-level source for every RX record under sim/. Pin map (spec
+* rows IF-RX / IF-CTRL / IF-PAD): rx_diff is a 1.2 V output, high for
+* D+ > D- and low for the reverse at the RX-DIFF decision limits;
+* suspend_en is a 1.2 V active-high input that disables the active receiver
+* bias and forces rx_diff low. The pads drive gates only.
+*
+* Structure (see design/README.md for sizing and the stress argument):
+*   input    complementary (NMOS + PMOS) wide-common-mode pair; both pairs
+*            drive diode nodes only and are folded into the output nodes
+*            through mirrors, which bounds the pad-facing stress
+*   bias     one resistor-referenced leg, cut by the suspend switch
+*   output   rx33 = p2 NOR sus_h on 3.3 V, an open-drain sg13_hv NMOS with
+*            a poly pull-up to the 1.2 V rail (HV-to-LV), one sg13_lv inverter
+*
+* mm_en        1 draws mismatch (monte_carlo sections), 0 forces every
+*            instance to its nominal point (parameter check)
+*
+* D+ > D- pulls the comparator output p2 low, which turns the HV-to-LV
+* stage on and rx_diff high. In suspend sus_h is high: the NOR holds rx33
+* low whatever p2 does, so the HV-to-LV stage carries no current and
+* rx_diff is low.
+.subckt usb2_fs_rx dp dm suspend_en rx_diff vdd33 vdd vss
++ mm_en=1
+
+* ---- bias: resistor-referenced leg, cut in suspend ---------------------
+* vdd33 -> XS -> XR -> vn -> XBN -> vss sets vn; XPBN mirrors that current
+* into the diode XPB so that vp is defined by the same leg. act_h (the
+* 3.3 V complement of suspend_en) gates XS: in suspend vn discharges
+* through the XBN diode and vp rises to vdd33, so every mirror gate rests
+* at its off rail.
+XACT suspend_en sus_h act_h vdd33 vdd vss usb2_fs_rx_lvlshev mm_en={mm_en}
+XS   vdd33 act_h xrt vss sg13_hv_nmos w=4u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XR   xrt vn vss rhigh w=1u l=140u m=1 mm_ok={mm_en}
+XBN  vn vn vss vss sg13_hv_nmos w=4u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XPBN vp vn vss vss sg13_hv_nmos w=4u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XPB  vp vp vdd33 vdd33 sg13_hv_pmos w=4u l=0.6u ng=1 m=1 mm_ok={mm_en}
+
+* ---- complementary input stage -----------------------------------------
+* NMOS pair (tail from XTN), PMOS pair (tail from XTP), long gates so the
+* process-specification 3.3 V gate limit applies (LG >= 0.6 / 0.5 um).
+* The NMOS pair must supply more current than the PMOS pair sinks: its
+* mirrored current feeds both the mirror load and the PMOS fold (see
+* design/README.md for the balance).
+XTN  tn vn vss vss sg13_hv_nmos w=16u l=0.6u ng=2 m=1 mm_ok={mm_en}
+XTP  tp vp vdd33 vdd33 sg13_hv_pmos w=6u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XNN_D  n1 dm tn vss sg13_hv_nmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+XNN_DP n2 dp tn vss sg13_hv_nmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+XNP_D  q1 dm tp vdd33 sg13_hv_pmos w=32u l=0.5u ng=8 m=1 mm_ok={mm_en}
+XNP_DP q2 dp tp vdd33 sg13_hv_pmos w=32u l=0.5u ng=8 m=1 mm_ok={mm_en}
+* Every input device drains a diode node: n1 / n2 are PMOS diodes (XF1,
+* XF2) and q1 / q2 NMOS diodes (XQD1, XQD2). The pad-facing devices
+* therefore never see more than vdd33, or 3.6 V minus a diode drop,
+* across a terminal pair whatever the pads do (design/README.md).
+* XSWP is a PMOS, so it follows sus_h and supplies the PMOS fold from vx
+* only while active; XS2 (NMOS, act_h) opens the common return of the
+* NMOS fold and the mirror load in suspend. No comparator node then has a
+* path between the rails.
+XSWP  vx sus_h vdd33 vdd33 sg13_hv_pmos w=32u l=0.45u ng=8 m=1 mm_ok={mm_en}
+XF1   n1 n1 vx vdd33 sg13_hv_pmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+XF2   n2 n2 vx vdd33 sg13_hv_pmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+XMF1  p2 n1 vx vdd33 sg13_hv_pmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+XMF2  p1 n2 vx vdd33 sg13_hv_pmos w=16u l=0.6u ng=4 m=1 mm_ok={mm_en}
+* XQU1 / XQU2 hold q1 / q2 at one diode drop when an input device is off,
+* so a 3.6 V gate never faces a grounded drain (VGD stays below 3.3 V).
+XQU1  q1 vss vx vdd33 sg13_hv_pmos w=0.15u l=20u ng=1 m=1 mm_ok={mm_en}
+XQU2  q2 vss vx vdd33 sg13_hv_pmos w=0.15u l=20u ng=1 m=1 mm_ok={mm_en}
+XQD1  q1 q1 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XQD2  q2 q2 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XQM1  p2 q1 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XQM2  p1 q2 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+* NMOS-mirror load: p2 is the single-ended comparator output
+XMN1  p1 p1 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XMN2  p2 p1 mg vss sg13_hv_nmos w=8u l=0.6u ng=1 m=1 mm_ok={mm_en}
+XS2   mg act_h vss vss sg13_hv_nmos w=16u l=0.45u ng=8 m=1 mm_ok={mm_en}
+
+* ---- suspend: pin the input pairs' source nodes to vdd33 ---------------
+* In suspend act_h is low, so these two PMOS hold tn and tp at vdd33. A
+* 3.6 V pad then sees at most the pad-to-rail voltage across the gate
+* oxide of its input device, and a pad at 0 V sees exactly vdd33.
+XKTN tn act_h vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XKTP tp act_h vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+
+* ---- 3.3 V NOR, HV-to-LV, 1.2 V inverter -------------------------------
+* rx33 = p2 NOR sus_h: active (sus_h = 0) it is the inverter of p2;
+* suspended it is 0 whatever p2 holds.
+XUP1 pmid sus_h vdd33 vdd33 sg13_hv_pmos w=8u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XUP2 rx33 p2 pmid vdd33 sg13_hv_pmos w=8u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XUN1 rx33 p2 vss vss sg13_hv_nmos w=8u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XUN2 rx33 sus_h vss vss sg13_hv_nmos w=4u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XLVN rx_h rx33 vss vss sg13_hv_nmos w=4u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XRPO vdd rx_h vss rhigh w=1u l=73.5u m=1 mm_ok={mm_en}
+XLO1P rx_diff rx_h vdd vdd sg13_lv_pmos w=2.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XLO1N rx_diff rx_h vss vss sg13_lv_nmos w=1.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+.ends
+
+* usb2_fs_rx_lvlshev: balanced (cross-coupled, ratioed) LV-to-HV shifter,
+* the same cell as usb2_fs_lvlshev in usb2_fs_tx.spice. a follows in at
+* VDD33 levels, b is its complement; the receiver takes sus_h from a and
+* act_h from b. Repeated here so each DUT netlist is self-contained; the
+* integrated macro keeps one copy.
+.subckt usb2_fs_rx_lvlshev in a b vdd33 vdd vss mm_en=1
+XLP inb in vdd vdd sg13_lv_pmos w=1.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XLN inb in vss vss sg13_lv_nmos w=0.5u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XHN1 b   in  vss vss sg13_hv_nmos w=12u l=0.45u ng=6 m=1 mm_ok={mm_en}
+XHN2 a   inb vss vss sg13_hv_nmos w=12u l=0.45u ng=6 m=1 mm_ok={mm_en}
+XHP1 a   b   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
+.ends

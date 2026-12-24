@@ -1,4 +1,4 @@
-"""Run a TX experiment's decks through ``klt sim`` and mint the harness record.
+"""Run an experiment's decks through ``klt sim`` and mint the harness record.
 
 The harness owns the mechanics (``sim/harness``): manifest loading and
 freezing, the PVT grid, the reserved-name checks, measurement parsing, record
@@ -63,25 +63,37 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze, load
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate, extract_rpu_cal
-from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX, die_verdict
-from sg13g2.deck import compose_deck, dut_netlist_for, dut_params_for
+from sg13g2.benches import EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate, extract_rpu_cal
+from sg13g2.deck import compose_deck
 from sg13g2.pdk import find_sg13g2_pdk
+from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX, die_verdict
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
-#: The other DUT the block layer simulates, by experiment slug prefix; an
-#: experiment that matches none uses ``DUT_PATH``.
-DUT_PATHS: dict[str, Path] = {"rpu-": REPO_ROOT / "design" / "usb2_fs_rpu.spice"}
+RX_DUT_PATH = REPO_ROOT / "design" / "usb2_fs_rx.spice"
+RPU_DUT_PATH = REPO_ROOT / "design" / "usb2_fs_rpu.spice"
 
 
-def dut_path_for(experiment: str) -> Path:
-    """The ``design/`` netlist an experiment's decks include and archive."""
-    for prefix, path in DUT_PATHS.items():
-        if experiment.startswith(prefix):
-            return path
-    return DUT_PATH
+def dut_path(experiment: str):
+    """The design netlist ``experiment`` simulates: ``tx-*`` the transmitter,
+    ``rx-*`` the differential receiver, ``rpu-*`` the switched D+ pull-up.
+    Read at call time so a patched ``DUT_PATH`` still redirects every TX
+    bench."""
+    if experiment.startswith("rx-"):
+        return RX_DUT_PATH
+    return RPU_DUT_PATH if experiment.startswith("rpu-") else DUT_PATH
+
+
+def lv_rail_override(points, lv_rail: float | None) -> dict:
+    """Per-point ``vdd_lv`` parameters for an opposing-rail run.
+
+    The mandated pairs derive VDD from VDD33 inside the manifest; a run at
+    (3.0, 1.32) or (3.6, 1.08) V passes the independent rail explicitly.
+    """
+    if lv_rail is None:
+        return {}
+    return {point.corner_id: {"vdd_lv": repr(float(lv_rail))} for point in points}
 KLT = "klt"
 UNIT_TIMEOUT_S = 900
 MAX_WORKERS = 8
@@ -115,9 +127,8 @@ def write_decks(
 ) -> list[dict]:
     """Compose every deck and return the request's ``decks[]`` entries."""
     deck_dir.mkdir(parents=True, exist_ok=True)
-    dut = dut_path_for(tb.experiment)
-    dut_netlist = dut.name
-    staged_dut = deck_dir / dut_netlist
+    dut = dut_path(tb.experiment)
+    staged_dut = deck_dir / dut.name
     shutil.copyfile(dut, staged_dut)
     shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
     point_params = point_params or {}
@@ -128,7 +139,6 @@ def write_decks(
         deck = compose_deck(
             tb, pdk, point, style=style, point_params=point_params.get(cid),
             seed=seeds.get(cid), dut_path=staged_dut, num_threads=num_threads,
-            dut_netlist=dut_netlist, dut_params=dut_params_for(tb.experiment),
         )
         (deck_dir / f"{cid}.spice").write_text(deck)
         entries.append({
@@ -239,6 +249,9 @@ def export_metrics(bundle: Path, experiment: str, results) -> Path:
     from sg13g2.benches import LIMITS
 
     tb = load(SIM_DIR / experiment)
+    # The graded metrics first, then every other measurement of the bench:
+    # a report-only value (leakage, stress, capacitance) must survive here
+    # too when the bundle drops its per-point files.
     names = list(LIMITS[experiment]) + [name for name in tb.measure if name not in LIMITS[experiment]]
     path = bundle / "metrics.csv"
     with path.open("w", newline="") as handle:
@@ -256,10 +269,6 @@ def export_metrics(bundle: Path, experiment: str, results) -> Path:
 #: Points above which a bundle keeps its per-point decks, logs and waveform
 #: files in ``points.tar.gz`` instead of file by file.
 MAX_INLINE_POINTS = 100
-
-#: The opposing rail extremes beyond the 45-point grid, as (VDD33, VDD) V.
-OPPOSING_RAILS: tuple[tuple[float, float], ...] = ((3.0, 1.32), (3.6, 1.08))
-ATTACH_CAL_EXPERIMENT = "rpu-cal"
 
 
 def archive_points(bundle: Path, points) -> Path | None:
@@ -315,24 +324,32 @@ def execute(
     supersedes: str = "",
     points=None,
     point_params=None,
+    lv_rail: float | None = None,
     seeds=None,
     extra=None,
     notes=None,
     allow_toolchain_drift: bool = False,
-    record_hook=None,
+    result_notes=None,
 ) -> tuple[int, dict | None, list[PointResult]]:
     """Run one experiment's points and return ``(exit status, record, results)``.
 
     The exit status is what :func:`run` returns; ``record`` is the record
     dict of a recorded run (``None`` for ``--no-write``) and ``results`` the
-    per-point results, so a caller such as the ATTACH calibration can read
-    a measurement back before it composes the next run.
+    per-point results, so a caller such as the ATTACH calibration can read a
+    measurement back before it composes the next run. ``result_notes``, when
+    given, turns the results into extra record notes (the per-die ATTACH
+    verdict).
     """
     tb = load(SIM_DIR / experiment)
     if tb.experiment not in EXTRACTORS:
         raise CampaignError(f"{experiment}: no bench extractor registered")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
+    overrides = lv_rail_override(points, lv_rail)
+    if overrides:
+        point_params = {**{point.corner_id: {} for point in points}, **(point_params or {})}
+        for cid, params in overrides.items():
+            point_params[cid] = {**point_params.get(cid, {}), **params}
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
@@ -353,6 +370,7 @@ def execute(
             raise CampaignError(f"--supersedes {supersedes!r} does not name a record of {experiment}")
 
     started = _dt.datetime.now(_dt.timezone.utc)
+    dut = dut_path(tb.experiment)
     git = git_provenance(REPO_ROOT)
     record_id = bundle = None
     if not no_write:
@@ -385,8 +403,8 @@ def execute(
 
     # Archive and hash the staged input that the decks included. The live
     # design may have changed since submission.
-    archived_dut = bundle / dut_path_for(tb.experiment).name
-    shutil.copyfile(deck_dir / dut_path_for(tb.experiment).name, archived_dut)
+    archived_dut = bundle / dut.name
+    shutil.copyfile(deck_dir / dut.name, archived_dut)
     remote = report.get("environment") or {}
     extra = {
         **tb.evidence.extra,
@@ -394,11 +412,14 @@ def execute(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
-        "DUT netlist": f"design/{archived_dut.name} sha256 {_sha256(archived_dut)}",
+        "DUT netlist": f"design/{dut.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
-    evidence_notes = [*tb.evidence.notes, *(notes or [])]
+    if lv_rail is not None:
+        extra["VDD override"] = (f"{float(lv_rail):g} V on every point (opposing rail extreme); "
+                                 f"the deck header names the actual rail")
+    evidence_notes = [*tb.evidence.notes, *(notes or []), *(result_notes(results) if result_notes else [])]
     if len(points) > MAX_INLINE_POINTS:
         evidence_notes.append(f"Original unit IDs and verdicts are in {EVIDENCE_DIR}/{record_id}/metrics.csv. "
                               "points.tar.gz contains the per-unit decks and logs.")
@@ -416,8 +437,6 @@ def execute(
     write_netlist_snapshot(tb, tb.experiment_dir, record_id)
     if len(points) > MAX_INLINE_POINTS:
         archive_points(bundle, points)
-    if record_hook is not None:
-        record_hook(record, results)
     path = write_record(record, tb.experiment_dir)
     finalize_bundle(bundle)
     print(record["status"].upper(), path)
@@ -433,21 +452,28 @@ def _floats(text: str | None) -> list[float] | None:
     return [float(part) for part in text.split(",")] if text else None
 
 
-def binding_margin(group, metrics):
+BINDING_GROUPS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "TX-DC": (("voh_", "vol_"), ("min", "max")),
+    "TX-Z": (("z_", "iv_"), ("min", "max")),
+    "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
+    "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
+    # RX-DIFF binds on the trip-point magnitude: the common mode and corner
+    # that need the most differential to make either decision.
+    "RX-DIFF": (("trip_hi_mv_max", "trip_lo_mv_max"), ("max",)),
+}
+
+
+def binding_margin(group, metrics, limits=None):
     """Smallest signed clearance to a limit, with its metric and bound."""
-    prefixes, bounds = {
-        "TX-DC": (("voh_", "vol_"), ("min", "max")),
-        "TX-Z": (("z_", "iv_"), ("min", "max")),
-        "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
-        "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
-    }[group]
+    prefixes, bounds = BINDING_GROUPS[group]
+    limits = LINE_DRIVE_LIMITS if limits is None else limits
     margins = []
-    for name, limits in LINE_DRIVE_LIMITS.items():
+    for name, spec in limits.items():
         if not name.startswith(prefixes):
             continue
         for bound in bounds:
-            if bound in limits:
-                limit = limits[bound]
+            if bound in spec:
+                limit = spec[bound]
                 gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
                 # Reversal and envelope excess are nonnegative by definition.
                 # Zero satisfies their ceiling but carries no ranking
@@ -458,18 +484,31 @@ def binding_margin(group, metrics):
                 # Fig. 7-4 excess already expressed as a fraction of current.
                 scale = 1 if group == "TX-DC" or limit == 0 else abs(limit)
                 margins.append((gap / scale, name, bound))
+    if not margins:
+        raise CampaignError(f"binding group {group!r} names no metric of this bench")
     return min(margins)
 
 
-def resolve_bindings(populations, bundle: Path):
-    """Pin each binding population to the least margin on a corrected full grid."""
-    tb = load(SIM_DIR / "tx-line-drive")
+def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive"):
+    """Pin each binding population to the least margin on a corrected full grid.
+
+    ``bundle`` is a PVT record bundle, ``sim/<experiment>/corners/<record-id>``.
+    A mismatch bench's manifest differs from the PVT bench whose fixture it
+    shares, so the PVT experiment is read from the bundle's path;
+    ``experiment`` is only the fallback for a bundle outside that layout.
+    """
+    bundle = Path(bundle)
+    grid = bundle.parent.parent.name if bundle.parent.name == EVIDENCE_DIR else ""
+    source = grid if grid in EXTRACTORS else experiment
+    tb = load(SIM_DIR / source)
+    dut = dut_path(source)
+    limits = LIMITS[source]
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
-                           (bundle / DUT_PATH.name, DUT_PATH.read_bytes())):
+                           (bundle / dut.name, dut.read_bytes())):
         if path.read_bytes() != expected:
-            raise CampaignError(f"{path} differs from the current TX fixture or DUT")
+            raise CampaignError(f"{path} differs from the current {source} fixture or DUT")
     points = build_points(tb, None, None, None)
     with (bundle / "metrics.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -477,23 +516,36 @@ def resolve_bindings(populations, bundle: Path):
     if (len(rows) != len(points) or any(row["status"] != "ok" for row in rows)
             or set(by_id) != {p.corner_id for p in points}):
         raise CampaignError("binding selection requires a completed full TX PVT grid")
-    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in LINE_DRIVE_LIMITS})
+    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in limits})
                 for point in points]
     if any(not math.isfinite(v) for _, metrics in measured for v in metrics.values()):
         raise CampaignError("binding grid has a nonfinite measurement")
     for pop in populations:
         group = pop.get("binding")
         if group:
-            margin, point = min(((binding_margin(group, m), p) for p, m in measured),
+            margin, point = min(((binding_margin(group, m, limits), p) for p, m in measured),
                                 key=lambda pair: pair[0])
             gap, name, bound = margin
             pop.update(corner=point.corner.name, temp_c=point.temp_c, vdd33=point.vdd,
                        source=f"{bundle.name}: {point.corner_id}, {name} {bound}, margin {gap:.6g}")
 
 
+def negative_control(experiment: str, scale: float = 1.0, offset_mv: float = 0.0) -> dict[str, str]:
+    """The DUT instance parameters of a negative control.
+
+    A TX bench multiplies the series termination (``scale`` known to
+    violate TX-Z); an RX bench adds an input-referred offset ``offset_mv``
+    in series with D- (known to move the trip point past 200 mV). The
+    controlled population must come back ``fail``.
+    """
+    if experiment.startswith("rx-"):
+        return {"vos_mv": repr(float(offset_mv))}
+    return {"rser_scale": repr(scale)}
+
+
 def mismatch(
     experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
-    label: str = "", binding_grid: Path | None = None,
+    offset_mv: float = 0.0, label: str = "", binding_grid: Path | None = None,
 ) -> int:
     """Monte-Carlo populations of ``config_path`` through the same gate.
 
@@ -512,9 +564,9 @@ def mismatch(
     if not populations:
         raise CampaignError(f"unknown population label {label!r}")
     if binding_grid is not None and any("binding" in p for p in populations):
-        resolve_bindings(populations, binding_grid)
+        resolve_bindings(populations, binding_grid, experiment)
     if any("corner" not in p for p in populations):
-        raise CampaignError("supply --binding-grid with the corrected 45-point line-drive bundle")
+        raise CampaignError("supply --binding-grid with the corrected 45-point grid of this bench")
     rc = 0
     for population in populations:
         corner = resolve_corners([population["corner"]])[0]
@@ -531,42 +583,35 @@ def mismatch(
             CORNERS.setdefault(name, Corner(name, mm.sections, f"seed {seed}"))
             point = PvtPoint(CORNERS[name], temp, rail)
             points.append(point)
-            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, "rser_scale": repr(scale)}
+            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, **negative_control(experiment, scale, offset_mv)}
             seeds[point.corner_id] = seed
         tag = population["label"]
+        control = negative_control(experiment, scale, offset_mv)
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
             subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
-                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, rser_scale {scale}"],
+                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, "
+                   + ", ".join(f"{k} {v}" for k, v in control.items())],
             extra={**({"Binding grid": population["source"]} if "source" in population else {}),
                    "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
-                   "Sample count": str(count), "mm_en": str(mm_en), "rser_scale": repr(scale)},
+                   "Sample count": str(count), "mm_en": str(mm_en), **control},
         )
     return rc
 
 
-def attach_points(dies, temps, supplies, codes: dict[str, int], *, opposing: bool):
-    """The ATTACH verification points with each die's held code as a param.
+ATTACH_CAL_EXPERIMENT = "rpu-cal"
+ATTACH_GRID_EXPERIMENT = "rpu-attach"
 
-    ``codes[die.name]`` is put on every point of that die. With ``opposing``,
-    the (3.0 V, 1.32 V) and (3.6 V, 1.08 V) crossings are added at every
-    temperature through an LV-rail override on an alias corner of each die,
-    so their artifact ids stay distinct from the paired-rail points.
+
+def attach_points(dies, temps, supplies, codes: dict[str, int]) -> tuple[list[PvtPoint], dict]:
+    """The ATTACH points of ``dies`` with each die's trim code as a parameter.
+
+    ``codes[die.name]`` goes on every point of that die, so a code is a
+    parameter of the deck, never an edit of the netlist.
     """
-    grid = build_grid(dies, temps, supplies)
-    points = list(grid)
-    params = {point.corner_id: {"rpu_code": codes[point.corner.name]} for point in grid}
-    for vdd33, vdd_lv in OPPOSING_RAILS if opposing else ():
-        if vdd33 not in supplies:
-            continue
-        for die in dies:
-            alias = sg_corners.opposing_rail_corner(die, vdd_lv)
-            for temp in temps:
-                point = PvtPoint(alias, temp, vdd33)
-                points.append(point)
-                params[point.corner_id] = {"rpu_code": codes[die.name], "vdd_lv_ovr": vdd_lv}
-    return points, params
+    points = list(build_grid(dies, temps, supplies))
+    return points, {point.corner_id: {"rpu_code": codes[point.corner.name]} for point in points}
 
 
 def codes_from_record(record_id: str) -> dict[str, int]:
@@ -580,18 +625,106 @@ def codes_from_record(record_id: str) -> dict[str, int]:
     return {path.parent.name.rsplit("_", 2)[0]: int(extract_rpu_cal(path.parent)["cal_code"]) for path in units}
 
 
-def calibration_notes(codes: dict[str, int]) -> object:
-    """A record hook that writes the selected code of every die into the
-    calibration record."""
-    def hook(record, results) -> None:
-        table = ", ".join(f"{name}={code}" for name, code in sorted(codes.items()))
-        record["evidence"]["notes"].append(f"Selected trim code by die: {table}")
-        record["_evidence_lines"].append(f"- **Note**: Selected trim code by die: {table}")
-    return hook
+def calibration_notes(results) -> list[str]:
+    """The selected code of every die, for the calibration record."""
+    table = ", ".join(f"{result.point.corner.name}={int(result.measurements['cal_code'])}" for result in results
+                      if result.status == "ok" and "cal_code" in result.measurements)
+    return [f"Selected trim code by die: {table}"] if table else []
+
+
+def attach_codes(dies, *, backend, no_write, fixed_code, codes_from, allow_toolchain_drift) -> tuple[dict[str, int], str]:
+    """Each die's trim code and the provenance line that says where it came from.
+
+    Fixed trim, calibrated once. Without ``fixed_code`` every die is
+    calibrated at the declared condition (25 C, VDD33 3.3 V, D+ at 0 V) by
+    the ``rpu-cal`` bench, or read back from a recorded calibration
+    (``codes_from``), and that one code is then held through every supply,
+    temperature and D+ voltage point of the die. ``fixed_code`` forces one
+    code on every die with no calibration: the negative control.
+    """
+    selection = (f"Codes selected once per die by {ATTACH_CAL_EXPERIMENT} at {CAL_TEMP_C:g} C, "
+                 f"VDD33 {CAL_VDD33_V:g} V, D+ 0 V (nearest 3.3 V / 1500 ohm = 2.2 mA, tie to the lower code) "
+                 "and held through every point")
+    if fixed_code is not None:
+        if not 0 <= int(fixed_code) <= CODE_MAX:
+            raise CampaignError(f"--fixed-code must be 0..{CODE_MAX}")
+        return ({die.name: int(fixed_code) for die in dies},
+                f"NEGATIVE CONTROL: no calibration, every die forced to code {int(fixed_code)}")
+    if codes_from:
+        recorded = codes_from_record(codes_from)
+        missing = [die.name for die in dies if die.name not in recorded]
+        if missing:
+            raise CampaignError(f"calibration record {codes_from} has no code for: {', '.join(missing)}")
+        return ({die.name: recorded[die.name] for die in dies}, f"{selection}; calibration record {codes_from}")
+    rc, cal_record, cal_results = execute(
+        ATTACH_CAL_EXPERIMENT, backend=backend, no_write=no_write,
+        points=[PvtPoint(die, CAL_TEMP_C, CAL_VDD33_V) for die in dies],
+        subset_reason=(f"ATTACH calibration: one point per die at the declared condition "
+                       f"({CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V / VDD "
+                       f"{sg_corners.lv_rail_v(CAL_VDD33_V):g} V, D+ at 0 V); the PVT grid follows in rpu-attach"),
+        allow_toolchain_drift=allow_toolchain_drift, result_notes=calibration_notes,
+    )
+    codes, failed = {}, []
+    for result in cal_results:
+        if result.status == "ok" and "cal_code" in result.measurements:
+            codes[result.point.corner.name] = int(result.measurements["cal_code"])
+        else:
+            failed.append(result.point.corner_id)
+    if failed:
+        raise CampaignError(f"calibration did not complete for: {', '.join(failed)}")
+    if rc:
+        raise CampaignError(f"calibration record {cal_record['record_id']} is {cal_record['status']}: "
+                            "the codes are not monotonic on every die")
+    return codes, f"{selection}; calibration record {cal_record['record_id']}"
+
+
+def die_verdicts(results, experiment: str = ATTACH_GRID_EXPERIMENT) -> list[dict]:
+    """Per-die ATTACH verdicts from point results: the point count, the worst
+    envelope margin, the point it occurs at, and whether the die passes.
+
+    A die passes only if every one of its points completed and sits inside
+    every limit of the bench: the envelope (each :func:`die_verdict` margin)
+    and the attach time. A point whose margin is missing or not finite is a
+    failed point, never skipped.
+    """
+    dies: dict[str, list] = {}
+    for result in results:
+        dies.setdefault(result.point.corner.name, []).append(result)
+    verdicts = []
+    for name, rows in dies.items():
+        # Paired by position, not by id: an opposing-rail point shares its
+        # id with the paired-rail point of the same VDD33.
+        margins = [(row.point.corner_id, row.measurements.get("env_margin_min")) for row in rows]
+        graded = [(cid, value) for cid, value in margins if value is not None and math.isfinite(value)]
+        worst_id, worst = min(graded, key=lambda pair: pair[1]) if graded else ("", math.nan)
+        passed = (len(graded) == len(rows) and die_verdict([value for _, value in graded])
+                  and all(row.status == "ok" and not evaluate(experiment, row.measurements) for row in rows))
+        verdicts.append({"die": name, "points": len(rows), "pass": passed, "worst_margin": worst, "worst_point": worst_id})
+    return verdicts
+
+
+def print_verdicts(results, where: str) -> None:
+    """The per-die verdict of one ATTACH run on stdout."""
+    for item in die_verdicts(results):
+        print(f"{'pass' if item['pass'] else 'FAIL'} die {item['die']} ({where}): {item['points']} points, "
+              f"worst margin {item['worst_margin'] * 100:.3f} % at {item['worst_point']}")
+
+
+def attach_notes(results) -> list[str]:
+    """The per-die verdict of one ATTACH run, as record notes."""
+    verdicts = die_verdicts(results)
+    if not verdicts:
+        return []
+    passed = sum(1 for item in verdicts if item["pass"])
+    return [f"Die verdict (a die passes only if every one of its points is inside the envelope and meets "
+            f"the attach time): {passed} of {len(verdicts)} dies pass"] + [
+        f"{item['die']}: {'pass' if item['pass'] else 'FAIL'}, {item['points']} points, worst envelope margin "
+        f"{item['worst_margin'] * 100:.3f} % of the nominal current at {item['worst_point']}"
+        for item in verdicts]
 
 
 def attach(
-    experiment: str = "rpu-attach",
+    experiment: str = ATTACH_GRID_EXPERIMENT,
     *,
     backend: str,
     no_write: bool = False,
@@ -601,119 +734,55 @@ def attach(
     fixed_code: int | None = None,
     codes_from: str = "",
     opposing: bool = True,
+    supersedes: str = "",
     allow_toolchain_drift: bool = False,
 ) -> int:
-    """ATTACH qualification: calibrate each die once, hold its code, then
-    grade every operating point.
+    """ATTACH qualification: calibrate each die once, hold its code, grade
+    every operating point, and fail unless every die passes everywhere.
 
-    Without ``fixed_code`` every die is first calibrated at the declared
-    condition (25 C, VDD33 3.3 V, D+ at 0 V) by the ``rpu-cal`` bench and the
-    selected code is held through the die's points. ``fixed_code`` skips the
-    calibration and forces one code on every die: the negative control. The
-    paired-rail grid is one record (the 45-point matrix at each of the three
-    resistor sections, 135 points); the
-    opposing rail extremes are a second, separate record. A die passes only
-    if every one of its points passes.
+    The paired-rail grid is one record: the 45-point matrix at each of the
+    three resistor sections (135 points). Each opposing rail extreme,
+    (3.0 V, 1.32 V) and (3.6 V, 1.08 V), is a record of its own, labelled a
+    subset. ``supersedes`` names the paired-rail record this run replaces.
     """
     sg_corners.register_corners()
     dies = resolve_corners(corner_names if corner_names is not None else [die.name for die in sg_corners.dies()])
     tb = load(SIM_DIR / experiment)
     temps = temps if temps else list(tb.temperatures_c)
     supplies = supplies if supplies else supply_points(tb.nominal_supply_v, tb.supply_tolerance)
-    if fixed_code is None and codes_from:
-        codes = codes_from_record(codes_from)
-        missing = [die.name for die in dies if die.name not in codes]
-        if missing:
-            raise CampaignError(f"calibration record {codes_from} has no code for: {', '.join(missing)}")
-        codes = {die.name: codes[die.name] for die in dies}
-        provenance = (f"Codes selected once per die by {ATTACH_CAL_EXPERIMENT} at {CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V, "
-                      f"D+ 0 V (nearest 3.3 V / 1500 ohm = 2.2 mA, tie to the lower code) and held through every point; "
-                      f"calibration record {codes_from}")
-    elif fixed_code is None:
-        cal_points = [PvtPoint(die, CAL_TEMP_C, CAL_VDD33_V) for die in dies]
-        rc, cal_record, cal_results = execute(
-            ATTACH_CAL_EXPERIMENT, backend=backend, no_write=no_write, points=cal_points,
-            subset_reason=(f"ATTACH calibration: one point per die at the declared condition "
-                           f"({CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V / VDD "
-                           f"{sg_corners.lv_rail_v(CAL_VDD33_V):g} V, D+ at 0 V); the PVT grid follows in rpu-attach"),
-            allow_toolchain_drift=allow_toolchain_drift, record_hook=calibration_notes(
-                {result.point.corner.name: int(result.measurements["cal_code"]) for result in cal_results
-                 if result.status == "ok" and "cal_code" in result.measurements}),
-        )
-        codes, failed = {}, []
-        for result in cal_results:
-            if result.status != "ok" or "cal_code" not in result.measurements:
-                failed.append(result.point.corner_id)
-            else:
-                codes[result.point.corner.name] = int(result.measurements["cal_code"])
-        if failed or rc:
-            raise CampaignError(f"calibration did not complete for: {', '.join(failed) or 'no die'}")
-        provenance = (f"Codes selected once per die by {ATTACH_CAL_EXPERIMENT} at {CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V, "
-                      f"D+ 0 V (nearest 3.3 V / 1500 ohm = 2.2 mA, tie to the lower code) and held through every point"
-                      + (f"; calibration record {cal_record['record_id']}" if cal_record else ""))
-    else:
-        if not 0 <= int(fixed_code) <= CODE_MAX:
-            raise CampaignError(f"--fixed-code must be 0..{CODE_MAX}")
-        codes = {die.name: int(fixed_code) for die in dies}
-        provenance = f"NEGATIVE CONTROL: no calibration, every die forced to code {int(fixed_code)}"
+    codes, provenance = attach_codes(dies, backend=backend, no_write=no_write, fixed_code=fixed_code,
+                                     codes_from=codes_from, allow_toolchain_drift=allow_toolchain_drift)
     table = ", ".join(f"{die.name}={codes[die.name]}" for die in dies)
-    grid, params = attach_points(dies, temps, supplies, codes, opposing=False)
-    rc, record, results = execute(
+    notes = [provenance, f"Trim code by die: {table}"]
+    grid, params = attach_points(dies, temps, supplies, codes)
+    control = fixed_code is not None
+    rc, _, results = execute(
         experiment, backend=backend, no_write=no_write, points=grid, point_params=params,
         subset_reason=(f"Negative control for row ATTACH: the same bench with the trim fixed at code "
                        f"{int(fixed_code)} on every die, no calibration; it must fail at the resistor corners"
-                       if fixed_code is not None else ""),
-        notes=[provenance, f"Trim code by die: {table}"], allow_toolchain_drift=allow_toolchain_drift,
-        record_hook=attach_notes,
+                       if control else ""),
+        supersedes=supersedes, notes=notes, allow_toolchain_drift=allow_toolchain_drift, result_notes=attach_notes,
     )
-    for item in die_verdicts(results):
-        print(f"{'pass' if item['pass'] else 'FAIL'} die {item['die']}: worst margin "
-              f"{item['worst_margin'] * 100:.3f} % at {item['worst_point']}")
-    if opposing:
-        points, params = attach_points(dies, temps, supplies, codes, opposing=True)
-        extra = [point for point in points if point not in grid]
-        if extra:
-            params = {point.corner_id: params[point.corner_id] for point in extra}
-            rc_op, _, _ = execute(
-                experiment, backend=backend, no_write=no_write, points=extra, point_params=params,
-                subset_reason=("Opposing rail extremes (VDD33, VDD) = (3.0 V, 1.32 V) and (3.6 V, 1.08 V) at every "
+    every = list(results)
+    print_verdicts(results, "paired rails" if not control else f"negative control, code {int(fixed_code)}")
+    if opposing and not control:
+        for vdd33, vdd_lv in sg_corners.OPPOSING_RAILS_V:
+            if vdd33 not in supplies:
+                continue
+            points, params = attach_points(dies, temps, [vdd33], codes)
+            rc_cross, _, crossed = execute(
+                experiment, backend=backend, no_write=no_write, points=points, point_params=params, lv_rail=vdd_lv,
+                subset_reason=(f"Opposing rail extreme (VDD33, VDD) = ({vdd33:g} V, {vdd_lv:g} V) at every "
                                "temperature: additional to the 45-point grid, listed separately"),
-                notes=[provenance, f"Trim code by die: {table}"], allow_toolchain_drift=allow_toolchain_drift,
-                record_hook=attach_notes,
+                notes=notes, allow_toolchain_drift=allow_toolchain_drift, result_notes=attach_notes,
             )
-            rc |= rc_op
-    return rc
-
-
-def die_verdicts(results) -> list[dict]:
-    """Per-die ATTACH verdicts from point results: worst envelope margin,
-    the point it occurs at, and whether every point of the die passed."""
-    dies: dict[str, list] = {}
-    for result in results:
-        dies.setdefault(result.point.corner.name, []).append(result)
-    verdicts = []
-    for name, rows in dies.items():
-        margins = [(row.point.corner_id, row.measurements.get("env_margin_min")) for row in rows]
-        finite = [(cid, value) for cid, value in margins if value is not None and math.isfinite(value)]
-        worst = min(finite, key=lambda pair: pair[1]) if finite else ("", math.nan)
-        passed = all(row.status == "ok" for row in rows) and len(finite) == len(rows) and die_verdict([v for _, v in finite])
-        verdicts.append({"die": name, "points": len(rows), "pass": passed, "worst_margin": worst[1], "worst_point": worst[0]})
-    return verdicts
-
-
-def attach_notes(record: dict, results) -> None:
-    """Add the per-die verdict lines to a record before it is written."""
-    verdicts = die_verdicts(results)
-    if not verdicts:
-        return
+            rc |= rc_cross
+            every += crossed
+            print_verdicts(crossed, f"VDD33 {vdd33:g} V, VDD {vdd_lv:g} V")
+    verdicts = die_verdicts(every)
     passed = sum(1 for item in verdicts if item["pass"])
-    lines = [f"Die verdict (a die passes only if every one of its points is inside the envelope): "
-             f"{passed} of {len(verdicts)} dies pass"]
-    lines += [f"{item['die']}: {'pass' if item['pass'] else 'FAIL'}, {item['points']} points, "
-              f"worst envelope margin {item['worst_margin'] * 100:.3f} % of the nominal current at {item['worst_point']}"
-              for item in verdicts]
-    record["evidence"]["notes"].extend(lines)
-    record["_evidence_lines"].extend(f"- **Note**: {line}" for line in lines)
+    print(f"ATTACH: {passed} of {len(verdicts)} dies pass every one of their points")
+    return rc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -729,10 +798,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--subset-reason", default="")
     p_run.add_argument("--supersedes", default="")
     p_run.add_argument("--allow-toolchain-drift", action="store_true")
+    p_run.add_argument("--lv-rail", type=float, default=None,
+                       help="VDD in volts for every point (opposing rail extreme); default derives it from VDD33")
     p_run.set_defaults(func=lambda a: run(
         a.experiment, backend=a.backend, corner_names=parse_corner_list(a.corners) if a.corners else None,
         temps=_floats(a.temps), supplies=_floats(a.supplies), no_write=a.no_write,
         subset_reason=a.subset_reason, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift,
+        lv_rail=a.lv_rail,
     ))
     p_mc = sub.add_parser("mismatch", help="seeded mismatch populations")
     p_mc.add_argument("experiment")
@@ -740,11 +812,12 @@ def main(argv: list[str] | None = None) -> int:
     p_mc.add_argument("--backend", default="batch", choices=("batch", "local"))
     p_mc.add_argument("--no-write", action="store_true")
     p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
+    p_mc.add_argument("--offset-mv", type=float, default=0.0, help="negative control: input-referred offset in mV in series with D-")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
     p_mc.add_argument("--binding-grid", type=Path, help="completed tx-line-drive corners/<record-id> bundle")
-    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label, binding_grid=a.binding_grid))
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid))
     p_at = sub.add_parser("attach", help="ATTACH: calibrate each die once, hold the code, grade every point")
-    p_at.add_argument("experiment", nargs="?", default="rpu-attach")
+    p_at.add_argument("experiment", nargs="?", default=ATTACH_GRID_EXPERIMENT)
     p_at.add_argument("--backend", default="batch", choices=("batch", "local"))
     p_at.add_argument("--corners", default=None, help="dies to qualify (default: all fifteen MOS x resistor corners)")
     p_at.add_argument("--temps", default=None)
@@ -753,12 +826,13 @@ def main(argv: list[str] | None = None) -> int:
     p_at.add_argument("--fixed-code", type=int, default=None, help="negative control: skip calibration and force this code")
     p_at.add_argument("--codes-from", default="", help="skip calibration and read the codes from this rpu-cal record")
     p_at.add_argument("--no-opposing", action="store_true", help="skip the opposing rail extremes")
+    p_at.add_argument("--supersedes", default="", help="the paired-rail record this run replaces")
     p_at.add_argument("--allow-toolchain-drift", action="store_true")
     p_at.set_defaults(func=lambda a: attach(
         a.experiment, backend=a.backend, no_write=a.no_write,
         corner_names=parse_corner_list(a.corners) if a.corners else None,
         temps=_floats(a.temps), supplies=_floats(a.supplies), fixed_code=a.fixed_code, codes_from=a.codes_from,
-        opposing=not a.no_opposing, allow_toolchain_drift=a.allow_toolchain_drift))
+        opposing=not a.no_opposing, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift))
     args = parser.parse_args(argv)
     try:
         return args.func(args)

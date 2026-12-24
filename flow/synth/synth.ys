@@ -32,5 +32,13 @@ opt_clean -purge
 # cell replaced (-mapped). Library membership is check_synth.py's half.
 check -assert -nolatches -mapped
 
+# A constant bit left as a bare 1'b0/1'b1 in the netlist is unroutable:
+# OpenROAD types its implicit net as POWER and TritonRoute refuses it. Drive
+# every constant from the library's own tie cell instead (the same
+# setundef -zero + hilomap pair klt synthesize runs for this library).
+setundef -zero
+hilomap -hicell sg13g2_tiehi L_HI -locell sg13g2_tielo L_LO
+opt_clean
+
 tee -o @OUT@/stat.json stat -json @TOP@
 write_verilog -noattr @OUT@/netlist.v

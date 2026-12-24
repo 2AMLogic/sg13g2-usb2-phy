@@ -1,13 +1,17 @@
 """Hermetic checks of the ATTACH verdict: envelope, calibration and die gate."""
+import math
 import re
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2 import rpu
-from sg13g2.benches import RPU_T_EN_NS
+from harness.corners import CORNERS, PvtPoint
+from sg13g2 import campaign, rpu
+from sg13g2.benches import RPU_T_EN_NS, evaluate, extract_rpu_attach
+from sg13g2.corners import register_corners
 from sg13g2.extract import MeasurementError
 
 SIM_DIR = Path(__file__).resolve().parents[1]
@@ -134,29 +138,10 @@ class DieGateTests(unittest.TestCase):
 
 
 class NetlistTests(unittest.TestCase):
-    """The committed DUT and its benches stay wired to each other."""
+    """The committed DUT and its benches stay wired to each other (its
+    subcircuit parameters are checked by tests/test_deck.py)."""
 
     DUT = SIM_DIR.parent / "design" / "usb2_fs_rpu.spice"
-
-    def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
-        blocks, current = [], None
-        for raw in self.DUT.read_text().splitlines():
-            line = raw.split("*")[0].strip()
-            if not line:
-                continue
-            fields = line.split()
-            if fields[0].lower() == ".subckt":
-                current = (fields[1], [f.split("=", 1)[0] for f in fields[2:] if "=" in f], [])
-            elif fields[0].lower() == ".ends":
-                blocks.append((*current[:2], " ".join(current[2])))
-                current = None
-            elif current is not None:
-                current[2].append(line)
-        self.assertEqual([name for name, _, _ in blocks], ["usb2_fs_rpu", "usb2_fs_rpu_lvlshev"])
-        for name, params, body in blocks:
-            for param in params:
-                with self.subTest(subcircuit=name, parameter=param):
-                    self.assertRegex(body, rf"(?<![\w.]){re.escape(param)}(?!\w)")
 
     def test_benches_instantiate_the_dut_pin_map(self):
         pins = re.search(r"^\.subckt usb2_fs_rpu (\S+ rpu_en t4 t3 t2 t1 t0 vdd33 vdd vss)", self.DUT.read_text(), re.M)
@@ -165,6 +150,142 @@ class NetlistTests(unittest.TestCase):
             for fragment in (SIM_DIR / name / "testbench").glob("*.spice"):
                 with self.subTest(fragment=fragment.name):
                     self.assertRegex(fragment.read_text(), r"(?m)^XDUT\s+\S+ rpu_en t4 t3 t2 t1 t0 vdd33 vdd 0 usb2_fs_rpu")
+
+
+RAIL = 3.3
+ON_DP = [round(k * 0.05, 6) for k in range(73)]
+OFF_DP = [k * 0.1 for k in range(37)]
+T_NS = [k * 1.0 for k in range(3301)]
+I_STATIC = 1e-9
+LEAK = 1e-10
+
+
+def wrdata(path: Path, x, *columns) -> None:
+    lines = []
+    for row in range(len(x)):
+        parts = []
+        for column in columns:
+            # ngspice writes wrdata with eleven decimals; the control current
+            # is a difference of milliamperes, so it needs them all.
+            parts += [f"{x[row]:.10e}", f"{column[row]:.10e}"]
+        lines.append(" ".join(parts))
+    path.write_text("\n".join(lines) + "\n")
+
+
+def branch(dp: float, ohms: float = 1500.0, limit_a: float | None = None) -> float:
+    """Current of a resistor to the rail, capped at ``limit_a`` (a source
+    that runs out of headroom)."""
+    current = (RAIL - dp) / ohms
+    return min(current, limit_a) if limit_a is not None else current
+
+
+def unit(unit_dir: Path, *, ohms: float = 1500.0, limit_a: float | None = None, drop: str = "",
+         stdout_drop: str = "") -> Path:
+    """One synthetic rpu-attach unit: the three waveform files the extractor
+    reads and a stdout with every measurement the deck prints."""
+    unit_dir.mkdir(parents=True)
+    on = [branch(dp, ohms, limit_a) for dp in ON_DP]
+    # A dc sweep's scale is the swept source, the forced D+ voltage.
+    wrdata(unit_dir / "on.txt", ON_DP, ON_DP, [RAIL] * len(ON_DP),
+           [-value for value in on], [-value - I_STATIC for value in on])
+    wrdata(unit_dir / "off.txt", OFF_DP, OFF_DP, [LEAK] * 37, [LEAK] * 37, [-1e-11] * 37)
+    # Released (D+ at 0 V) until t_en, then an exponential into 15 kOhm || 50 pF.
+    tau = 1500.0 * 50e-12 * 1e9
+    dp, en, load, i33, ivdd, i_pin = [], [], [], [], [], []
+    for t in T_NS:
+        after = t >= RPU_T_EN_NS
+        voltage = 3.0 * (1 - math.exp(-(t - RPU_T_EN_NS) / tau)) if after else 0.0
+        current = branch(voltage, ohms, limit_a) if after else 0.0
+        dp.append(voltage)
+        en.append(1.2 if after else 0.0)
+        load.append(voltage / 15000.0)
+        i33.append(-current - I_STATIC)
+        ivdd.append(-I_STATIC)
+        i_pin.append(-current if after else LEAK)
+    wrdata(unit_dir / "j.txt", [t * 1e-9 for t in T_NS], dp, en, load, i33, ivdd,
+           [RAIL] * len(T_NS), [1.2] * len(T_NS), i_pin)
+    tb = campaign.load(campaign.SIM_DIR / "rpu-attach")
+    names = [m.group(1) for command in tb.analyses for m in [re.match(r"\s*let (m_\w+) =", command)] if m]
+    (unit_dir / "stdout.bin").write_text("".join(f"{name} = 3.3\n" for name in names if name != stdout_drop))
+    if drop:
+        (unit_dir / drop).unlink()
+    return unit_dir
+
+
+def collected(unit_dir: Path):
+    """What the campaign makes of one unit: its point result."""
+    register_corners()
+    tb = campaign.load(campaign.SIM_DIR / "rpu-attach")
+    point = PvtPoint(CORNERS["tt"], 25.0, 3.3)
+    return point, campaign.collect(tb, [point], [{"id": point.corner_id, "status": "pass"}], unit_dir.parent, None)[0]
+
+
+class ExtractorTests(unittest.TestCase):
+    """The committed bench grades synthetic units the way the row reads."""
+
+    def test_a_resistor_unit_passes_through_the_campaign(self):
+        with TemporaryDirectory() as tmp:
+            point, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v"))
+            self.assertEqual(result.status, "ok", result.message)
+            metrics = result.measurements
+            self.assertAlmostEqual(metrics["env_margin_min"], 1 - 1500 / 1575, places=9)
+            self.assertTrue(0.0 <= metrics["env_margin_at_v"] <= RAIL, "a resistor's margin is flat")
+            self.assertAlmostEqual(metrics["r_eff_ohms"], 1500.0, places=6)
+            self.assertAlmostEqual(metrics["r_0v_ohms"], 1500.0, places=9)
+            self.assertAlmostEqual(metrics["t_attach_us"], 75 * math.log(3.0) / 1000, places=5)  # linear interpolation on the 1 ns grid
+            # Idle J: 15 kOhm against the 1.5 kOhm branch, still 1.3 uV from settling.
+            self.assertAlmostEqual(metrics["v_dp_idle"], 3.0, delta=2e-6)
+            self.assertAlmostEqual(metrics["i_branch_idle"], 2.0e-4, delta=2e-10)
+            self.assertAlmostEqual(metrics["i_static_dc"], I_STATIC, places=15)
+            # From the transient, the same difference is only as good as the
+            # settled D+ voltage: the DC sweep's value is the one to quote.
+            self.assertAlmostEqual(metrics["i_static_idle"], I_STATIC, delta=2e-9)
+            self.assertAlmostEqual(metrics["leak_off_max"], LEAK, places=15)
+            self.assertAlmostEqual(metrics["backpower_33_3v6"], LEAK, places=15)
+            self.assertAlmostEqual(metrics["ivdd_off_3v6"], 1e-11, places=15)
+            self.assertEqual(evaluate("rpu-attach", metrics), [])
+            self.assertTrue(campaign.die_verdicts([result])[0]["pass"])
+
+    def test_a_current_limited_source_passes_near_idle_and_fails_the_sweep(self):
+        with TemporaryDirectory() as tmp:
+            _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", limit_a=1.5e-3))
+            metrics = result.measurements
+            self.assertEqual(result.status, "ok", "every measurement is present; the verdict is what fails")
+            idle = branch(3.0, limit_a=1.5e-3)
+            low, high = rpu.envelope_currents(RAIL, 3.0)
+            self.assertTrue(low <= idle <= high, "near idle J the capped source is inside the envelope")
+            self.assertLess(metrics["env_margin_min"], -0.2)
+            self.assertLess(metrics["env_margin_at_v"], 1.0, "the failure is at a low D+ voltage")
+            failures = {f["measurement"] for f in evaluate("rpu-attach", metrics)}
+            self.assertEqual(failures, {"env_margin_min"})
+            self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+
+    def test_an_untrimmed_resistor_fails_at_the_resistor_corners(self):
+        for ohms in (1350.0, 1650.0):
+            with self.subTest(ohms=ohms), TemporaryDirectory() as tmp:
+                _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", ohms=ohms))
+                self.assertLess(result.measurements["env_margin_min"], 0.0)
+                self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+
+    def test_a_missing_waveform_or_print_fails_the_point(self):
+        for drop in ("on.txt", "j.txt"):
+            with self.subTest(missing=drop), TemporaryDirectory() as tmp:
+                _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", drop=drop))
+                self.assertEqual(result.status, "failed")
+                self.assertIn("measurements missing", result.message)
+                self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+        with TemporaryDirectory() as tmp:
+            _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", stdout_drop="m_st_off_sw_vds_abs_max"))
+            self.assertEqual(result.status, "failed", "a lost report-only stress value is a failed point")
+            self.assertIn("st_off_sw_vds_abs_max", result.message)
+
+    def test_an_incomplete_disabled_sweep_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            unit_dir = unit(Path(tmp) / "unit")
+            lines = (unit_dir / "off.txt").read_text().splitlines()[:-1]
+            (unit_dir / "off.txt").write_text("\n".join(lines) + "\n")
+            with self.assertRaisesRegex(MeasurementError, "incomplete disabled sweep"):
+                extract_rpu_attach(unit_dir)
 
 
 class AttachTimeTests(unittest.TestCase):

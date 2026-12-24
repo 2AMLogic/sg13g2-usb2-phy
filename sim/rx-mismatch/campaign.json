@@ -1,0 +1,25 @@
+{
+  "populations": [
+    {
+      "label": "nominal",
+      "corner": "tt",
+      "temp_c": 25,
+      "vdd33": 3.3,
+      "count": 400,
+      "first_seed": 10001
+    },
+    {
+      "label": "binding",
+      "binding": "RX-DIFF",
+      "count": 400,
+      "first_seed": 20001
+    },
+    {
+      "label": "parameter-check",
+      "binding": "RX-DIFF",
+      "count": 2,
+      "first_seed": 1,
+      "mm_en": 0
+    }
+  ]
+}

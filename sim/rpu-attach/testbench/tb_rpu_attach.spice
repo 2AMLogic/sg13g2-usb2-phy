@@ -16,7 +16,10 @@
 * returned the wrong state (rails at 0 V) as if it were the sweep point. D+
 * is forced through a voltage-controlled switch so the transient can
 * release it into the load.
-.param vdd_lv='(vdd_lv_ovr > 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1))))'
+*
+* vdd_lv, the 1.2 V rail of the enable and trim inputs, is the manifest's
+* parameter: VDD paired with VDD33 by default, or the opposing-rail override
+* a campaign passes per point.
 .param t_en=2.2u
 .param r_host=15k
 .param c_dp=50p

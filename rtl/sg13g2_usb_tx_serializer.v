@@ -11,12 +11,20 @@
 // TxReady high and is held in one register until the framer's byte slot.
 // TxReady is low while the register is full. After TxValid drops, the
 // serializer holds off the next packet until the framer releases the bus.
+//
+// Bus reset (BUS-RESET): `abort` drops the packet in flight. The byte
+// register is cleared and the driver released at once, and the framer,
+// seeing its byte stream end, runs through its EOP to IDLE unseen. No byte
+// is accepted and the line stays released until the framer is back in IDLE
+// and `abort` is low, so the next packet starts from a clean framer and
+// codec whatever the controller held on the interface.
 `default_nettype none
 
 module sg13g2_usb_tx_serializer (
     input  wire       clk,
     input  wire       rst_n,
     input  wire       start_allowed,
+    input  wire       abort,
     output wire       tx_busy,
 
     input  wire       TxValid,
@@ -47,10 +55,13 @@ module sg13g2_usb_tx_serializer (
     reg       hold_full;
     reg [7:0] hold_byte;
     reg       end_pending;
+    reg       aborted;
 
     wire framer_txvalid = hold_full;
     wire framer_txready;
+    wire framer_tx_oe, framer_tx_drive_en, framer_tx_dp, framer_tx_dn;
     wire framer_accept  = bit_stb && framer_txready && framer_txvalid;
+    wire abort_hold    = abort || aborted;
 
     // Ready only once the byte register is out of reset: while rst_n is
     // low the flags below read as empty, but a byte offered then is lost.
@@ -62,8 +73,21 @@ module sg13g2_usb_tx_serializer (
 
     // A new packet waits for idle J and an awake PHY. Once on the wire,
     // its remaining bytes can transfer during any driven line state.
-    assign TxReady = out_of_reset && !hold_full && !end_pending && (start_allowed || tx_oe);
-    assign tx_busy = hold_full || tx_oe;
+    assign TxReady = out_of_reset && !hold_full && !end_pending && !abort_hold
+                     && (start_allowed || framer_tx_oe);
+    assign tx_busy = hold_full || framer_tx_oe;
+
+    // The abort is remembered until the framer has finished its tail, so a
+    // bus reset shorter than that tail cannot put the remnant on the wire.
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            aborted <= 1'b0;
+        end else if (abort) begin
+            aborted <= 1'b1;
+        end else if (!framer_tx_oe && !hold_full) begin
+            aborted <= 1'b0;
+        end
+    end
 
     // Drain an accepted byte even if its packet has ended at UTMI. Keep
     // the slot empty afterward so the framer sees the boundary on its
@@ -71,7 +95,7 @@ module sg13g2_usb_tx_serializer (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             end_pending <= 1'b0;
-        end else if (!hold_full && !tx_oe) begin
+        end else if (!hold_full && !framer_tx_oe) begin
             end_pending <= 1'b0;
         end else if (!TxValid) begin
             end_pending <= 1'b1;
@@ -82,6 +106,8 @@ module sg13g2_usb_tx_serializer (
         if (!rst_n) begin
             hold_full <= 1'b0;
             hold_byte <= 8'h00;
+        end else if (abort) begin
+            hold_full <= 1'b0;
         end else if (TxValid && TxReady) begin
             hold_byte <= DataOut;
             hold_full <= 1'b1;
@@ -118,11 +144,14 @@ module sg13g2_usb_tx_serializer (
         .stuff_consume       (stuff_consume),
         .stuff_pending_after (stuff_pending_after),
 
-        .tx_drive_en (tx_drive_en),
-        .tx_oe       (tx_oe),
+        .tx_drive_en (framer_tx_drive_en),
+        .tx_oe       (framer_tx_oe),
         .tx_dp       (tx_dp),
         .tx_dn       (tx_dn)
     );
+
+    assign tx_oe       = framer_tx_oe && !abort_hold;
+    assign tx_drive_en = framer_tx_drive_en && !abort_hold;
 
     usb_bit_stuffer #(
         .COUNT_SYNC_ONE (1'b1)

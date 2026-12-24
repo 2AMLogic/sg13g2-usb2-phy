@@ -549,7 +549,7 @@
   "params": {
     "mm_en": 1,
     "rpu_code": 16,
-    "vdd_lv_ovr": 0
+    "vdd_lv": "1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1))))"
   },
   "checks": {
     "env_margin_min": {
