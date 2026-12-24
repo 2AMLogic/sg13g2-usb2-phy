@@ -391,8 +391,53 @@ points completed). [Grid record](../sim/rx-diff/records/20261224-140820-35c1768.
   input gates (`st_seq_max_v`, reported).
 - **Delay.** 3.3–6.0 ns rise and 4.3–8.3 ns fall over the grid into 25 fF.
 
-The opposing rail extremes and the mismatch populations are fleet runs too;
-`sim/rx-diff/README.md` and `sim/rx-mismatch/README.md` list their records.
+The two mismatch populations and the negative control ran on the fleet
+through the `rx-mismatch` bench
+([records](../sim/rx-mismatch/README.md#records)).
+
+- **Mismatch, nominal condition.** 400 seeds at TT / 25 °C / 3.3 V / 1.2 V:
+  400 of 400 within every RX-DIFF, suspend, current and stress limit
+  ([record](../sim/rx-mismatch/records/20261224-171643-1e53a21.md)). The
+  rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
+  +18.5 mV, so the worst magnitude needed for either decision is
+  **18.5 mV** of the 200 mV allowed; hysteresis is below 0.7 mV. Suspend
+  current is at most 0.19 nA summed, active VDD33 current 73–100 µA, rise
+  3.9–5.0 ns and fall 5.3–6.6 ns.
+- **Mismatch, binding condition.** The 400-seed population at SS / −40 °C /
+  3.6 V / 1.32 V is within every RX-DIFF, suspend and current limit at 400
+  of 400 (worst effort 33.5 mV falling); its record reads FAIL on
+  `st_pad_max_v` alone, the 3.6 V-rail stress that point carries
+  ([record](../sim/rx-mismatch/records/20261224-142716-72c51e3.md)).
+- **Negative control.** An ideal 220 mV offset in series with D− fails the
+  gate on the row's own limits: trip point 209.5–220.5 mV against 200 mV,
+  and the valid high at +200 mV and at both endpoint highs about
+  5 × 10⁻⁸ of VDD against 0.7, at 8 of 8 seeds
+  ([record](../sim/rx-mismatch/records/20261224-180727-c101b4a.md)). It
+  leaves `st_pad_max_v` at 3.30 V, so that limit does not contribute. The
+  first run of the control read ERROR instead of FAIL: the same offset
+  holds `rx_diff` low through the ±200 mV delay steps, and the gate then
+  failed every point on the delays it could not derive. The gate now grades
+  the level such a step leaves, and the FAIL record supersedes it.
+
+The opposing rail extremes ran on the fleet too: five MOS sections ×
+−40 / 25 / 125 °C with VDD forced to the far end of its window
+([3.0 V / 1.32 V record](../sim/rx-diff/records/20261224-181143-6b6cfd8.md),
+[3.6 V / 1.08 V record](../sim/rx-diff/records/20261224-181415-8673dc7.md)).
+
+- **RX-DIFF.** The worst magnitude needed for either decision is 7.5 mV
+  at (3.0, 1.32) V and 14.5 mV at (3.6, 1.08) V, of the 200 mV allowed;
+  `rx_diff` at ±200 mV and at the four endpoint pad pairs is within
+  2.1 × 10⁻⁵ of the rail.
+- **Suspend and active current.** The summed suspend current is at most
+  48.8 nA (3.0 V rail) and 43.4 nA (3.6 V rail), both at FF / 125 °C.
+  Active VDD33 current is 54–104 µA and 79–141 µA.
+- **Terminal stress.** The pad-coupled maximum is 3.00–3.17 V at the 3.0 V
+  rail and 3.60 V at the 3.6 V rail, the stress every `sg13_hv` device on
+  that rail sees. The (3.0, 1.32) V record passes every graded check at 15
+  of 15; the (3.6, 1.08) V record reads FAIL on `st_pad_max_v` alone, at
+  all 15 points.
+- **Delay.** Rise 3.9–6.0 ns and 3.3–4.7 ns, fall 4.8–8.0 ns and
+  4.4–7.2 ns, into 25 fF.
 
 ## Open items
 

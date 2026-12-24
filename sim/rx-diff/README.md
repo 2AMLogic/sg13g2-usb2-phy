@@ -38,7 +38,7 @@ pads drive gates only). `rx_diff` sees 25 fF.
 | `trip_hi_mv_max` | largest `dv` needed to reach high (rising sweep), signed, worst over the 18 common modes, mV; must be ≤ 200 |
 | `trip_lo_mv_max` | largest `dv` to give up to reach low (falling sweep), signed, worst over the 18 common modes, mV; must be ≤ 200. Both are effort beyond zero: negative means the decision is already made at `dv` = 0 and the offset shows on the other decision |
 | `trip_*_mv_min`, `trip_*_mv_maxabs`, `hyst_mv_max` | the other trip-point extremes and the largest rising/falling separation at one common mode (reported) |
-| `v_hi_frac_min`, `v_lo_frac_max` | `rx_diff` at `dv` = ±200 mV as a fraction of VDD, worst over the common modes (≥ 0.7, ≤ 0.3) |
+| `v_hi_frac_min`, `v_lo_frac_max` | `rx_diff` at `dv` = ±200 mV as a fraction of VDD, worst over the common modes (≥ 0.7, ≤ 0.3), and the level a delay step leaves when `rx_diff` never reaches it (see `tpd_*`) |
 | `ep_*` | the four endpoint operating points as fractions of VDD |
 | `i33_act`, `ivdd_act`, `*_act_lo` | active rail current at `dv` = +200 / −200 mV (positive = drawn by the receiver) |
 | `itn_act`, `itp_act`, `ixs_act` / `*_susp` | NMOS tail, PMOS tail and reference-leg current, active and suspended |
@@ -50,12 +50,19 @@ pads drive gates only). `rx_diff` sees 25 fF.
 | `st_pad_max_v`, `st_int_max_v`, `st_seq_max_v` | maxima over the pad-coupled devices, the internal devices, and everything during sequencing |
 | `leak_*_3v6`, `i33_*_3v6`, `ivdd_*_3v6` | pad current into the receiver and rail currents with both pads at 3.6 V, active and suspended |
 | `seq_*` | sequencing peaks: `tn`/`tp` maxima, pad currents, rail currents |
-| `tpd_rise_ns`, `tpd_fall_ns` | worst propagation delay of the two steps of each polarity |
+| `tpd_rise_ns`, `tpd_fall_ns` | worst propagation delay of the steps of each polarity. A polarity `rx_diff` never produces has no delay: the point says so, and the level it was left at when the next step is due is graded by `v_hi_frac_min` / `v_lo_frac_max` |
 
 Device names: `nnd`/`nndp` NMOS inputs (gates D−/D+), `npd`/`npdp` PMOS
 inputs, `xtn`/`xtp` tails, `xktn`/`xktp` suspend keepers (pad-coupled);
 `xs`, `xswp`, `xs2`, `xmf1`, `xqu1`, `xqd1`, `xqm1`, `xun1`, `xup2`, `xlvn`,
 `xhn1` internal.
+
+The delay steps are the row's own ±200 mV decision levels, so an offset
+that violates the trip-point or valid-level limit also leaves `rx_diff`
+on the wrong side of VDD/2 through them: no rise or fall exists to time.
+Such a point is graded on what was measured (the trip point, and the level
+the steps left) rather than reported incomplete. A point whose delay trace
+is missing or unreadable is still incomplete.
 
 Replay: `python3 -m sg13g2.campaign run rx-diff` from `sim/` (45-point grid,
 fleet). The opposing rail extremes are separate subset records:
@@ -68,8 +75,20 @@ with `--subset-reason`. Records: `records/`.
 |---|---|---|
 | [20261224-140731-c9ec1f9](records/20261224-140731-c9ec1f9.md) | nominal TT / 25 °C / 3.3 V (supersedes 20261224-134303-8ad6b54, taken before the trip-point metrics were defined as signed effort) | pass |
 | [20261224-140820-35c1768](records/20261224-140820-35c1768.md) | the 45-point grid, fleet | fail on `st_pad_max_v` only (3.6 V at the 3.6 V-rail points, 3.5 nV over at SS / 125 °C / 3.3 V); RX-DIFF, endpoints, suspend, bias cut and active current pass at 45 of 45 |
+| [20261224-181143-6b6cfd8](records/20261224-181143-6b6cfd8.md) | opposing rail extreme: VDD33 3.0 V with VDD forced to 1.32 V (`--supplies 3.0 --lv-rail 1.32`), 5 MOS sections × −40 / 25 / 125 °C, fleet | pass at 15 of 15 |
+| [20261224-181415-8673dc7](records/20261224-181415-8673dc7.md) | opposing rail extreme: VDD33 3.6 V with VDD forced to 1.08 V (`--supplies 3.6 --lv-rail 1.08`), the same 15 points, fleet | fail on `st_pad_max_v` only (3.60 V at every point); RX-DIFF, endpoints, suspend, bias cut and active current pass at 15 of 15 |
 
 Worst values over the grid: rising trip point −3.5 mV (SS / −40 °C / 3.0 V),
 falling effort 14.5 mV (SS / −40 °C / 3.6 V), suspend current 50.3 nA summed
 (FF / 125 °C / 3.6 V), active VDD33 current 141 µA (FF / 125 °C / 3.6 V),
 rise 6.0 ns and fall 8.3 ns (SS / −40 °C / 3.0 V).
+
+At the opposing extremes the worst magnitude needed for either decision is
+7.5 mV at (3.0, 1.32) V (rising −5.5 to −3.5 mV, falling effort 4.5–7.5 mV)
+and 14.5 mV at (3.6, 1.08) V (rising −7.5 to −4.5 mV, falling effort
+5.5–14.5 mV); `rx_diff` at ±200 mV is within 2.1 × 10⁻⁵ of the rail. Suspend
+current is at most 48.8 nA and 43.4 nA summed (FF / 125 °C at both), active
+VDD33 current 54–104 µA and 79–141 µA, rise 3.9–6.0 ns and 3.3–4.7 ns, fall
+4.8–8.0 ns and 4.4–7.2 ns. The pad-coupled stress is 3.00–3.17 V at the
+3.0 V rail and 3.60 V at the 3.6 V rail (`st_int_max_v` 3.60 V there too),
+the stress the grid record already carries; row SUP stays open (DR-0001).
