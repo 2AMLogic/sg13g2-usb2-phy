@@ -348,11 +348,6 @@ def run(
         raise CampaignError(f"{experiment}: manifest 'params' must leave {LV_RAIL_PARAM} at {LV_RAIL_DEFAULT}")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
-    design = dut_path(tb)
-    if LV_RAIL_PARAM in tb.params and tb.params[LV_RAIL_PARAM] != LV_RAIL_DEFAULT:
-        raise CampaignError(f"{experiment}: manifest 'params' must leave {LV_RAIL_PARAM} at {LV_RAIL_DEFAULT}")
-    sg_corners.register_corners()
-    points = points if points is not None else build_points(tb, corner_names, temps, supplies)
     overrides = lv_rail_override(tb, points, lv_rail, lv_rails)
     if overrides:
         point_params = {**(point_params or {})}

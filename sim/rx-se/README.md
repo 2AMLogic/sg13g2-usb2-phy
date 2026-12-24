@@ -11,14 +11,14 @@ those inputs, both low at SE0); the single-ended part of IF-CTRL / BUS-SUSP
 The receiver under ideal pad sources, with the 15 kΩ host pull-downs and the
 1.5 kΩ D+ pull-up on its own sense source. Each pad is swept 0 to 3.6 V and
 back in 0.02 V steps with the other pad held at 0 V and at VDD33: eight DC
-ramps. Every ramp is preceded by 1.5 µs at its start level, because a
+ramps. Every ramp is preceded by a 500 ns transient at its start level, because a
 regenerative circuit also has a mid-rail DC solution that an operating-point
 solve can land on. The same instance is then held in idle J for 2 µs and
 driven through resume K (2 µs), idle J (2.6 µs), reset SE0 (3.2 µs) and idle
 J (3.8 µs): the pads sit at the levels the bus gives them, J at 15/16.5 of
 VDD33 through the pull-up and the host pull-down, K at VDD33. A second
 instance on ramped rails carries the same bus bias for the power-up record:
-VDD rises at 100–500 ns, VDD33 at 600–1000 ns, so 500–600 ns is VDD at its
+VDD rises at 10.1–10.5 µs, VDD33 at 10.6–11 µs, so 10.5–10.6 µs is VDD at its
 rail with VDD33 still at zero (the partial-rail condition). Both analyses use
 gear integration; the trapezoidal rule rings on the regenerative node at the
 resume edge.

@@ -333,7 +333,7 @@
     "record_kind": "corner-matrix",
     "extra": {
       "Fixture": "Receiver under ideal pad sources with the 15 kOhm host pull-downs and the 1.5 kOhm D+ pull-up on its own sense source; a second instance on ramped rails carries the same bus bias for the power-up record.",
-      "Stimulus": "Each pad 0 to 3.6 V and back in 0.01 V steps with the other pad at 0 V and at VDD33, each ramp preceded by 1.5 us at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up: VDD 100-500 ns, VDD33 600-1000 ns.",
+      "Stimulus": "Each pad 0 to 3.6 V and back in 0.02 V steps with the other pad at 0 V and at VDD33, each ramp preceded by a 500 ns transient at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up: VDD 10.1-10.5 us, VDD33 10.6-11 us.",
       "Trip definition": "Pad voltage where rx crosses half of VDD on a monotone ramp, linear interpolation; the output at 0.8 V and 2.0 V is read on both ramp directions. Each ramp also records the first-stage output of both channels, the analog node the mismatch seeds move.",
       "Current sign": "i33_* and ivdd_* are the magnitude of the median receiver current over the settled window of each state; ipu_* is the external pull-up branch current, excluded from the PWR-SUSP budget.",
       "PWR-SUSP": "The limit on i33_* and ivdd_* is the whole-PHY budget of 50 uA, not an allocated share: a leaf that alone consumed the whole budget would fail it. The 15 uA stretch figure is reported in the README.",
