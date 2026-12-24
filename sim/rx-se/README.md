@@ -76,3 +76,44 @@ a population above 100 points keeps no waveforms.
 
 Replay: `python3 -m sg13g2.campaign run rx-se` from `sim/`. Records:
 `records/`.
+
+## Recorded results
+
+Recorded on this host (single units, `--backend local`): the nominal point,
+the mismatch-disabled unit and two enabled seeds at TT / 25 °C / 3.3 V, all
+on IHP-Open-PDK 0.3.0 and ngspice 47.
+
+- [Nominal, 20261224-160030-e0479fb](records/20261224-160030-e0479fb.md):
+  **pass**. On both pads and with the other pad low or high, the rising trip
+  voltage is 1.55 V and the falling trip voltage 1.37 V (hysteresis 0.18 V).
+  The output is a valid low at 0.8 V and a valid high at 2.0 V on both ramp
+  directions, and both outputs are low at SE0. Resume K and reset SE0 reach
+  `rx_dp` / `rx_dm` within 0.7–1.0 ns of the pad mid-swing. The receiver
+  draws 0.1–0.5 nA on either rail at J, K and SE0, far inside the 50 µA
+  whole-PHY budget and the 15 µA stretch; the external D+ pull-up branch
+  carries 200 µA at J and 2.2 mA at K and SE0 and is excluded. With VDD at
+  its rail and VDD33 at zero both outputs are high (SE1), and both rails
+  settled in idle J give (`rx_dp`, `rx_dm`) = (1, 0).
+- [Parameter check, 20261224-160035-e0479fb](records/20261224-160035-e0479fb.md)
+  with [its comparison](records/20261224-160035-e0479fb.parameter-check.txt):
+  the mismatch sections with mismatch disabled reproduce the nominal unit's
+  every graded metric, and the enabled seeds [20001](records/20261224-160040-e0479fb.md)
+  and [20002](records/20261224-160045-e0479fb.md) (both **pass**) move the
+  first-stage transfer curve by 0.122 V and the rising trip to 1.57 V. This
+  check is at the nominal corner; the binding-corner check waits for the grid.
+- An earlier nominal record, [20261224-145156-648e9c5](records/20261224-145156-648e9c5.md),
+  was taken before the ramps also recorded the first-stage output; its
+  electrical results are identical.
+
+**Not recorded: the fleet refused every launch.** The 45-point grid, the
+opposing-rail extremes and the 400-seed populations were submitted repeatedly
+on 2026-12-24 between 14:10 and 15:57 UTC with `--wait-for-capacity 600` and
+every attempt came back `batch_no_capacity`: the fleet reported 0 vCPU in
+use against its 224 vCPU shared budget with 10–14 launch reservations holding
+320–576 vCPU, the oldest 32 h old (2am#9936). Per the host rule no grid was
+run locally. The replay commands above produce those records once the fleet
+admits jobs; until then the row RX-SE verdict rests on the nominal point
+alone and the binding corner, the negative control and the grid's corner
+spread are open. The earlier trapezoidal-rule runs on one seed collapsed the
+timestep at the resume edge (`gear` fixes it), which is why the bench
+integrates with gear.

@@ -171,9 +171,10 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     return out
 
 
-# Single-ended receivers. Each ramp file carries both pads, both outputs
-# and the LV rail; the wake and power-up files carry the stimulus schedule
-# the extractors below assume.
+# Single-ended receivers. Each ramp file carries both pads, both outputs,
+# the LV rail and the first-stage output of both channels (the analog node
+# the mismatch seeds move); the wake and power-up files carry the stimulus
+# schedule the extractors below assume.
 RX_RAMP_OUTPUTS: tuple[str, ...] = tuple(
     f"{pad}_{ramp}_{other}.txt" for pad in ("p", "m") for other in ("o0", "o1") for ramp in ("up", "dn")
 )
@@ -237,7 +238,7 @@ for _phase in ("rx", "seq"):
 
 def _ramp(unit_dir: Path, pad: str, other: str, ramp: str):
     """``(pad, out)`` columns of one receiver ramp file."""
-    _, (padp, padm, rxp, rxm, vdd) = read_wrdata(unit_dir / f"{pad}_{ramp}_{other}.txt")
+    _, (padp, padm, rxp, rxm, vdd, *_drains) = read_wrdata(unit_dir / f"{pad}_{ramp}_{other}.txt")
     pad_v = padp if pad == "p" else padm
     steps = {b - a for a, b in zip(pad_v, pad_v[1:])}
     if (ramp == "up" and not all(step > 0 for step in steps)) or (ramp == "dn" and not all(step < 0 for step in steps)):
@@ -266,12 +267,12 @@ def extract_rx_se(unit_dir: Path) -> dict[str, float]:
                 out[f"rxhi_{pad}_2v0_{direction}_{other}"] = value_at(ramp_pad, ramp_out, RX_HIGH_LIMIT) / vdd[-1]
     # SE0 is the first point of the other-low ramps; SE1 is where the rising
     # ramp ends with the other pad held at VDD33.
-    _, (p0_pad, m0_pad, p0_out, m0_out, _) = read_wrdata(unit_dir / "p_up_o0.txt")
+    _, (p0_pad, m0_pad, p0_out, m0_out, *_drains) = read_wrdata(unit_dir / "p_up_o0.txt")
     if abs(p0_pad[0]) > 1e-9 or abs(m0_pad[0]) > 1e-9:
         raise MeasurementError("the other-low ramps do not start with both pads at 0 V")
     out["rxse0_p_frac"] = p0_out[0] / vdd[-1]
     out["rxse0_m_frac"] = m0_out[0] / vdd[-1]
-    _, (_, p1_padm, p1_rxp, p1_rxm, _) = read_wrdata(unit_dir / "p_up_o1.txt")
+    _, (_, p1_padm, p1_rxp, p1_rxm, *_drains) = read_wrdata(unit_dir / "p_up_o1.txt")
     if abs(p1_padm[-1] - vdd33[-1]) > 1e-6:
         raise MeasurementError("the other-high ramps do not hold the other pad at VDD33")
     out["rxse1_p_frac"] = p1_rxp[-1] / vdd[-1]

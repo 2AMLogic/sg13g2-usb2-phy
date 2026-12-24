@@ -94,7 +94,8 @@ def write_rx_se_unit(
                     out_m = [low] * len(pad_v) if pad == "m" else out_m
                 pad_p = pad_v if pad == "p" else [other_level] * len(pad_v)
                 pad_m = pad_v if pad == "m" else [other_level] * len(pad_v)
-                wrdata(unit / f"{pad}_{ramp}_{other}.txt", [range(len(pad_v)), pad_p, pad_m, out_p, out_m, [vdd] * len(pad_v)])
+                drain = [vdd33 * (1 - voltage / 3.6) for voltage in pad_v]
+                wrdata(unit / f"{pad}_{ramp}_{other}.txt", [range(len(pad_v)), pad_p, pad_m, out_p, out_m, [vdd] * len(pad_v), drain, drain])
     t = [2.0 * index for index in range(int(4400 / 2) + 1)]
     levels = {"j": (vdd33 * 15 / 16.5, 0.0), "k": (0.0, vdd33), "se0": (0.0, 0.0), "j2": (vdd33 * 15 / 16.5, 0.0)}
     edges = {edge: state for edge, _, _, state in WAKE_STATES}
@@ -198,7 +199,7 @@ class RxSeExtractorTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             unit = write_rx_se_unit(Path(tmp))
             scale, (pad, *_rest) = read_wrdata(unit / "m_dn_o1.txt")
-            wrdata(unit / "m_dn_o1.txt", [scale, pad[::-1]] + [[0.0] * len(pad)] * 4)
+            wrdata(unit / "m_dn_o1.txt", [scale, pad[::-1]] + [[0.0] * len(pad)] * 6)
             with self.assertRaises(MeasurementError):
                 extract_rx_se(unit)
 

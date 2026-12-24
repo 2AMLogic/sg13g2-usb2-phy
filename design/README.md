@@ -193,7 +193,23 @@ by `a`, whose swing is `vdd33`.
 ## Recorded results
 
 The single-ended receivers are recorded under `sim/rx-se/` and
-`sim/rx-se-stress/` ([receiver section](#sg13g2-usb-20-full-speed-single-ended-receivers--usb2_fs_rx_sespice)); the line driver under `sim/tx-*/`.
+`sim/rx-se-stress/`; the line driver under `sim/tx-*/`.
+
+At TT / 25 °C / 3.3 V the single-ended receivers pass the RX-SE bench on
+both pads: rising and falling trip voltages of 1.55 V and 1.37 V (hysteresis
+0.18 V), valid levels at 0.8 V and 2.0 V, both outputs low at SE0, resume K
+and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
+J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-160030-e0479fb.md)
+The mismatch-disabled unit reproduces that point and two enabled seeds move
+its transfer curve. [Parameter check](../sim/rx-se/records/20261224-160035-e0479fb.parameter-check.txt)
+The 45-point grid, the opposing-rail record and the 400-seed populations are
+not recorded: the fleet refused every launch on 2026-12-24.
+[Pending records](../sim/rx-se/README.md#recorded-results)
+
+The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
+input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
+the HV model's 3.3 V, at VDD33 = 3.3 V and at 3.0 V. Row SUP stays open on
+this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-155831-e0479fb.md)
 
 The corrected TT / 25 °C / 3.3 V line-drive run passes TX-DC, TX-Z and
 TX-EDGE at this point. On both pads, VOH/VOL are 3.2922/0.0814 V under
