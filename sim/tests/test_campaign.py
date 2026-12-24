@@ -24,6 +24,11 @@ from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS
 from sg13g2.pdk import find_sg13g2_pdk
 
 
+#: A report-only stress measurement of each shipped bench: collect must
+#: treat its absence as a failed point, not silently drop it.
+REPORT_ONLY = {"rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd"}
+
+
 class CampaignTests(unittest.TestCase):
     def test_root_install_marker_passes_campaign_preflight(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"PDK_ROOT": tmp}, clear=True):
@@ -215,7 +220,7 @@ class CampaignTests(unittest.TestCase):
                     for destination in (None, bundle):
                         result, = campaign.collect(tb, points, [{"id": cid, "status": "pass"}], outdir, destination)
                         self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
-                        self.assertIn("st_p_nd_vds_max", result.missing)
+                        self.assertIn(REPORT_ONLY.get(experiment, "st_p_nd_vds_max"), result.missing)
                         self.assertEqual(result.status, "failed")
                         self.assertEqual(analyze_results(tb, points, [result])["n_ok"], 0)
 
