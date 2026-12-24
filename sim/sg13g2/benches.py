@@ -1,4 +1,4 @@
-"""Per-experiment waveform extraction and the limits each TX bench grades.
+"""Per-experiment waveform extraction and the limits each bench grades.
 
 Every ``extract_*`` function reads only the files a unit's deck declared as
 ``klt sim`` outputs and returns a flat ``{metric: value}`` dict; a metric it
@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+from sg13g2.rx import RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -169,18 +170,24 @@ EXTRACTORS: dict[str, object] = {
     "tx-mismatch": extract_line_drive,
     "tx-param-check": extract_line_drive,
     "tx-off": extract_tx_off,
+    "rx-diff": extract_rx_diff,
+    "rx-mismatch": extract_rx_diff,
 }
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-line-drive": LINE_DRIVE_OUTPUTS,
     "tx-mismatch": LINE_DRIVE_OUTPUTS,
     "tx-param-check": LINE_DRIVE_OUTPUTS,
     "tx-off": TX_OFF_OUTPUTS,
+    "rx-diff": RX_DIFF_OUTPUTS,
+    "rx-mismatch": RX_DIFF_OUTPUTS,
 }
 LIMITS: dict[str, dict] = {
     "tx-line-drive": LINE_DRIVE_LIMITS,
     "tx-mismatch": LINE_DRIVE_LIMITS,
     "tx-param-check": LINE_DRIVE_LIMITS,
     "tx-off": TX_OFF_LIMITS,
+    "rx-diff": RX_DIFF_LIMITS,
+    "rx-mismatch": RX_DIFF_LIMITS,
 }
 
 

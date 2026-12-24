@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from pathlib import Path
 
 from harness.corners import PvtPoint
 from harness.pdk import Pdk
@@ -36,10 +37,18 @@ from sg13g2.corners import MODELS_DIR, lib_sections, osdi_lines
 
 DUT_NETLIST = "usb2_fs_tx.spice"
 
-#: Instance parameters every bench passes to the DUT, with their defaults, so
-#: a per-point override (a Monte-Carlo switch, a negative-control scale)
-#: reaches the subcircuit instead of being shadowed by its own defaults.
+#: Instance parameters every bench passes to its DUT, with their defaults, so
+#: a per-point override (a Monte-Carlo switch, a negative-control scale or
+#: offset) reaches the subcircuit instead of being shadowed by its own
+#: defaults. Selected by the experiment: ``tx-*`` benches simulate the
+#: transmitter, ``rx-*`` benches the differential receiver.
 DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "rser_scale": 1, "ramp_scale": 1}
+RX_DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "vos_mv": 0}
+
+
+def dut_params(experiment: str) -> dict[str, str | float]:
+    """The instance parameters of the DUT ``experiment`` simulates."""
+    return RX_DUT_PARAMS if experiment.startswith("rx-") else DUT_PARAMS
 
 #: Prefix of a ``measure`` expression that ngspice does not evaluate: the
 #: bench extractor derives that metric from the unit's waveform files.
@@ -123,13 +132,14 @@ def compose_deck(
         f".param vdd_val={point.vdd!r}",
         f".param temp_c={point.temp_c!r}",
     ]
-    for key, value in {**DUT_PARAMS, **tb.params, **point_params}.items():
+    for key, value in {**dut_params(tb.experiment), **tb.params, **point_params}.items():
         lines.append(f".param {key}={value}")
     lines += ["", "* ---- IHP-Open-PDK models -------------------------------------------"]
     lines += model_lines(pdk, point, style)
     lines += ["", "* ---- design and testbench ------------------------------------------"]
     if style == "klt":
-        lines += [f'.include "{DUT_NETLIST}"', f'.include "{tb.netlist.name}"']
+        lines += [f'.include "{Path(dut_path.name if dut_path is not None else DUT_NETLIST).name}"',
+                  f'.include "{tb.netlist.name}"']
     else:
         dut = absolute_path(dut_path) if dut_path is not None else None
         if dut is not None:

@@ -1,4 +1,4 @@
-"""Run a TX experiment's decks through ``klt sim`` and mint the harness record.
+"""Run an experiment's decks through ``klt sim`` and mint the harness record.
 
 The harness owns the mechanics (``sim/harness``): manifest loading and
 freezing, the PVT grid, the reserved-name checks, measurement parsing, record
@@ -63,13 +63,32 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze, load
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
+from sg13g2.benches import EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
 from sg13g2.deck import compose_deck
 from sg13g2.pdk import find_sg13g2_pdk
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
+RX_DUT_PATH = REPO_ROOT / "design" / "usb2_fs_rx.spice"
+
+
+def dut_path(experiment: str):
+    """The design netlist ``experiment`` simulates: ``tx-*`` the transmitter,
+    ``rx-*`` the differential receiver. Read at call time so a patched
+    ``DUT_PATH`` still redirects every TX bench."""
+    return RX_DUT_PATH if experiment.startswith("rx-") else DUT_PATH
+
+
+def lv_rail_override(points, lv_rail: float | None) -> dict:
+    """Per-point ``vdd_lv`` parameters for an opposing-rail run.
+
+    The mandated pairs derive VDD from VDD33 inside the manifest; a run at
+    (3.0, 1.32) or (3.6, 1.08) V passes the independent rail explicitly.
+    """
+    if lv_rail is None:
+        return {}
+    return {point.corner_id: {"vdd_lv": repr(float(lv_rail))} for point in points}
 KLT = "klt"
 UNIT_TIMEOUT_S = 900
 MAX_WORKERS = 8
@@ -103,8 +122,9 @@ def write_decks(
 ) -> list[dict]:
     """Compose every deck and return the request's ``decks[]`` entries."""
     deck_dir.mkdir(parents=True, exist_ok=True)
-    staged_dut = deck_dir / DUT_PATH.name
-    shutil.copyfile(DUT_PATH, staged_dut)
+    dut = dut_path(tb.experiment)
+    staged_dut = deck_dir / dut.name
+    shutil.copyfile(dut, staged_dut)
     shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
     point_params = point_params or {}
     seeds = seeds or {}
@@ -290,6 +310,7 @@ def run(
     supersedes: str = "",
     points=None,
     point_params=None,
+    lv_rail: float | None = None,
     seeds=None,
     extra=None,
     notes=None,
@@ -300,6 +321,11 @@ def run(
         raise CampaignError(f"{experiment}: no bench extractor registered")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
+    overrides = lv_rail_override(points, lv_rail)
+    if overrides:
+        point_params = {**{point.corner_id: {} for point in points}, **(point_params or {})}
+        for cid, params in overrides.items():
+            point_params[cid] = {**point_params.get(cid, {}), **params}
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
@@ -320,6 +346,7 @@ def run(
             raise CampaignError(f"--supersedes {supersedes!r} does not name a record of {experiment}")
 
     started = _dt.datetime.now(_dt.timezone.utc)
+    dut = dut_path(tb.experiment)
     git = git_provenance(REPO_ROOT)
     record_id = bundle = None
     if not no_write:
@@ -352,8 +379,8 @@ def run(
 
     # Archive and hash the staged input that the decks included. The live
     # design may have changed since submission.
-    archived_dut = bundle / DUT_PATH.name
-    shutil.copyfile(deck_dir / DUT_PATH.name, archived_dut)
+    archived_dut = bundle / dut.name
+    shutil.copyfile(deck_dir / dut.name, archived_dut)
     remote = report.get("environment") or {}
     extra = {
         **tb.evidence.extra,
@@ -361,10 +388,13 @@ def run(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
-        "DUT netlist": f"design/{DUT_PATH.name} sha256 {_sha256(archived_dut)}",
+        "DUT netlist": f"design/{dut.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
+    if lv_rail is not None:
+        extra["VDD override"] = (f"{float(lv_rail):g} V on every point (opposing rail extreme); "
+                                 f"the deck header names the actual rail")
     evidence_notes = [*tb.evidence.notes, *(notes or [])]
     if len(points) > MAX_INLINE_POINTS:
         evidence_notes.append(f"Original unit IDs and verdicts are in {EVIDENCE_DIR}/{record_id}/metrics.csv. "
@@ -398,21 +428,28 @@ def _floats(text: str | None) -> list[float] | None:
     return [float(part) for part in text.split(",")] if text else None
 
 
-def binding_margin(group, metrics):
+BINDING_GROUPS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "TX-DC": (("voh_", "vol_"), ("min", "max")),
+    "TX-Z": (("z_", "iv_"), ("min", "max")),
+    "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
+    "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
+    # RX-DIFF binds on the trip-point magnitude: the common mode and corner
+    # that need the most differential to make either decision.
+    "RX-DIFF": (("trip_hi_mv_max", "trip_lo_mv_max"), ("max",)),
+}
+
+
+def binding_margin(group, metrics, limits=None):
     """Smallest signed clearance to a limit, with its metric and bound."""
-    prefixes, bounds = {
-        "TX-DC": (("voh_", "vol_"), ("min", "max")),
-        "TX-Z": (("z_", "iv_"), ("min", "max")),
-        "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
-        "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
-    }[group]
+    prefixes, bounds = BINDING_GROUPS[group]
+    limits = LINE_DRIVE_LIMITS if limits is None else limits
     margins = []
-    for name, limits in LINE_DRIVE_LIMITS.items():
+    for name, spec in limits.items():
         if not name.startswith(prefixes):
             continue
         for bound in bounds:
-            if bound in limits:
-                limit = limits[bound]
+            if bound in spec:
+                limit = spec[bound]
                 gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
                 # Reversal and envelope excess are nonnegative by definition.
                 # Zero satisfies their ceiling but carries no ranking
@@ -423,18 +460,22 @@ def binding_margin(group, metrics):
                 # Fig. 7-4 excess already expressed as a fraction of current.
                 scale = 1 if group == "TX-DC" or limit == 0 else abs(limit)
                 margins.append((gap / scale, name, bound))
+    if not margins:
+        raise CampaignError(f"binding group {group!r} names no metric of this bench")
     return min(margins)
 
 
-def resolve_bindings(populations, bundle: Path):
+def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive"):
     """Pin each binding population to the least margin on a corrected full grid."""
-    tb = load(SIM_DIR / "tx-line-drive")
+    tb = load(SIM_DIR / experiment)
+    dut = dut_path(experiment)
+    limits = LIMITS[experiment]
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
-                           (bundle / DUT_PATH.name, DUT_PATH.read_bytes())):
+                           (bundle / dut.name, dut.read_bytes())):
         if path.read_bytes() != expected:
-            raise CampaignError(f"{path} differs from the current TX fixture or DUT")
+            raise CampaignError(f"{path} differs from the current {experiment} fixture or DUT")
     points = build_points(tb, None, None, None)
     with (bundle / "metrics.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -442,23 +483,36 @@ def resolve_bindings(populations, bundle: Path):
     if (len(rows) != len(points) or any(row["status"] != "ok" for row in rows)
             or set(by_id) != {p.corner_id for p in points}):
         raise CampaignError("binding selection requires a completed full TX PVT grid")
-    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in LINE_DRIVE_LIMITS})
+    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in limits})
                 for point in points]
     if any(not math.isfinite(v) for _, metrics in measured for v in metrics.values()):
         raise CampaignError("binding grid has a nonfinite measurement")
     for pop in populations:
         group = pop.get("binding")
         if group:
-            margin, point = min(((binding_margin(group, m), p) for p, m in measured),
+            margin, point = min(((binding_margin(group, m, limits), p) for p, m in measured),
                                 key=lambda pair: pair[0])
             gap, name, bound = margin
             pop.update(corner=point.corner.name, temp_c=point.temp_c, vdd33=point.vdd,
                        source=f"{bundle.name}: {point.corner_id}, {name} {bound}, margin {gap:.6g}")
 
 
+def negative_control(experiment: str, scale: float = 1.0, offset_mv: float = 0.0) -> dict[str, str]:
+    """The DUT instance parameters of a negative control.
+
+    A TX bench multiplies the series termination (``scale`` known to
+    violate TX-Z); an RX bench adds an input-referred offset ``offset_mv``
+    in series with D- (known to move the trip point past 200 mV). The
+    controlled population must come back ``fail``.
+    """
+    if experiment.startswith("rx-"):
+        return {"vos_mv": repr(float(offset_mv))}
+    return {"rser_scale": repr(scale)}
+
+
 def mismatch(
     experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
-    label: str = "", binding_grid: Path | None = None,
+    offset_mv: float = 0.0, label: str = "", binding_grid: Path | None = None,
 ) -> int:
     """Monte-Carlo populations of ``config_path`` through the same gate.
 
@@ -477,9 +531,9 @@ def mismatch(
     if not populations:
         raise CampaignError(f"unknown population label {label!r}")
     if binding_grid is not None and any("binding" in p for p in populations):
-        resolve_bindings(populations, binding_grid)
+        resolve_bindings(populations, binding_grid, experiment)
     if any("corner" not in p for p in populations):
-        raise CampaignError("supply --binding-grid with the corrected 45-point line-drive bundle")
+        raise CampaignError("supply --binding-grid with the corrected 45-point grid of this bench")
     rc = 0
     for population in populations:
         corner = resolve_corners([population["corner"]])[0]
@@ -496,17 +550,19 @@ def mismatch(
             CORNERS.setdefault(name, Corner(name, mm.sections, f"seed {seed}"))
             point = PvtPoint(CORNERS[name], temp, rail)
             points.append(point)
-            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, "rser_scale": repr(scale)}
+            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, **negative_control(experiment, scale, offset_mv)}
             seeds[point.corner_id] = seed
         tag = population["label"]
+        control = negative_control(experiment, scale, offset_mv)
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
             subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
-                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, rser_scale {scale}"],
+                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, "
+                   + ", ".join(f"{k} {v}" for k, v in control.items())],
             extra={**({"Binding grid": population["source"]} if "source" in population else {}),
                    "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
-                   "Sample count": str(count), "mm_en": str(mm_en), "rser_scale": repr(scale)},
+                   "Sample count": str(count), "mm_en": str(mm_en), **control},
         )
     return rc
 
@@ -524,10 +580,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--subset-reason", default="")
     p_run.add_argument("--supersedes", default="")
     p_run.add_argument("--allow-toolchain-drift", action="store_true")
+    p_run.add_argument("--lv-rail", type=float, default=None,
+                       help="VDD in volts for every point (opposing rail extreme); default derives it from VDD33")
     p_run.set_defaults(func=lambda a: run(
         a.experiment, backend=a.backend, corner_names=parse_corner_list(a.corners) if a.corners else None,
         temps=_floats(a.temps), supplies=_floats(a.supplies), no_write=a.no_write,
         subset_reason=a.subset_reason, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift,
+        lv_rail=a.lv_rail,
     ))
     p_mc = sub.add_parser("mismatch", help="seeded mismatch populations")
     p_mc.add_argument("experiment")
@@ -535,9 +594,10 @@ def main(argv: list[str] | None = None) -> int:
     p_mc.add_argument("--backend", default="batch", choices=("batch", "local"))
     p_mc.add_argument("--no-write", action="store_true")
     p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
+    p_mc.add_argument("--offset-mv", type=float, default=0.0, help="negative control: input-referred offset in mV in series with D-")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
     p_mc.add_argument("--binding-grid", type=Path, help="completed tx-line-drive corners/<record-id> bundle")
-    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label, binding_grid=a.binding_grid))
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid))
     args = parser.parse_args(argv)
     try:
         return args.func(args)

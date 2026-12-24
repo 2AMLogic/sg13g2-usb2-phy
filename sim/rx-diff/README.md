@@ -1,0 +1,63 @@
+# rx-diff — RX-DIFF, suspend and terminal stress
+
+Circuit: `design/usb2_fs_rx.spice` at the schematic level. Row graded:
+RX-DIFF (resolve either polarity at 200 mV differential over common mode
+0.8–2.5 V). Also graded on this bench: the receiver's output state and
+current in suspend (IF-CTRL, receiver share of PWR-SUSP), its active
+current (receiver share of PWR-ACT) and the pad-coupled terminal stress
+(SUP evidence; the row itself stays open on the assembled connector path).
+
+## Fixture and stimulus
+
+The pads are driven by ideal sources, D+ = `vcm + dv/2` and D− = `vcm − dv/2`,
+so `vcm` is the mean of the two pads and `dv` the differential input. A 0 V
+sense source in each pad lead measures the current into the receiver (the
+pads drive gates only). `rx_diff` sees 25 fF.
+
+1. **Sensitivity** (active): `dv` from −250 to +250 mV in 1 mV steps and
+   back, at `vcm` = 0.8 … 2.5 V in 0.1 V steps (18 common modes).
+2. **Mean-common-mode endpoints at full differential**: operating points at
+   (D+, D−) = (0.9, 0.7), (0.7, 0.9), (2.6, 2.4) and (2.4, 2.6) V — the
+   row's basis text, with the pad voltages stated.
+3. **Active current and bias** at `vcm` = 1.65 V, `dv` = ±200 mV: VDD33 and
+   VDD current, both tail currents and the reference-leg current.
+4. **Suspend** (`suspend_en` = VDD): rail currents and `rx_diff` at J
+   (1.75, 1.55 V), K (1.55, 1.75 V), SE0 (0, 0) and (3.6, 0) / (0, 3.6) V.
+5. **Terminal stress**, active then suspended: both pads swept together
+   0 → 3.6 V (`a`, `u`), then D+ + D− = 3.6 V (`b`, `v`), so every pad
+   from 0 to 3.6 V against a 0 V and a 3.6 V partner.
+6. **Rail sequencing** (`q`): both pads at 3.6 V while VDD33 and VDD ramp
+   from zero (100 to 900 ns), `suspend_en` = 0.
+7. **Propagation delay**: ±200 mV steps with a 1 ns rise at `vcm` = 1.65 V,
+   measured from the input's zero crossing to `rx_diff` crossing VDD/2.
+
+## Metrics
+
+| Metric | Definition |
+|---|---|
+| `trip_hi_mv_max` | largest `dv` needed to reach high (rising sweep), signed, worst over the 18 common modes, mV; must be ≤ 200 |
+| `trip_lo_mv_max` | largest `dv` to give up to reach low (falling sweep), signed, worst over the 18 common modes, mV; must be ≤ 200. Both are effort beyond zero: negative means the decision is already made at `dv` = 0 and the offset shows on the other decision |
+| `trip_*_mv_min`, `trip_*_mv_maxabs`, `hyst_mv_max` | the other trip-point extremes and the largest rising/falling separation at one common mode (reported) |
+| `v_hi_frac_min`, `v_lo_frac_max` | `rx_diff` at `dv` = ±200 mV as a fraction of VDD, worst over the common modes (≥ 0.7, ≤ 0.3) |
+| `ep_*` | the four endpoint operating points as fractions of VDD |
+| `i33_act`, `ivdd_act`, `*_act_lo` | active rail current at `dv` = +200 / −200 mV (positive = drawn by the receiver) |
+| `itn_act`, `itp_act`, `ixs_act` / `*_susp` | NMOS tail, PMOS tail and reference-leg current, active and suspended |
+| `i33_susp_*`, `ivdd_susp_*`, `rx_susp_*` | rail currents and `rx_diff` (fraction of VDD) in the five suspend cases |
+| `i_susp_sum`, `i_susp_share` | worst VDD33 + VDD suspend current, and its share of the 50 µA whole-PHY budget |
+| `bias_cut_ratio` | tail and reference current in suspend over the active value (≤ 10⁻³) |
+| `st_<state>_<device>` | worst of \|VDS\|, \|VGS\|, \|VGD\| per `sg13_hv` device in states `a`, `b`, `u`, `v` (active/suspend, common-mode/differential sweep) and `q` (sequencing) |
+| `td_<state>_<device>_{vds,vgs,vgd}` | the three terminal stresses of the four input devices, active sweeps |
+| `st_pad_max_v`, `st_int_max_v`, `st_seq_max_v` | maxima over the pad-coupled devices, the internal devices, and everything during sequencing |
+| `leak_*_3v6`, `i33_*_3v6`, `ivdd_*_3v6` | pad current into the receiver and rail currents with both pads at 3.6 V, active and suspended |
+| `seq_*` | sequencing peaks: `tn`/`tp` maxima, pad currents, rail currents |
+| `tpd_rise_ns`, `tpd_fall_ns` | worst propagation delay of the two steps of each polarity |
+
+Device names: `nnd`/`nndp` NMOS inputs (gates D−/D+), `npd`/`npdp` PMOS
+inputs, `xtn`/`xtp` tails, `xktn`/`xktp` suspend keepers (pad-coupled);
+`xs`, `xswp`, `xs2`, `xmf1`, `xqu1`, `xqd1`, `xqm1`, `xun1`, `xup2`, `xlvn`,
+`xhn1` internal.
+
+Replay: `python3 -m sg13g2.campaign run rx-diff` from `sim/` (45-point grid,
+fleet). The opposing rail extremes are separate subset records:
+`--supplies 3.0 --lv-rail 1.32` and `--supplies 3.6 --lv-rail 1.08`, each
+with `--subset-reason`. Records: `records/`.

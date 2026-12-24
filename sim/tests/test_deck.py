@@ -94,8 +94,14 @@ class ComposeDeckTests(unittest.TestCase):
 
 class DutNetlistTests(unittest.TestCase):
     def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
+        for path, names in ((DUT, ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
+                            (campaign.dut_path("rx-diff"), ["usb2_fs_rx", "usb2_fs_rx_lvlshev"])):
+            with self.subTest(dut=path.name):
+                self.check_parameters(path, names)
+
+    def check_parameters(self, path: Path, names: list[str]) -> None:
         blocks, current = [], None
-        for _, card in _logical_lines(DUT.read_text()):
+        for _, card in _logical_lines(path.read_text()):
             fields = card.split()
             if fields[0].lower() == ".subckt":
                 current = (fields[1], [f.split("=", 1)[0] for f in fields[2:] if "=" in f], [])
@@ -104,7 +110,7 @@ class DutNetlistTests(unittest.TestCase):
                 current = None
             elif current is not None:
                 current[2].append(card)
-        self.assertEqual([name for name, _, _ in blocks], ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"])
+        self.assertEqual([name for name, _, _ in blocks], names)
         for name, params, body in blocks:
             for param in params:
                 with self.subTest(subcircuit=name, parameter=param):
