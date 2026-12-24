@@ -16,17 +16,18 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 - The cocotb regressions pass 18/18 packet tests, 6/6 clock tests and 216/216 clock-offset cases, and the Icarus smoke bench passes 8,167 checks (#8, #21, #22; [recorded runs](verification/README.md#recorded-runs)).
 - The partition maps completely onto `sg13g2_stdcell`: 713 cells of 26 types, 181 flip-flops, no latch (#9). [`flow/README.md`](flow/README.md) is explicit that this is not a timing result.
 
-**Analog front end, transmitter and single-ended receivers, at schematic level.** [`design/usb2_fs_tx.spice`](design/usb2_fs_tx.spice) and [`design/usb2_fs_rx_se.spice`](design/usb2_fs_rx_se.spice) are the committed circuits. On `main` ([recorded results](design/README.md#recorded-results)):
+**Analog front end, transmitter, single-ended receivers and pull-up, at schematic level.** [`design/usb2_fs_tx.spice`](design/usb2_fs_tx.spice), [`design/usb2_fs_rx_se.spice`](design/usb2_fs_rx_se.spice) and [`design/usb2_fs_rpu.spice`](design/usb2_fs_rpu.spice) are the committed circuits. On `main` ([recorded results](design/README.md#recorded-results)):
 
 - The nominal TT / 25 °C / 3.3 V run passes TX-DC, TX-Z and TX-EDGE.
 - Over the 45-point grid, rise/fall matching passes at 24 of 45 points, and the grid's TX-DC and TX-Z coverage claims are withdrawn pending a corrected grid.
 - TX-OFF fails: a released pad at 3.6 V with `VDD33` at 3.0 V shows 103.36 Ω incremental impedance against the 300 kΩ requirement, with back-power into `VDD33`. The design does not claim to bound a 3.6 V pad, and row SUP stays open on that evidence.
 - The first nominal mismatch population completed 399 of 400 seeds, 371 passing; the corrected-fixture population is pending.
+- [`design/usb2_fs_rpu.spice`](design/usb2_fs_rpu.spice) is the switched D+ pull-up (#32): a trimmed `rppd` network behind an `sg13_hv` PMOS switch, calibrated once per die at 25 °C. With the code held it passes the envelope on 15 of 15 dies over the 45-point grid at each resistor section and at both opposing rail extremes, and fails the mid-code negative control; the evidence and what is still open are in [`design/README.md`](design/README.md). Its mismatch populations are not run, so row ATTACH stays unmet.
 - The single-ended receivers pass RX-SE at TT / 25 °C / 3.3 V, and that single point is all the RX-SE verdict rests on ([nominal record](sim/rx-se/records/20261224-162205-9059168.md)).
 - The receiver stress bench fails at `VDD33` 3.3 V and 3.0 V: a 3.6 V pad puts V_GS = V_GD = 3.60 V on the input NMOS and V_GD = 3.60 V on the input PMOS, above the HV model's 3.3 V, so row SUP stays open on this evidence too ([3.3 V record](sim/rx-se-stress/records/20261224-161243-279df8d.md), [3.0 V record](sim/rx-se-stress/records/20261224-161244-279df8d.md)).
 - The receivers' 45-point grid, opposing-rail record, mismatch negative control and 400-seed populations are not recorded: the fleet refused every launch ([pending records](sim/rx-se/README.md#recorded-results)).
 
-**Not started.** The differential receiver, the switched D+ pull-up, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
+**Not started.** The differential receiver, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
 
 ## Now
 
@@ -36,7 +37,7 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 
 - **#6, the single-ended Schmitt receivers** (RX-SE, SE0 detection, wake sensing in suspend): designed and benched at the schematic level ([records](sim/rx-se/README.md)); what remains is listed under [open items](design/README.md#open-items).
 - **#5, the wide-common-mode differential receiver** (RX-DIFF). A sub-issue of #3 that reuses the SG13G2 simulation configuration #4 owns; its bench names its own design through the per-manifest `dut` key and the LV-rail override the receiver benches added to `sim/sg13g2/`.
-- **The switched D+ pull-up** (ATTACH). The specification requires a trim or a regulated source because the PDK resistor corners exceed ±5%. No issue names it yet; see the open questions.
+- **The switched D+ pull-up** (ATTACH) is owned by #32; what remains after its schematic-level evidence is listed there.
 - **The remaining protocol qualification.** [Issue #31](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/31) added the digital regression: the DUT clock at its three rates and duty extremes crossed with the host rates and Table 7-9 jitter, the response turnaround, the gap between packets and bus reset during a transmission ([`verification/README.md`](verification/README.md#protocol-limits-bench)). Still open in [`rtl/README.md`](rtl/README.md#gaps-carried-to-the-analog-integration-and-synthesis-issues): the RX completion margin and turnaround with receiver delays, skew and IF-CLK period-jitter sequences and at the pads; the two numbers the specification does not give (release latency after `bus_reset`, the device's own inter-packet gap), proposed in #31; and the provisional `attach_req` port that the pin table does not list.
 
 ## Later
@@ -73,7 +74,7 @@ Each line is something the repository already rules out.
 ## Open direction questions
 
 1. Is the target specification ratified? The README says "Specification ratified through issue #1", while `spec/target-spec.md` and DR-0001 both read `Status: proposed` and DR-0001 says every row stays proposed until its evidence is recorded. Which is the status of record, and which file should change?
-2. Which issue owns the switched D+ pull-up (row ATTACH, trim or regulated source)? DR-0001 assigns the analog implementation to #3–#6, but none of #4, #5 or #6 lists the pull-up in its acceptance criteria. Should it be a new sub-issue of #3?
+2. Which issue owns the switched D+ pull-up (row ATTACH, trim or regulated source)? Resolved by #32 (a sub-issue of #3); the question left is who owns its mismatch populations.
 3. #5 and #6 are parked on #4 for the shared SG13G2 simulation configuration, which is already on `main`. Should the receivers be released now, or wait until the transmitter closes TX-OFF and #4 is done?
 4. No issue covers the digital back end (routed multi-corner STA, place-and-route with a power network) or the remaining protocol regression (jitter, duty cycle, response turnaround, TX during bus reset). Should that work be opened now, in parallel with the analog leaves, or held until they reach schematic-level evidence?
 5. How far along the README's stage ladder should planning reach? The ladder ends at `silicon` and `measurements/` waits for a tape-out, but the repository names no shuttle, integration target or integrator. Is the working endpoint `extracted-verified`, or a tape-out?

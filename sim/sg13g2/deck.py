@@ -43,6 +43,7 @@ DUT_NETLIST = "usb2_fs_tx.spice"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DUT = REPO_ROOT / "design" / DUT_NETLIST
 RX_DIFF_DUT = REPO_ROOT / "design" / "usb2_fs_rx.spice"
+RPU_DUT = REPO_ROOT / "design" / "usb2_fs_rpu.spice"
 
 #: Manifest key naming the netlist a bench simulates, relative to the
 #: repository root (``design/usb2_fs_rx_se.spice``). The generic loader
@@ -65,8 +66,11 @@ def load(directory: str | Path) -> Testbench:
 
 def default_dut(experiment: str) -> Path:
     """The design of a bench whose manifest names none: ``rx-*`` benches
-    simulate the differential receiver, everything else the transmitter."""
-    return RX_DIFF_DUT if experiment.startswith("rx-") else DEFAULT_DUT
+    simulate the differential receiver, ``rpu-*`` benches the switched D+
+    pull-up, everything else the transmitter."""
+    if experiment.startswith("rx-"):
+        return RX_DIFF_DUT
+    return RPU_DUT if experiment.startswith("rpu-") else DEFAULT_DUT
 
 
 def dut_path(tb: Testbench) -> Path:

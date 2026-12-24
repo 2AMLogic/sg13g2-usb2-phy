@@ -1,0 +1,68 @@
+{
+  "name": "rpu-cal",
+  "netlist": "tb_rpu_cal.spice",
+  "description": "ATTACH calibration: the declared condition (25 C, VDD33 3.3 V, VDD 1.2 V, rpu_en high, D+ at 0 V). The trim code sweeps 0 to 31 and the branch current is read at each; the setting extremes are then swept in D+.",
+  "claim": "spec/target-spec.md ATTACH calibration paragraph for design/usb2_fs_rpu.spice: one calibration per die at the declared condition, the code-selection procedure and the setting extremes",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "dc VCODE 0 31 1",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata cal.txt v(code) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
+    "alter VCODE = 0",
+    "dc VDP 0 3.6 0.05",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata ext0.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
+    "alter VCODE = 31",
+    "dc VDP 0 3.6 0.05",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata ext31.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)"
+  ],
+  "measure": {
+    "cal_code": "python:cal_code",
+    "cal_i_sel": "python:cal_i_sel",
+    "cal_min_step_a": "python:cal_min_step_a",
+    "cal_i_min": "python:cal_i_min",
+    "cal_i_max": "python:cal_i_max",
+    "cal_monotonic": "python:cal_monotonic",
+    "r_code0_ohms": "python:r_code0_ohms",
+    "r_code31_ohms": "python:r_code31_ohms",
+    "env_margin_code0": "python:env_margin_code0",
+    "env_margin_code31": "python:env_margin_code31"
+  },
+  "params": {
+    "mm_en": 1,
+    "rpu_code": 16,
+    "vdd_lv": "1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1))))"
+  },
+  "checks": {
+    "cal_min_step_a": {
+      "min": 1e-09,
+      "description": "ATTACH trim monotonicity: the smallest branch-current change between adjacent codes must be positive (the current never falls as the code rises)"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Calibration condition": "25 C, VDD33 3.3 V, VDD 1.2 V, rpu_en high, D+ forced to 0 V",
+      "Selection": "the code whose branch current is nearest 3.3 V / 1500 ohm = 2.2 mA; a tie takes the lower code",
+      "Extremes": "code 0 (all trim branches open, highest resistance) and code 31 (lowest), D+ swept 0 V to VDD33",
+      "Trim decode": "VCODE is decoded to t4..t0 by a piecewise-linear table, exact at every integer code; vgs4..vgs0, the trim switches' gate-source drives, are written with every sweep and the reached code must equal the swept code at every row, 0 and 31 at the extremes, or the die is refused",
+      "Replay": "python3 -m sg13g2.campaign attach from sim/ on the fleet runs this calibration first; one die on this host: python3 -m sg13g2.campaign run rpu-cal --backend local --no-write --corners tt --temps 25 --supplies 3.3"
+    }
+  }
+}
