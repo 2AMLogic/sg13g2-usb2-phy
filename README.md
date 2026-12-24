@@ -31,8 +31,9 @@ Design stage: schematic-sim
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Specification ratified through issue #1; the Full-Speed transmitter is at
-schematic-level simulation** (`design/usb2_fs_tx.spice`, records under
+**Specification ratified through issue #1; the Full-Speed transmitter and
+the differential receiver are at schematic-level simulation**
+(`design/usb2_fs_tx.spice`, `design/usb2_fs_rx.spice`, records under
 `sim/`). Nothing has been taped out, and nothing has been measured on
 silicon.
 
