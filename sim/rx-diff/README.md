@@ -61,3 +61,15 @@ Replay: `python3 -m sg13g2.campaign run rx-diff` from `sim/` (45-point grid,
 fleet). The opposing rail extremes are separate subset records:
 `--supplies 3.0 --lv-rail 1.32` and `--supplies 3.6 --lv-rail 1.08`, each
 with `--subset-reason`. Records: `records/`.
+
+## Records
+
+| Record | Points | Result |
+|---|---|---|
+| [20261224-140731-c9ec1f9](records/20261224-140731-c9ec1f9.md) | nominal TT / 25 °C / 3.3 V (supersedes 20261224-134303-8ad6b54, taken before the trip-point metrics were defined as signed effort) | pass |
+| [20261224-140820-35c1768](records/20261224-140820-35c1768.md) | the 45-point grid, fleet | fail on `st_pad_max_v` only (3.6 V at the 3.6 V-rail points, 3.5 nV over at SS / 125 °C / 3.3 V); RX-DIFF, endpoints, suspend, bias cut and active current pass at 45 of 45 |
+
+Worst values over the grid: rising trip point −3.5 mV (SS / −40 °C / 3.0 V),
+falling effort 14.5 mV (SS / −40 °C / 3.6 V), suspend current 50.3 nA summed
+(FF / 125 °C / 3.6 V), active VDD33 current 141 µA (FF / 125 °C / 3.6 V),
+rise 6.0 ns and fall 8.3 ns (SS / −40 °C / 3.0 V).
