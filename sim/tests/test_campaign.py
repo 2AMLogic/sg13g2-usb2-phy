@@ -18,9 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
-from harness.testbench import freeze, load
+from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS
+from sg13g2.deck import load
 from sg13g2.pdk import find_sg13g2_pdk
 
 
@@ -130,7 +131,13 @@ class CampaignTests(unittest.TestCase):
             root = Path(tmp)
             experiment = root / "tx-line-drive"
             shutil.copytree(source / "testbench", experiment / "testbench")
-            dut = root / campaign.DUT_PATH.name
+            dut = root / "usb2_fs_tx.spice"
+            # The manifest names the design the bench simulates; here a copy
+            # that can be edited while the staged deck runs.
+            manifest_path = experiment / "testbench" / "tb.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["dut"] = str(dut)
+            manifest_path.write_text(json.dumps(manifest))
             original = (nominal / dut.name).read_bytes()
             modified = original.replace(b"0.77u*rser_scale", b"1.54u*rser_scale")
             self.assertNotEqual(original, modified)
@@ -151,7 +158,6 @@ class CampaignTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
                  patch.object(campaign, "SIM_DIR", root), \
-                 patch.object(campaign, "DUT_PATH", dut), \
                  patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
                  patch.object(campaign, "run_klt", side_effect=submit), \
                  redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -215,7 +221,7 @@ class CampaignTests(unittest.TestCase):
                     for destination in (None, bundle):
                         result, = campaign.collect(tb, points, [{"id": cid, "status": "pass"}], outdir, destination)
                         self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
-                        self.assertIn("st_p_nd_vds_max", result.missing)
+                        self.assertTrue(tb.measure.keys() - graded.keys(), "each bench reports metrics it does not grade")
                         self.assertEqual(result.status, "failed")
                         self.assertEqual(analyze_results(tb, points, [result])["n_ok"], 0)
 
@@ -255,7 +261,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
+            (bundle / campaign.dut_path(tb).name).write_bytes(campaign.dut_path(tb).read_bytes())
             campaign.export_metrics(bundle, tb.experiment, reversed(results))
             populations = [{"binding": group} for group in groups]
             campaign.resolve_bindings(populations, bundle)
@@ -294,7 +300,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
+            (bundle / campaign.dut_path(tb).name).write_bytes(campaign.dut_path(tb).read_bytes())
             path = campaign.export_metrics(bundle, tb.experiment, results)
             with path.open() as handle:
                 self.assertTrue(all(row["verdict"] == "pass" for row in csv.DictReader(handle)))

@@ -1,4 +1,4 @@
-"""Run a TX experiment's decks through ``klt sim`` and mint the harness record.
+"""Run one experiment's decks through ``klt sim`` and mint the harness record.
 
 The harness owns the mechanics (``sim/harness``): manifest loading and
 freezing, the PVT grid, the reserved-name checks, measurement parsing, record
@@ -61,15 +61,14 @@ from harness.report import (
     write_record,
 )
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
-from harness.testbench import freeze, load
+from harness.testbench import freeze
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
-from sg13g2.deck import compose_deck
+from sg13g2.benches import EXTRACTORS, LIMITS, OUTPUTS, evaluate
+from sg13g2.deck import LV_RAIL_DEFAULT, LV_RAIL_PARAM, compose_deck, dut_path, load, scale_param
 from sg13g2.pdk import find_sg13g2_pdk
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
-DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
 KLT = "klt"
 UNIT_TIMEOUT_S = 900
 MAX_WORKERS = 8
@@ -99,12 +98,18 @@ def build_points(
 
 
 def write_decks(
-    tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1
+    tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1,
+    design=None,
 ) -> list[dict]:
-    """Compose every deck and return the request's ``decks[]`` entries."""
+    """Compose every deck and return the request's ``decks[]`` entries.
+
+    ``design`` is the DUT netlist to stage beside the decks; it defaults to
+    the one the manifest names.
+    """
     deck_dir.mkdir(parents=True, exist_ok=True)
-    staged_dut = deck_dir / DUT_PATH.name
-    shutil.copyfile(DUT_PATH, staged_dut)
+    design = design if design is not None else dut_path(tb)
+    staged_dut = deck_dir / design.name
+    shutil.copyfile(design, staged_dut)
     shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
     point_params = point_params or {}
     seeds = seeds or {}
@@ -113,7 +118,7 @@ def write_decks(
         cid = point.corner_id
         deck = compose_deck(
             tb, pdk, point, style=style, point_params=point_params.get(cid),
-            seed=seeds.get(cid), dut_path=staged_dut, num_threads=num_threads,
+            seed=seeds.get(cid), design_path=staged_dut, num_threads=num_threads,
         )
         (deck_dir / f"{cid}.spice").write_text(deck)
         entries.append({
@@ -291,6 +296,7 @@ def run(
     points=None,
     point_params=None,
     seeds=None,
+    lv_rails: dict[float, float] | None = None,
     extra=None,
     notes=None,
     allow_toolchain_drift: bool = False,
@@ -298,8 +304,23 @@ def run(
     tb = load(SIM_DIR / experiment)
     if tb.experiment not in EXTRACTORS:
         raise CampaignError(f"{experiment}: no bench extractor registered")
+    design = dut_path(tb)
+    if LV_RAIL_PARAM in tb.params and tb.params[LV_RAIL_PARAM] != LV_RAIL_DEFAULT:
+        raise CampaignError(f"{experiment}: manifest 'params' must leave {LV_RAIL_PARAM} at {LV_RAIL_DEFAULT}")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
+    lv_rails = lv_rails or {}
+    unknown = sorted(set(lv_rails) - {point.vdd for point in points})
+    if unknown:
+        raise CampaignError("LV rail override names a VDD33 the run does not sweep: " + ", ".join(f"{v:g}" for v in unknown))
+    if lv_rails:
+        point_params = {**(point_params or {})}
+        for point in points:
+            if point.vdd in lv_rails:
+                point_params[point.corner_id] = {LV_RAIL_PARAM: lv_rails[point.vdd], **point_params.get(point.corner_id, {})}
+        notes = [*(notes or []), "Opposing rail extremes: VDD is forced to "
+                 + ", ".join(f"{vdd33:g} V -> {vdd:g} V" for vdd33, vdd in sorted(lv_rails.items()))
+                 + " instead of the mandated pairing; listed separately from the 45-point grid."]
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
@@ -352,8 +373,8 @@ def run(
 
     # Archive and hash the staged input that the decks included. The live
     # design may have changed since submission.
-    archived_dut = bundle / DUT_PATH.name
-    shutil.copyfile(deck_dir / DUT_PATH.name, archived_dut)
+    archived_dut = bundle / design.name
+    shutil.copyfile(deck_dir / design.name, archived_dut)
     remote = report.get("environment") or {}
     extra = {
         **tb.evidence.extra,
@@ -361,7 +382,7 @@ def run(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
-        "DUT netlist": f"design/{DUT_PATH.name} sha256 {_sha256(archived_dut)}",
+        "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
@@ -398,22 +419,38 @@ def _floats(text: str | None) -> list[float] | None:
     return [float(part) for part in text.split(",")] if text else None
 
 
-def binding_margin(group, metrics):
-    """Smallest signed clearance to a limit, with its metric and bound."""
-    prefixes, bounds = {
+#: Binding groups a population can name, per experiment: the metric-name
+#: prefixes each one grades and the bounds that carry margin information.
+BINDING_GROUPS: dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {
+    "tx-line-drive": {
         "TX-DC": (("voh_", "vol_"), ("min", "max")),
         "TX-Z": (("z_", "iv_"), ("min", "max")),
         "TX-EDGE lower": (("t_", "xc_", "rf_ratio_", "reversal_"), ("min",)),
         "TX-EDGE upper": (("t_", "xc_", "rf_ratio_", "reversal_"), ("max",)),
-    }[group]
+    },
+    "rx-se": {
+        "RX-SE": (("vt_", "rxlo_", "rxhi_", "rxse0_"), ("min", "max")),
+    },
+}
+
+
+def binding_margin(experiment: str, group: str, metrics):
+    """Smallest signed clearance to a limit, with its metric and bound."""
+    prefixes, bounds = BINDING_GROUPS[experiment][group]
+    limits_of = LIMITS[experiment]
     margins = []
-    for name, limits in LINE_DRIVE_LIMITS.items():
+    for name, limits in limits_of.items():
         if not name.startswith(prefixes):
             continue
         for bound in bounds:
             if bound in limits:
                 limit = limits[bound]
                 gap = metrics[name] - limit if bound == "min" else limit - metrics[name]
+                if experiment != "tx-line-drive":
+                    # RX-SE: trip voltages in volts, output levels as a
+                    # fraction of VDD; each limit is its own scale.
+                    margins.append((gap / abs(limit), name, bound))
+                    continue
                 # Reversal and envelope excess are nonnegative by definition.
                 # Zero satisfies their ceiling but carries no ranking
                 # information; positive excess still has a negative margin.
@@ -426,31 +463,40 @@ def binding_margin(group, metrics):
     return min(margins)
 
 
-def resolve_bindings(populations, bundle: Path):
-    """Pin each binding population to the least margin on a corrected full grid."""
-    tb = load(SIM_DIR / "tx-line-drive")
+def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive"):
+    """Pin each binding population to the least margin on a completed full grid.
+
+    ``bundle`` is that grid's evidence bundle for ``experiment``; its frozen
+    fixture and DUT must still be the live ones, and every point must have
+    completed.
+    """
+    tb = load(SIM_DIR / experiment)
+    design = dut_path(tb)
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
-                           (bundle / DUT_PATH.name, DUT_PATH.read_bytes())):
+                           (bundle / design.name, design.read_bytes())):
         if path.read_bytes() != expected:
-            raise CampaignError(f"{path} differs from the current TX fixture or DUT")
+            raise CampaignError(f"{path} differs from the current {experiment} fixture or DUT")
     points = build_points(tb, None, None, None)
     with (bundle / "metrics.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))
     by_id = {row["corner_id"]: row for row in rows}
     if (len(rows) != len(points) or any(row["status"] != "ok" for row in rows)
             or set(by_id) != {p.corner_id for p in points}):
-        raise CampaignError("binding selection requires a completed full TX PVT grid")
-    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in LINE_DRIVE_LIMITS})
-                for point in points]
+        raise CampaignError(f"binding selection requires a completed full {experiment} PVT grid")
+    limits_of = LIMITS[experiment]
+    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in limits_of}) for point in points]
     if any(not math.isfinite(v) for _, metrics in measured for v in metrics.values()):
         raise CampaignError("binding grid has a nonfinite measurement")
     for pop in populations:
         group = pop.get("binding")
         if group:
-            margin, point = min(((binding_margin(group, m), p) for p, m in measured),
-                                key=lambda pair: pair[0])
+            try:
+                margin, point = min(((binding_margin(experiment, group, m), p) for p, m in measured),
+                                    key=lambda pair: pair[0])
+            except (KeyError, ValueError) as exc:
+                raise CampaignError(f"{experiment}: binding group {group!r}: {exc}") from exc
             gap, name, bound = margin
             pop.update(corner=point.corner.name, temp_c=point.temp_c, vdd33=point.vdd,
                        source=f"{bundle.name}: {point.corner_id}, {name} {bound}, margin {gap:.6g}")
@@ -467,9 +513,10 @@ def mismatch(
     ``campaign.json`` lists populations as ``label``, ``corner`` (the PVT
     corner whose mismatch twin is used), ``temp_c``, ``vdd33``, ``count``,
     ``first_seed`` and optional ``mm_en`` (0 forces nominal instances for the
-    parameter check). ``scale`` multiplies the series termination: the
-    negative control runs a population with a scale known to violate TX-Z
-    and must come back ``fail``.
+    parameter check). ``scale`` multiplies the leaf's negative-control
+    parameter (:func:`sg13g2.deck.scale_param`): the negative control runs a
+    population with a scale known to violate a row limit and must come back
+    ``fail``.
     """
     sg_corners.register_corners()
     config = json.loads(config_path.read_text())
@@ -477,9 +524,11 @@ def mismatch(
     if not populations:
         raise CampaignError(f"unknown population label {label!r}")
     if binding_grid is not None and any("binding" in p for p in populations):
-        resolve_bindings(populations, binding_grid)
+        resolve_bindings(populations, binding_grid, experiment)
     if any("corner" not in p for p in populations):
-        raise CampaignError("supply --binding-grid with the corrected 45-point line-drive bundle")
+        raise CampaignError("supply --binding-grid with the completed 45-point grid bundle of this bench")
+    tb = load(SIM_DIR / experiment)
+    scaled = scale_param(tb)
     rc = 0
     for population in populations:
         corner = resolve_corners([population["corner"]])[0]
@@ -496,19 +545,32 @@ def mismatch(
             CORNERS.setdefault(name, Corner(name, mm.sections, f"seed {seed}"))
             point = PvtPoint(CORNERS[name], temp, rail)
             points.append(point)
-            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, "rser_scale": repr(scale)}
+            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, scaled: repr(scale)}
             seeds[point.corner_id] = seed
         tag = population["label"]
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
             subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
-                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, rser_scale {scale}"],
+                   f"seeds {first}..{first + count - 1}, mm_en {mm_en}, {scaled} {scale}"],
             extra={**({"Binding grid": population["source"]} if "source" in population else {}),
                    "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
-                   "Sample count": str(count), "mm_en": str(mm_en), "rser_scale": repr(scale)},
+                   "Sample count": str(count), "mm_en": str(mm_en), scaled: repr(scale)},
         )
     return rc
+
+
+def _lv_rails(text: str | None) -> dict[float, float] | None:
+    """``"3.0:1.32,3.6:1.08"`` -> ``{3.0: 1.32, 3.6: 1.08}``."""
+    if not text:
+        return None
+    rails = {}
+    for part in text.split(","):
+        vdd33, _, vdd = part.partition(":")
+        if not vdd:
+            raise CampaignError(f"--lv-rails wants VDD33:VDD pairs, got {part!r}")
+        rails[float(vdd33)] = float(vdd)
+    return rails
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -520,6 +582,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--corners", default=None)
     p_run.add_argument("--temps", default=None)
     p_run.add_argument("--supplies", default=None)
+    p_run.add_argument("--lv-rails", default=None,
+                       help="opposing rail extremes: VDD33:VDD pairs, e.g. 3.0:1.32,3.6:1.08 (overrides the paired VDD)")
     p_run.add_argument("--no-write", action="store_true")
     p_run.add_argument("--subset-reason", default="")
     p_run.add_argument("--supersedes", default="")
@@ -528,15 +592,17 @@ def main(argv: list[str] | None = None) -> int:
         a.experiment, backend=a.backend, corner_names=parse_corner_list(a.corners) if a.corners else None,
         temps=_floats(a.temps), supplies=_floats(a.supplies), no_write=a.no_write,
         subset_reason=a.subset_reason, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift,
+        lv_rails=_lv_rails(a.lv_rails),
     ))
     p_mc = sub.add_parser("mismatch", help="seeded mismatch populations")
     p_mc.add_argument("experiment")
     p_mc.add_argument("--config", required=True)
     p_mc.add_argument("--backend", default="batch", choices=("batch", "local"))
     p_mc.add_argument("--no-write", action="store_true")
-    p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
+    p_mc.add_argument("--scale", type=float, default=1.0,
+                      help="negative control: multiplies the leaf's control parameter (series termination, input NMOS width)")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
-    p_mc.add_argument("--binding-grid", type=Path, help="completed tx-line-drive corners/<record-id> bundle")
+    p_mc.add_argument("--binding-grid", type=Path, help="completed corners/<record-id> bundle of this bench's 45-point grid")
     p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, label=a.label, binding_grid=a.binding_grid))
     args = parser.parse_args(argv)
     try:

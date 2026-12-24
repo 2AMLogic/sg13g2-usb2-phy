@@ -12,15 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import Corner, PvtPoint
 from harness.pdk import Pdk
-from harness.testbench import Testbench, _logical_lines, load
+from harness.testbench import Testbench, _logical_lines
 from sg13g2 import campaign
 from sg13g2.benches import LIMITS
-from sg13g2.deck import compose_deck
+from sg13g2.deck import compose_deck, load
 
 PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
           model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
 POINT = PvtPoint(Corner("tt", ("mos_tt", "mos_tt", "res_typ")), 25.0, 3.3)
-DUT = Path(__file__).resolve().parents[2] / "design" / "usb2_fs_tx.spice"
+DESIGNS = Path(__file__).resolve().parents[2] / "design"
 
 
 def control_commands(deck: str) -> list[str]:
@@ -94,8 +94,14 @@ class ComposeDeckTests(unittest.TestCase):
 
 class DutNetlistTests(unittest.TestCase):
     def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
+        for design, subcircuits in (("usb2_fs_tx.spice", ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
+                                    ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"])):
+            with self.subTest(design=design):
+                self.check(DESIGNS / design, subcircuits)
+
+    def check(self, design, subcircuits):
         blocks, current = [], None
-        for _, card in _logical_lines(DUT.read_text()):
+        for _, card in _logical_lines(design.read_text()):
             fields = card.split()
             if fields[0].lower() == ".subckt":
                 current = (fields[1], [f.split("=", 1)[0] for f in fields[2:] if "=" in f], [])
@@ -104,7 +110,7 @@ class DutNetlistTests(unittest.TestCase):
                 current = None
             elif current is not None:
                 current[2].append(card)
-        self.assertEqual([name for name, _, _ in blocks], ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"])
+        self.assertEqual([name for name, _, _ in blocks], subcircuits)
         for name, params, body in blocks:
             for param in params:
                 with self.subTest(subcircuit=name, parameter=param):
