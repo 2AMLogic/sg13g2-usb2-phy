@@ -10,6 +10,15 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #38**: rx: RX-DIFF 45-point grid record from the fleet and the remaining receiver evidence
+- **PR #37**: rx: SG13G2 wide-common-mode differential receiver, RX-DIFF bench and nominal record
+- **PR #36**: rtl: protocol limits across clock, jitter, turnaround and bus reset (#31)
+- **PR #35**: flow: place and route the UTMI digital partition with a real power grid and time it at three corners
+- **Issue #31** (closed): Extend the protocol regression to clock limits, jitter, response turnaround and bus reset during transmit
+- **Issue #30** (closed): Place and route the UTMI digital partition with a real power grid and time it at the three signoff corners
+
 ### 2026-12-21
 
 - **PR #28**: docs: write the roadmap
