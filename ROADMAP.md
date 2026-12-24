@@ -22,6 +22,9 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 - Over the 45-point grid, rise/fall matching passes at 24 of 45 points, and the grid's TX-DC and TX-Z coverage claims are withdrawn pending a corrected grid.
 - TX-OFF fails: a released pad at 3.6 V with `VDD33` at 3.0 V shows 103.36 Ω incremental impedance against the 300 kΩ requirement, with back-power into `VDD33`. The design does not claim to bound a 3.6 V pad, and row SUP stays open on that evidence.
 - The first nominal mismatch population completed 399 of 400 seeds, 371 passing; the corrected-fixture population is pending.
+- The single-ended receivers pass RX-SE at TT / 25 °C / 3.3 V, and that single point is all the RX-SE verdict rests on ([nominal record](sim/rx-se/records/20261224-162205-9059168.md)).
+- The receiver stress bench fails at `VDD33` 3.3 V and 3.0 V: a 3.6 V pad puts V_GS = V_GD = 3.60 V on the input NMOS and V_GD = 3.60 V on the input PMOS, above the HV model's 3.3 V, so row SUP stays open on this evidence too ([3.3 V record](sim/rx-se-stress/records/20261224-161243-279df8d.md), [3.0 V record](sim/rx-se-stress/records/20261224-161244-279df8d.md)).
+- The receivers' 45-point grid, opposing-rail record, mismatch negative control and 400-seed populations are not recorded: the fleet refused every launch ([pending records](sim/rx-se/README.md#recorded-results)).
 
 **Not started.** The differential receiver, the switched D+ pull-up, the xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
 

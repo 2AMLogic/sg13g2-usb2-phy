@@ -199,9 +199,9 @@ At TT / 25 °C / 3.3 V the single-ended receivers pass the RX-SE bench on
 both pads: rising and falling trip voltages of 1.55 V and 1.37 V (hysteresis
 0.18 V), valid levels at 0.8 V and 2.0 V, both outputs low at SE0, resume K
 and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
-J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-160030-e0479fb.md)
+J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-162205-9059168.md)
 The mismatch-disabled unit reproduces that point and two enabled seeds move
-its transfer curve. [Parameter check](../sim/rx-se/records/20261224-160035-e0479fb.parameter-check.txt)
+its transfer curve. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
 The 45-point grid, the opposing-rail record and the 400-seed populations are
 not recorded: the fleet refused every launch on 2026-12-24.
 [Pending records](../sim/rx-se/README.md#recorded-results)
