@@ -7,12 +7,14 @@ die with that die's trim code held; the row's verdict is per die and passes
 only if every one of the die's points is inside the envelope.
 
 The campaign is `python3 -m sg13g2.campaign attach` from `sim/`. It runs
-`rpu-cal` first (one calibration per die), holds the selected code, then
-runs this bench over the fifteen MOS × resistor dies at the 45-point grid
-(135 decks: the 45-point grid at each of `res_bcs`, `res_typ` and `res_wcs`, one record) and at the opposing rail extremes (90 decks, a
-separate record). `--fixed-code 16 --temps 25 --supplies 3.3` is the
-negative control: no calibration, every die at mid-code, which must fail at
-the resistor corners.
+`rpu-cal` first (one calibration per die; `--codes-from <record>` reuses a
+recorded one instead), holds the selected code, then runs this bench over
+the fifteen MOS × resistor dies at the 45-point grid (135 decks: the
+45-point grid at each of `res_bcs`, `res_typ` and `res_wcs`, one record)
+and at each opposing rail extreme, (3.0 V, 1.32 V) and (3.6 V, 1.08 V)
+(45 decks each, one record per crossing). `--fixed-code 16 --temps 25
+--supplies 3.3` is the negative control: no calibration, every die at
+mid-code, which must fail at the resistor corners.
 
 ## Fixture and stimulus
 
@@ -35,8 +37,9 @@ The DC value of each source is what the DC and AC analyses see; the PWL
 drives only the transient, and every PWL starts at its source's DC value:
 ngspice's transient operating-point fallback evaluates a PWL at t = 0, and
 a PWL that started at 0 V returned the rails-at-zero state as if it were
-the sweep point (seen at 125 °C / 3.0 V). VDD follows VDD33 on the mandated
-pairs; the opposing rail points pass `vdd_lv_ovr`.
+the sweep point (seen at 125 °C / 3.0 V). VDD is the manifest's `vdd_lv`,
+as in the `rx-*` benches: paired with VDD33 by default, and the campaign's
+LV-rail override on the opposing-rail points.
 
 ## Metrics
 
@@ -60,12 +63,16 @@ into VDD33.
 
 ## Limits
 
-`env_margin_min ≥ 0` and `t_attach_us ≤ 2.5`. Every other metric is
-recorded without a limit; a missing one fails the point (the harness refuses
-an incomplete result), which is what the "missing measurement" hermetic
-check in `tests/test_campaign.py` exercises.
+`env_margin_min ≥ 0` and `t_attach_us ≤ 2.5`; a die passes only when every
+one of its points meets both. Every other metric is recorded without a
+limit; a missing one fails the point (the harness refuses an incomplete
+result). `tests/test_rpu.py` drives synthetic units through the committed
+extractor and gate: a passing sweep, a current-limited sweep that is inside
+the envelope near idle J and outside it at a low D+ voltage, untrimmed
+resistors, and a missing waveform or print.
 
-Replay: `python3 -m sg13g2.campaign attach` (fleet) or
-`python3 -m sg13g2.campaign attach --backend local --no-write --corners tt
---temps 25 --supplies 3.3 --no-opposing` (one die, this host). Records:
-`records/`.
+Replay: `python3 -m sg13g2.campaign attach` (fleet; `--codes-from
+<cal-record>` skips the calibration) or `python3 -m sg13g2.campaign attach
+--backend local --no-write --corners tt --temps 25 --supplies 3.0
+--codes-from <cal-record>` (two decks, this host: the paired and the
+opposing rail at 3.0 V). Records: `records/`.

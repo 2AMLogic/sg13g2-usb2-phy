@@ -25,7 +25,14 @@ from sg13g2.extract import (
     value_at,
     worst_pad_impedance,
 )
-from sg13g2.rpu import attach_time_us, envelope_margin, select_code, sweep_resistance_ohms, to_rail
+from sg13g2.rpu import (
+    attach_time_us,
+    envelope_margin,
+    reached_code,
+    select_code,
+    sweep_resistance_ohms,
+    to_rail,
+)
 
 # Stimulus start, settled sample (ns), bus state, named D+ and D- edges.
 LINE_DRIVE_STATES = (
@@ -186,18 +193,28 @@ RPU_CAL_LIMITS: dict[str, dict] = {
 def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
     """ATTACH metrics from one rpu-attach unit.
 
-    ``on.txt`` is the enabled sweep (D+, branch current, VDD33 current),
-    ``off.txt`` the disabled sweep (D+, pad current, rail currents) and
-    ``j.txt`` the attach transient in nanoseconds (D+, rpu_en, load current,
-    rail currents, VDD33, VDD, pad-forcing source current). Terminal-stress
-    and capacitance metrics are printed by the deck and parsed by the runner.
+    ``on.txt`` is the enabled sweep (D+, rail, code, the trim switches'
+    gate drives, branch and rail currents), ``off.txt`` the disabled sweep
+    (D+, pad current, rail currents) and ``j.txt`` the attach transient in
+    nanoseconds (D+, rpu_en, load current, rail currents, VDD33, VDD,
+    pad-forcing source current). Terminal-stress and capacitance metrics are
+    printed by the deck and parsed by the runner.
+
+    The row is graded on the setting actually reached: the trim switches'
+    gate drives over the enabled sweep must decode to ``rpu_code``, or the
+    point is refused.
     """
     unit_dir = Path(unit_dir)
     out: dict[str, float] = {}
     # Every current is read at VSENSE2, the 0 V source in the DUT's D+ pin, so
     # the 15 kOhm host load never mixes in; it reads positive into the DUT.
-    swept, (_, rail_v, i_pin_raw, i_rail) = read_wrdata(unit_dir / "on.txt")
+    swept, (_, rail_v, code_v, *rest) = read_wrdata(unit_dir / "on.txt")
+    *vgs, i_pin_raw, i_rail, i_vdd = rest
     rail = rail_v[0]
+    intended = round(code_v[0])
+    out["code_reached"] = float(reached_code(vgs, rail))
+    if out["code_reached"] != intended:
+        raise MeasurementError(f"trim setting reached is code {int(out['code_reached'])}, not code {intended}")
     dp_v, i_branch = to_rail(swept, [-value for value in i_pin_raw], rail)
     margin, at = envelope_margin(dp_v, i_branch, rail)
     out["env_margin_min"] = margin
@@ -206,15 +223,19 @@ def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
     out["i_branch_0v"] = i_branch[0]
     out["r_0v_ohms"] = rail / i_branch[0]
     out["rail_v"] = rail
-    # Control current with attach enabled, from the DC sweep: the rail
-    # current that is not the pull-up branch, at D+ = rail - 0.3 V (idle J
-    # sits at 0.91 of the rail into the 15 kOhm host pull-down).
+    # Control current with attach enabled, from the DC sweep: the current
+    # each rail delivers that is not the pull-up branch, at D+ = rail - 0.3 V
+    # (idle J sits at 0.91 of the rail into the 15 kOhm host pull-down).
     idle_index = min(range(len(dp_v)), key=lambda k: abs((rail - dp_v[k]) - 0.3))
     out["i_static_dc"] = i_pin_raw[idle_index] - i_rail[idle_index]
+    out["ivdd_static_dc"] = -i_vdd[idle_index]
     volts, (_, i_pad, i_33, i_vdd) = read_wrdata(unit_dir / "off.txt")
     if len(volts) != 37:
         raise MeasurementError("incomplete disabled sweep")
+    # i(VSENSE2) reads positive into the DUT: the disabled branch sinks the
+    # pad current through the body diode, and sources only what is negative.
     out["leak_off_max"] = max(i_pad)
+    out["leak_off_source_max"] = -min(i_pad)
     out["leak_off_3v6"] = value_at(volts, i_pad, 3.6)
     out["backpower_33_3v6"] = value_at(volts, i_33, 3.6)
     out["ivdd_off_3v6"] = -value_at(volts, i_vdd, 3.6)
@@ -236,11 +257,22 @@ def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
 
 def extract_rpu_cal(unit_dir: Path) -> dict[str, float]:
     """Calibration metrics from one rpu-cal unit: the selected code, the
-    smallest step between codes, and the two setting extremes swept in D+."""
+    smallest step between codes, and the two setting extremes swept in D+.
+
+    Every sweep carries the trim switches' gate drives; the setting reached
+    must be the swept code at every row (``reached_code``), or the die is
+    refused: a current read at another code is not this code's.
+    """
     unit_dir = Path(unit_dir)
-    _, (codes, i_pin) = read_wrdata(unit_dir / "cal.txt")
+    _, (codes, rails, *rest) = read_wrdata(unit_dir / "cal.txt")
+    *vgs, i_pin = rest
     if [round(code) for code in codes] != list(range(len(codes))):
         raise MeasurementError("calibration sweep is not the code range 0..31")
+    for code, rail in zip(codes, rails):
+        index = round(code)
+        reached = reached_code([column[index:index + 1] for column in vgs], rail)
+        if reached != index:
+            raise MeasurementError(f"code {index}: trim setting reached is code {reached}")
     cal = select_code([-value for value in i_pin])
     out = {
         "cal_code": float(cal.code),
@@ -250,9 +282,13 @@ def extract_rpu_cal(unit_dir: Path) -> dict[str, float]:
         "cal_i_max": cal.i_max_a,
         "cal_monotonic": 1.0 if cal.monotonic else 0.0,
     }
-    for tag, member in (("code0", "ext0.txt"), ("code31", "ext31.txt")):
-        swept, (_, rail_v, i_pin) = read_wrdata(unit_dir / member)
+    for tag, code, member in (("code0", 0, "ext0.txt"), ("code31", 31, "ext31.txt")):
+        swept, (_, rail_v, *rest) = read_wrdata(unit_dir / member)
+        *vgs, i_pin = rest
         rail = rail_v[0]
+        reached = reached_code(vgs, rail)
+        if reached != code:
+            raise MeasurementError(f"{member}: trim setting reached is code {reached}, not code {code}")
         dp_v, i_branch = to_rail(swept, [-value for value in i_pin], rail)
         out[f"r_{tag}_ohms"] = sweep_resistance_ohms(dp_v, i_branch, rail)
         out[f"env_margin_{tag}"] = envelope_margin(dp_v, i_branch, rail)[0]

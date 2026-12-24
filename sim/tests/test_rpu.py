@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import CORNERS, PvtPoint
 from sg13g2 import campaign, rpu
-from sg13g2.benches import RPU_T_EN_NS, evaluate, extract_rpu_attach
+from sg13g2.benches import RPU_T_EN_NS, evaluate, extract_rpu_attach, extract_rpu_cal
 from sg13g2.corners import register_corners
 from sg13g2.extract import MeasurementError
 
@@ -143,6 +143,13 @@ class NetlistTests(unittest.TestCase):
 
     DUT = SIM_DIR.parent / "design" / "usb2_fs_rpu.spice"
 
+    def test_manifest_declares_the_reached_code_and_the_charge_check_transient(self):
+        tb = campaign.load(SIM_DIR / "rpu-attach")
+        self.assertEqual(tb.measure["code_reached"], "python:code_reached")
+        self.assertEqual(tb.measure["leak_off_source_max"], "python:leak_off_source_max")
+        self.assertIn("tran 0.5n 5.3u 0 0.5n", tb.analyses)
+        self.assertIn(".param c_dp=300p", (SIM_DIR / "rpu-attach" / "testbench" / "tb_rpu_attach.spice").read_text())
+
     def test_benches_instantiate_the_dut_pin_map(self):
         pins = re.search(r"^\.subckt usb2_fs_rpu (\S+ rpu_en t4 t3 t2 t1 t0 vdd33 vdd vss)", self.DUT.read_text(), re.M)
         self.assertIsNotNone(pins)
@@ -157,7 +164,8 @@ ON_DP = [round(k * 0.05, 6) for k in range(73)]
 OFF_DP = [k * 0.1 for k in range(37)]
 T_NS = [k * 1.0 for k in range(3301)]
 I_STATIC = 1e-9
-LEAK = 1e-10
+LEAK = 1e-10          # into the DUT at a 3.6 V pad, through the body diode
+LEAK_OUT = 2e-10      # out of the DUT at a 0 V pad: the switch's subthreshold current
 
 
 def wrdata(path: Path, x, *columns) -> None:
@@ -179,16 +187,30 @@ def branch(dp: float, ohms: float = 1500.0, limit_a: float | None = None) -> flo
     return min(current, limit_a) if limit_a is not None else current
 
 
+VGS_ON, VGS_OFF = -RAIL, 0.01
+
+
+def gate_drives(code: int, count: int) -> list[list[float]]:
+    """Gate-source drive of trim switch 4 down to switch 0, held over ``count``
+    points, for a die that reached ``code``."""
+    return [[VGS_ON if code >> bit & 1 else VGS_OFF] * count for bit in range(4, -1, -1)]
+
+
 def unit(unit_dir: Path, *, ohms: float = 1500.0, limit_a: float | None = None, drop: str = "",
-         stdout_drop: str = "") -> Path:
+         stdout_drop: str = "", code: int = 16, reached: int | None = None) -> Path:
     """One synthetic rpu-attach unit: the three waveform files the extractor
-    reads and a stdout with every measurement the deck prints."""
+    reads and a stdout with every measurement the deck prints. ``code`` is
+    the code the deck was given and ``reached`` the one its switches show."""
     unit_dir.mkdir(parents=True)
     on = [branch(dp, ohms, limit_a) for dp in ON_DP]
-    # A dc sweep's scale is the swept source, the forced D+ voltage.
-    wrdata(unit_dir / "on.txt", ON_DP, ON_DP, [RAIL] * len(ON_DP),
-           [-value for value in on], [-value - I_STATIC for value in on])
-    wrdata(unit_dir / "off.txt", OFF_DP, OFF_DP, [LEAK] * 37, [LEAK] * 37, [-1e-11] * 37)
+    # A dc sweep's scale is the swept source, the forced D+ voltage. ngspice
+    # settles the code node a hair under its value (16 - 1.6e-11 V).
+    wrdata(unit_dir / "on.txt", ON_DP, ON_DP, [RAIL] * len(ON_DP), [float(code) - 1.6e-11] * len(ON_DP),
+           *gate_drives(code if reached is None else reached, len(ON_DP)),
+           [-value for value in on], [-value - I_STATIC for value in on], [-I_STATIC] * len(ON_DP))
+    # Disabled: the branch sources at a low pad and sinks at a high one.
+    i_pad = [-LEAK_OUT + (LEAK_OUT + LEAK) * dp / OFF_DP[-1] for dp in OFF_DP]
+    wrdata(unit_dir / "off.txt", OFF_DP, OFF_DP, i_pad, i_pad, [-1e-11] * 37)
     # Released (D+ at 0 V) until t_en, then an exponential into 15 kOhm || 50 pF.
     tau = 1500.0 * 50e-12 * 1e9
     dp, en, load, i33, ivdd, i_pin = [], [], [], [], [], []
@@ -237,10 +259,12 @@ class ExtractorTests(unittest.TestCase):
             self.assertAlmostEqual(metrics["v_dp_idle"], 3.0, delta=2e-6)
             self.assertAlmostEqual(metrics["i_branch_idle"], 2.0e-4, delta=2e-10)
             self.assertAlmostEqual(metrics["i_static_dc"], I_STATIC, places=15)
+            self.assertAlmostEqual(metrics["ivdd_static_dc"], I_STATIC, places=15)
             # From the transient, the same difference is only as good as the
             # settled D+ voltage: the DC sweep's value is the one to quote.
             self.assertAlmostEqual(metrics["i_static_idle"], I_STATIC, delta=2e-9)
             self.assertAlmostEqual(metrics["leak_off_max"], LEAK, places=15)
+            self.assertAlmostEqual(metrics["leak_off_source_max"], LEAK_OUT, places=18)
             self.assertAlmostEqual(metrics["backpower_33_3v6"], LEAK, places=15)
             self.assertAlmostEqual(metrics["ivdd_off_3v6"], 1e-11, places=15)
             self.assertEqual(evaluate("rpu-attach", metrics), [])
@@ -267,6 +291,27 @@ class ExtractorTests(unittest.TestCase):
                 self.assertLess(result.measurements["env_margin_min"], 0.0)
                 self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
 
+    def test_a_point_whose_switches_reached_another_code_is_refused(self):
+        # 24 of the 135 points of the first ATTACH grid were simulated one code
+        # below the calibrated one: the bench must refuse to grade such a point.
+        with TemporaryDirectory() as tmp:
+            _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", reached=15))
+            self.assertEqual(result.status, "failed")
+            self.assertIn("trim setting reached is code 15, not code 16", result.message)
+            self.assertNotIn("env_margin_min", result.measurements, "nothing of the point is graded")
+            self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+
+    def test_a_switch_that_changes_state_over_the_sweep_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            unit_dir = unit(Path(tmp) / "unit")
+            lines = (unit_dir / "on.txt").read_text().splitlines()
+            for index, line in enumerate(lines):
+                if line.startswith(f"{ON_DP[-1]:.10e} "):
+                    lines[index] = line.replace(f" {VGS_ON:.10e} ", f" {VGS_OFF:.10e} ", 1)
+            (unit_dir / "on.txt").write_text("\n".join(lines) + "\n")
+            with self.assertRaisesRegex(MeasurementError, "trim switch 4 is neither on nor off"):
+                extract_rpu_attach(unit_dir)
+
     def test_a_missing_waveform_or_print_fails_the_point(self):
         for drop in ("on.txt", "j.txt"):
             with self.subTest(missing=drop), TemporaryDirectory() as tmp:
@@ -286,6 +331,90 @@ class ExtractorTests(unittest.TestCase):
             (unit_dir / "off.txt").write_text("\n".join(lines) + "\n")
             with self.assertRaisesRegex(MeasurementError, "incomplete disabled sweep"):
                 extract_rpu_attach(unit_dir)
+
+
+class CalibrationBenchTests(unittest.TestCase):
+    """The calibration extractor over a synthetic die, and its reached-code check."""
+
+    def cal_unit(self, unit_dir: Path, step: float = 23e-6, *, reached_at_16: int = 16) -> Path:
+        unit_dir.mkdir(parents=True)
+        codes = list(range(32))
+        currents = [1.8323e-3 + step * code for code in codes]        # 2.2003 mA at code 16
+        reached = [reached_at_16 if code == 16 else code for code in codes]
+        wrdata(unit_dir / "cal.txt", list(range(32)), codes, [RAIL] * 32,
+               *[[VGS_ON if code >> bit & 1 else VGS_OFF for code in reached] for bit in range(4, -1, -1)],
+               [-value for value in currents])
+        for name, code, ohms in (("ext0.txt", 0, 1800.0), ("ext31.txt", 31, 1290.0)):
+            wrdata(unit_dir / name, ON_DP, ON_DP, [RAIL] * len(ON_DP), *gate_drives(code, len(ON_DP)),
+                   [(dp - RAIL) / ohms for dp in ON_DP])
+        return unit_dir
+
+    def test_the_nearest_code_is_selected_and_every_code_was_reached(self):
+        with TemporaryDirectory() as tmp:
+            metrics = extract_rpu_cal(self.cal_unit(Path(tmp) / "tt_25c_3.30v"))
+        self.assertEqual(metrics["cal_code"], 16.0)
+        self.assertAlmostEqual(metrics["cal_i_sel"], 2.2003e-3, places=10)
+        self.assertAlmostEqual(metrics["cal_min_step_a"], 23e-6, places=12)
+        self.assertEqual(metrics["cal_monotonic"], 1.0)
+        self.assertAlmostEqual(metrics["r_code0_ohms"], 1800.0, places=3)
+        self.assertAlmostEqual(metrics["r_code31_ohms"], 1290.0, places=3)
+        self.assertLess(metrics["env_margin_code0"], 0.0)
+        self.assertLess(metrics["env_margin_code31"], 0.0)
+        self.assertEqual(evaluate("rpu-cal", metrics), [])
+
+    def test_a_code_read_at_another_setting_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(MeasurementError, "code 16: trim setting reached is code 15"):
+                extract_rpu_cal(self.cal_unit(Path(tmp) / "unit", reached_at_16=15))
+
+    def test_a_non_monotonic_die_fails_the_monotonicity_check(self):
+        with TemporaryDirectory() as tmp:
+            metrics = extract_rpu_cal(self.cal_unit(Path(tmp) / "unit", step=-23e-6))
+        self.assertEqual(metrics["cal_monotonic"], 0.0)
+        self.assertIn("cal_min_step_a", {f["measurement"] for f in evaluate("rpu-cal", metrics)})
+
+
+class TrimDecodeTests(unittest.TestCase):
+    """The bench's code decode, and the setting it is checked against."""
+
+    def test_table_is_the_bit_at_every_code_and_flat_there(self):
+        for bit in range(5):
+            table = rpu.trim_bit_table(bit)
+            self.assertEqual((table[0][0], table[-1][0]), (0, 31))
+            self.assertTrue(all(a[0] < b[0] for a, b in zip(table, table[1:])), "codes rise")
+            for code in range(32):
+                self.assertEqual(rpu.table_value(table, code), (code >> bit) & 1)
+                # ngspice settles the code node a hair under its value: the bit
+                # must still read right, where floor() read one code low.
+                self.assertAlmostEqual(rpu.table_value(table, code - 1.6e-11), (code >> bit) & 1, delta=1e-10)
+            self.assertEqual(rpu.table_value(table, -5.0), 0)
+            self.assertEqual(rpu.table_value(table, 40.0), (31 >> bit) & 1)
+
+    def test_benches_decode_with_the_table_and_write_the_gate_drives(self):
+        written = {"rpu-attach": ("wrdata on.txt v(dp) v(vdd33) v(code) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2) i(V33) i(VDDLV)",),
+                   "rpu-cal": ("wrdata cal.txt v(code) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
+                               "wrdata ext0.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
+                               "wrdata ext31.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)")}
+        for name, lines in written.items():
+            analyses = campaign.load(SIM_DIR / name).analyses
+            fragment = (SIM_DIR / name / "testbench" / f"tb_{name.replace('-', '_')}.spice").read_text()
+            cards = "\n".join(line for line in fragment.splitlines() if not line.startswith("*"))
+            with self.subTest(bench=name):
+                for bit in range(5):
+                    self.assertIn(f"Bt{bit} t{bit} 0 V={{{rpu.trim_bit_expression(bit)}}}\n", cards)
+                self.assertNotIn("floor(", cards, "a step decode of a solved node reads one code low")
+                for line in lines:
+                    self.assertIn(line, analyses)
+                    index = analyses.index(line)
+                    self.assertEqual([a[:7] for a in analyses[index - 5:index]], ["let vgs"] * 5,
+                                     "the gate drives are computed on the plot the sweep left")
+
+    def test_reached_code_reads_the_switches(self):
+        self.assertEqual(rpu.reached_code(gate_drives(16, 3), RAIL), 16)
+        self.assertEqual(rpu.reached_code(gate_drives(0, 1), RAIL), 0)
+        self.assertEqual(rpu.reached_code(gate_drives(31, 67), RAIL), 31)
+        with self.assertRaisesRegex(MeasurementError, "missing"):
+            rpu.reached_code([[], [], [], [], []], RAIL)
 
 
 class AttachTimeTests(unittest.TestCase):

@@ -9,13 +9,28 @@
   ],
   "analyses": [
     "dc VCODE 0 31 1",
-    "wrdata cal.txt v(code) i(VSENSE2)",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata cal.txt v(code) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
     "alter VCODE = 0",
     "dc VDP 0 3.6 0.05",
-    "wrdata ext0.txt v(dp) v(vdd33) i(VSENSE2)",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata ext0.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
     "alter VCODE = 31",
     "dc VDP 0 3.6 0.05",
-    "wrdata ext31.txt v(dp) v(vdd33) i(VSENSE2)"
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata ext31.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)"
   ],
   "measure": {
     "cal_code": "python:cal_code",
@@ -45,7 +60,9 @@
     "extra": {
       "Calibration condition": "25 C, VDD33 3.3 V, VDD 1.2 V, rpu_en high, D+ forced to 0 V",
       "Selection": "the code whose branch current is nearest 3.3 V / 1500 ohm = 2.2 mA; a tie takes the lower code",
-      "Extremes": "code 0 (all trim branches open, highest resistance) and code 31 (lowest), D+ swept 0 V to VDD33"
+      "Extremes": "code 0 (all trim branches open, highest resistance) and code 31 (lowest), D+ swept 0 V to VDD33",
+      "Trim decode": "VCODE is decoded to t4..t0 by a piecewise-linear table, exact at every integer code; vgs4..vgs0, the trim switches' gate-source drives, are written with every sweep and the reached code must equal the swept code at every row, 0 and 31 at the extremes, or the die is refused",
+      "Replay": "python3 -m sg13g2.campaign attach from sim/ on the fleet runs this calibration first; one die on this host: python3 -m sg13g2.campaign run rpu-cal --backend local --no-write --corners tt --temps 25 --supplies 3.3"
     }
   }
 }

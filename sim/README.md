@@ -12,7 +12,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
 | `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
 | `sg13g2/rx.py` | RX-DIFF sensitivity extraction (trip points to the 1 mV step, valid-level fractions), propagation delay and the suspend / stress summaries of the printed operating points. |
-| `sg13g2/campaign.py` | `run` (one experiment's PVT grid) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
+| `sg13g2/campaign.py` | `run` (one experiment's PVT grid), `mismatch` (seeded populations) and `attach` (the ATTACH campaign: calibrate each die, hold its code, grade every point): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
 | `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep, the fixed-trim calibration and the per-die gate. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
 | `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. |
@@ -34,7 +34,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 - `harness/corners.py` — the one PDK-specific edit the scaffold asks for:
   `FAMILIES = ("moslv", "moshv", "res")`, the five MOS corners at
   `mos_tt`…`mos_sf` with `res_typ`, and the block's mandated axes.
-- The block layer serves more than one DUT: `sg13g2/deck.py` maps an experiment slug to its design netlist and instance parameters (`tx-` → `usb2_fs_tx.spice`, `rpu-` → `usb2_fs_rpu.spice`), and `sg13g2/corners.py` registers every MOS section against every resistor section (fifteen dies) for the resistor-dependent rows.
+- The block layer serves every analog leaf: `sg13g2/deck.py` maps an experiment slug to its DUT's instance parameters and `campaign.dut_path` to its design netlist (`tx-*` → `usb2_fs_tx.spice`, `rx-*` → `usb2_fs_rx.spice`, `rpu-*` → `usb2_fs_rpu.spice`), and `sg13g2/corners.py` registers every MOS section against every resistor section (fifteen dies) for the resistor-dependent rows.
 
 ### Rails: the 3.0–3.6 V window versus the generic ±10 %
 
@@ -100,7 +100,8 @@ source sim/env.sh
 cd sim
 python3 -m sg13g2.campaign run tx-line-drive                    # 45-point grid, fleet, writes a record
 python3 -m sg13g2.campaign run tx-off
-python3 -m sg13g2.campaign attach                                      # ATTACH: calibrate each die, hold the code, 15 dies x 9 points (135) + opposing rails
+python3 -m sg13g2.campaign attach                                      # ATTACH: calibrate each die, hold the code, 15 dies x 9 points (135) + one record per opposing rail
+python3 -m sg13g2.campaign attach --codes-from <cal-record> --supersedes <grid-record>   # re-run the grid from a recorded calibration, replacing a record
 python3 -m sg13g2.campaign attach --fixed-code 16 --temps 25 --supplies 3.3 --no-opposing   # negative control: must FAIL
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --label nominal
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.negative-control.json --scale 1.6   # negative control: must FAIL

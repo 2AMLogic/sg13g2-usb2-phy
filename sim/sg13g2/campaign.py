@@ -108,6 +108,24 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def resistor_model_note(pdk) -> str:
+    """The sheet resistances the decks load, for a record to state.
+
+    Read from the installed PDK's ``cornerRES.lib``: the PDK's copies
+    disagree on ``rhigh``, so a resistor-dependent row names its source.
+    """
+    library = sg_corners.FAMILY_LIBS["res"]
+    try:
+        sheets = sg_corners.resistor_sheets(pdk)
+        path = Path(pdk.path) / sg_corners.MODELS_DIR / library
+    except (OSError, ValueError) as exc:
+        return f"not read from the installed PDK: {exc}"
+    rows = ", ".join(f"`{device}` {' / '.join(f'{sheets[section][device]:g}' for section in sg_corners.RES_SECTIONS)}"
+                     for device in ("rppd", "rhigh"))
+    return (f"{rows} ohm/sq at {' / '.join(sg_corners.RES_SECTIONS)}, read from {library} of "
+            f"{pdk.variant} {pdk.version} (sha256 {_sha256(path)})")
+
+
 def build_points(
     tb,
     corner_names: list[str] | None,
@@ -412,6 +430,7 @@ def execute(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
+        "Resistor model": resistor_model_note(pdk),
         "DUT netlist": f"design/{dut.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
@@ -675,7 +694,8 @@ def attach_codes(dies, *, backend, no_write, fixed_code, codes_from, allow_toolc
     if rc:
         raise CampaignError(f"calibration record {cal_record['record_id']} is {cal_record['status']}: "
                             "the codes are not monotonic on every die")
-    return codes, f"{selection}; calibration record {cal_record['record_id']}"
+    # A --no-write calibration leaves no record to cite.
+    return codes, f"{selection}" + (f"; calibration record {cal_record['record_id']}" if cal_record else "")
 
 
 def die_verdicts(results, experiment: str = ATTACH_GRID_EXPERIMENT) -> list[dict]:
