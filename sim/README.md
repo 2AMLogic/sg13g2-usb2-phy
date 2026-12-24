@@ -14,6 +14,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/rx.py` | RX-DIFF sensitivity extraction (trip points to the 1 mV step, valid-level fractions), propagation delay and the suspend / stress summaries of the printed operating points. |
 | `sg13g2/campaign.py` | `run` (one experiment's PVT grid) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
+| `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. |
 | `tests/test_extract.py` | Synthetic-trace tests of the extractor and the gates. |
 
 ## Configuration this slice owns

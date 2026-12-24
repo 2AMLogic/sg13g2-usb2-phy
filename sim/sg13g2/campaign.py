@@ -1,4 +1,4 @@
-"""Run a TX experiment's decks through ``klt sim`` and mint the harness record.
+"""Run an experiment's decks through ``klt sim`` and mint the harness record.
 
 The harness owns the mechanics (``sim/harness``): manifest loading and
 freezing, the PVT grid, the reserved-name checks, measurement parsing, record
