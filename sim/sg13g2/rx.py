@@ -246,6 +246,16 @@ def summarise(printed: dict[str, float]) -> dict[str, float]:
     return out
 
 
+def unit_stdout(unit_dir: Path) -> Path | None:
+    """One unit's stdout: ``stdout.bin`` in a run's working tree, else
+    ``<unit>.log`` beside the unit directory (a committed bundle)."""
+    unit_dir = Path(unit_dir)
+    for path in (unit_dir / "stdout.bin", unit_dir.parent / (unit_dir.name + ".log")):
+        if path.is_file():
+            return path
+    return None
+
+
 def extract_rx_diff(unit_dir: Path) -> dict[str, float]:
     """Every RX-DIFF metric one ``rx-diff`` unit's files and stdout carry."""
     unit_dir = Path(unit_dir)
@@ -266,7 +276,7 @@ def extract_rx_diff(unit_dir: Path) -> dict[str, float]:
     out["seq_ivdd_max"] = max(-value for value in i_vdd)
     t, (rx, dp, dm, tran_vdd) = read_wrdata(unit_dir / "rx_tran.txt", 1e9)
     out.update(propagation_delays(t, rx, dp, dm, tran_vdd))
-    stdout = unit_dir / "stdout.bin"
-    printed = parse_measurements(stdout.read_text(errors="replace")) if stdout.is_file() else {}
+    stdout = unit_stdout(unit_dir)
+    printed = parse_measurements(stdout.read_text(errors="replace")) if stdout else {}
     out.update(summarise(printed))
     return out

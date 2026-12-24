@@ -282,28 +282,36 @@ RX_PERTURBATION_FLOOR_MV = 1e-4
 
 
 def rx_metrics(unit: Path) -> dict[str, float]:
-    """The RX-DIFF metrics of one unit: printed operating points plus files.
-
-    A unit's stdout is ``stdout.bin`` in a run's working tree and
-    ``<unit>.log`` beside it in a committed bundle.
-    """
-    from sg13g2.rx import extract_rx_diff
+    """The RX-DIFF metrics of one unit: printed operating points plus files."""
+    from sg13g2.rx import extract_rx_diff, unit_stdout
 
     unit = Path(unit)
-    stdout = unit / "stdout.bin"
-    if not stdout.is_file():
-        stdout = unit.parent / (unit.name + ".log")
+    stdout = unit_stdout(unit)
+    if stdout is None:
+        raise FileNotFoundError(f"{unit}: no stdout.bin or {unit.name}.log")
     metrics = extract_rx_diff(unit)
     metrics.update(parse_measurements(stdout.read_text(errors="replace")))
     return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
 
 
 def population_spread(bundle: Path) -> dict[str, float]:
-    """Trip-point spread of a mismatch population's ``metrics.csv``."""
+    """Trip-point spread of a mismatch population's ``metrics.csv``.
+
+    The rows must be seeds of one PVT point (``<section>_s<seed>_<temp>_<vdd>``);
+    otherwise the spread could come from PVT rather than from mismatch.
+    """
     import csv
 
     with (Path(bundle) / "metrics.csv").open(newline="") as handle:
         rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
+    points = set()
+    for row in rows:
+        point, seeded = re.subn(r"_s\d+_", "_", row["corner_id"])
+        if seeded != 1:
+            raise ValueError(f"population row {row['corner_id']} is not a seeded unit")
+        points.add(point)
+    if len(points) > 1:
+        raise ValueError(f"population spans several PVT points: {', '.join(sorted(points))}")
     out = {}
     for name in ("trip_hi_mv_max", "trip_lo_mv_max"):
         values = [float(row[name]) for row in rows if row.get(name)]
@@ -367,7 +375,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="unit directories of two enabled mismatch seeds")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
     parser.add_argument("--population", type=Path,
-                        help="with --rx: a mismatch population bundle whose metrics.csv must show a trip-point spread")
+                        help="with --rx: a mismatch population bundle whose metrics.csv rows are seeds "
+                             "of one PVT point and must show a trip-point spread")
     parser.add_argument("--rx", action="store_true",
                         help="RX-DIFF form: PVT_UNIT CHECK_UNIT are rx-diff / rx-mismatch unit directories, "
                              "--draws are two enabled seeds, CHECK_LOG is ignored (pass '-')")

@@ -45,7 +45,7 @@ rx-mismatch/campaign.json --binding-grid rx-diff/corners/<grid-record>` from
 | Record | Population | Result |
 |---|---|---|
 | [20261224-142715-72c51e3](records/20261224-142715-72c51e3.md) | `parameter-check`, binding point SS / −40 °C / 3.6 V, `mos_ss_mismatch` + `res_typ_mismatch`, `mm_en` 0 | both units `ok`; FAIL on `st_pad_max_v` only (3.6 V rail) |
-| [20261224-142716-72c51e3](records/20261224-142716-72c51e3.md) | `binding`, 400 seeds 20001–20400 at SS / −40 °C / 3.6 V | 400 of 400 completed; **400 of 400 within every RX-DIFF, suspend and current limit**: rising trip point −13.5…+7.5 mV, falling effort 0.5…33.5 mV (mean 15.0 mV), suspend current ≤ 13 nA summed, active VDD33 current 66–95 µA. The record reads FAIL because `st_pad_max_v` is 3.60 V at every seed — the 3.6 V-rail stress the binding point carries, independent of mismatch |
+| [20261224-142716-72c51e3](records/20261224-142716-72c51e3.md) | `binding`, 400 seeds 20001–20400 at SS / −40 °C / 3.6 V | 400 of 400 completed; **400 of 400 within every RX-DIFF, suspend and current limit**: rising trip point −13.5…+7.5 mV, falling effort 0.5…33.5 mV (mean 15.0 mV), suspend current ≤ 12.7 pA summed, active VDD33 current 66–95 µA. The record reads FAIL because `st_pad_max_v` is 3.60 V at every seed — the 3.6 V-rail stress the binding point carries, independent of mismatch |
 
 ## Parameter check at the binding point
 
