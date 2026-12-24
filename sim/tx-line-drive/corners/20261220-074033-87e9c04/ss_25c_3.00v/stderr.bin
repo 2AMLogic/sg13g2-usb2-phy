@@ -1,0 +1,592 @@
+Warning: Model issue on line 1713 :
+  .model xdut.xbp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xbp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xbn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xbn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2019 :
+  .model xdut.xls_p.xlp:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2041 :
+  .model xdut.xls_p.xlp:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2043 :
+  .model xdut.xls_p.xlp:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1908 :
+  .model xdut.xls_p.xln:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1930 :
+  .model xdut.xls_p.xln:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1932 :
+  .model xdut.xls_p.xln:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_p.xhn1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_p.xhn1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_p.xhn2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_p.xhn2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_p.xhp1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_p.xhp1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_p.xhp2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_p.xhp2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2019 :
+  .model xdut.xls_m.xlp:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2041 :
+  .model xdut.xls_m.xlp:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2043 :
+  .model xdut.xls_m.xlp:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1908 :
+  .model xdut.xls_m.xln:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1930 :
+  .model xdut.xls_m.xln:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1932 :
+  .model xdut.xls_m.xln:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_m.xhn1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_m.xhn1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_m.xhn2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_m.xhn2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_m.xhp1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_m.xhp1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_m.xhp2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_m.xhp2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2019 :
+  .model xdut.xls_en.xlp:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2041 :
+  .model xdut.xls_en.xlp:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2043 :
+  .model xdut.xls_en.xlp:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1908 :
+  .model xdut.xls_en.xln:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1930 :
+  .model xdut.xls_en.xln:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1932 :
+  .model xdut.xls_en.xln:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_en.xhn1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_en.xhn1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xls_en.xhn2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xls_en.xhn2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_en.xhp1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_en.xhp1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xls_en.xhp2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xls_en.xhp2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xnd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xnd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xnc:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xnc:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xpd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xpd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xna1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xna1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xna2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xna2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xna3:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xna3:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xna4:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xna4:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xgnb:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xgnb:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xna5:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xna5:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xna6:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xna6:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xna7:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xna7:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xna3c:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xna3c:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xna8:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xna8:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xgns:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xgns:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xgnd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xgnd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xnb1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xnb1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xnb2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xnb2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xnb3:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xnb3:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xnb4:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xnb4:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xnb5:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xnb5:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xnb6:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xnb6:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xn3c:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xn3c:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xgpb:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xgpb:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_p.xgps:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_p.xgps:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_p.xgpp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_p.xgpp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xnd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xnd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xnc:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xnc:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xpd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xpd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=1 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xna1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xna1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xna2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xna2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xna3:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xna3:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xna4:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xna4:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xgnb:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xgnb:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xna5:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xna5:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xna6:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xna6:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xna7:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xna7:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xna3c:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xna3c:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xna8:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xna8:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xgns:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xgns:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xgnd:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xgnd:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xnb1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xnb1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xnb2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xnb2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xnb3:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xnb3:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xnb4:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xnb4:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xnb5:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xnb5:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xnb6:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xnb6:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xn3c:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xn3c:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xgpb:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xgpb:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xdrv_m.xgps:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xdrv_m.xgps:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xdrv_m.xgpp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xdrv_m.xgpp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level= ...
+Unknown model type pspnqs103va - ignored
+
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
