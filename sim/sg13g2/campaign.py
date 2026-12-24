@@ -63,7 +63,7 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
+from sg13g2.benches import EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, RX_DELAY_METRICS, evaluate
 from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
                          scale_param)
 from sg13g2.pdk import find_sg13g2_pdk
@@ -239,6 +239,16 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) ->
         if nonfinite:
             problems.append("nonfinite measurement(s): " + ", ".join(nonfinite))
         missing = sorted(required - measurements.keys())
+        notes = []
+        if measurements.get("tpd_unanswered", 0.0) > 0:
+            # The output never changed state after a +-200 mV step, so no
+            # delay exists for that direction. The level the step left it at
+            # is graded through the valid-level limits instead: the point is
+            # graded, not left incomplete.
+            excused = [name for name in missing if name in RX_DELAY_METRICS]
+            missing = [name for name in missing if name not in RX_DELAY_METRICS]
+            if excused:
+                notes.append("no delay derived for " + ", ".join(excused))
         if missing:
             problems.append("measurements missing: " + ", ".join(missing))
         status = "ok" if not problems else "failed"
@@ -255,7 +265,7 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) ->
         results.append(PointResult(
             point=replace(point, index=index), status=status, measurements=measurements,
             missing=missing, seconds=float(unit.get("duration_s") or 0.0),
-            deck=deck_ref, log=log_ref, message="; ".join(problems),
+            deck=deck_ref, log=log_ref, message="; ".join([*problems, *notes]),
         ))
     return results
 

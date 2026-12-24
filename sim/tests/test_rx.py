@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness.corners import PvtPoint
 from harness.runner import parse_measurements
 from harness.corners import CORNERS
+from harness.report import analyze_results
 from sg13g2 import campaign
 from sg13g2.benches import RX_DIFF_LIMITS, evaluate, extract_rx_diff
 from sg13g2.extract import MeasurementError
@@ -58,7 +59,8 @@ def unit(unit_dir: Path, offset_mv: float = 5.0, *, stuck: bool = False, stdout:
     wrdata(unit_dir / "seq.txt", time, [0.0] * 1001, [0.0] * 1001, [0.0] * 1001, [0.0] * 1001,
            [-1e-4] * 1001, [0.0] * 1001)
     # Four +-200 mV steps 200 ns apart, each a 1 ns ramp through zero at
-    # t_s; the output follows 2 ns (four samples) after the crossing.
+    # t_s; the output takes the level the receiver gives the stepped input
+    # 2 ns (four samples) after the crossing.
     t_ns, rx, dp, dm, vdd = [], [], [], [], []
     for step in range(4):
         before, after = 0.2 * (1 if step % 2 == 0 else -1), 0.2 * (1 if step % 2 == 1 else -1)
@@ -67,7 +69,7 @@ def unit(unit_dir: Path, offset_mv: float = 5.0, *, stuck: bool = False, stdout:
         for k in range(-4, 396):
             level = before if k < 0 else (0.5 * (before + after) if k == 0 else after)
             t_ns.append(1000.0 + step * 200.0 + k * 0.5)
-            rx.append(VDD if (after if k >= 4 else before) > 0 else 0.0)
+            rx.append(receiver(after if k >= 4 else before, offset_mv, stuck))
             dp.append(1.65 + level / 2)
             dm.append(1.65 - level / 2)
             vdd.append(VDD)
@@ -132,6 +134,65 @@ class SensitivityTests(unittest.TestCase):
         self.assertNotIn("trip_lo_mv_max", failures)
         self.assertIn("v_hi_frac_min", failures)
         self.assertLess(failures["v_hi_frac_min"]["value"], 0.7)
+        # The same offset holds rx_diff low through the +-200 mV delay steps
+        # (the fleet's negative control, 20261224-174235-1e53a21): no delay
+        # exists to derive, and the level the steps leave is what is graded.
+        self.assertNotIn("tpd_rise_ns", metrics)
+        self.assertNotIn("tpd_fall_ns", metrics)
+        self.assertEqual(metrics["tpd_unanswered"], 2.0)  # both rising steps
+
+    def collect(self, tmp: Path, *, mutate=None, **kwargs) -> tuple:
+        """``campaign.collect`` on one synthetic unit, with its analysis.
+
+        ``mutate`` edits the unit's files before collection.
+        """
+        register_corners()
+        tb = campaign.load(campaign.SIM_DIR / "rx-diff")
+        point = PvtPoint(CORNERS["tt"], 25.0, 3.3)
+        outdir = tmp / "units"
+        outdir.mkdir()
+        (tmp / "decks").mkdir()
+        (tmp / "decks" / (point.corner_id + ".spice")).touch()
+        unit_dir = unit(outdir / point.corner_id, **kwargs)
+        if mutate:
+            mutate(unit_dir)
+        result, = campaign.collect(tb, [point], [{"id": point.corner_id, "status": "pass"}], outdir, None)
+        return tb, result, analyze_results(tb, [point], [result])
+
+    def test_unanswered_delay_steps_are_graded_not_left_incomplete(self):
+        # The fleet's negative control (20261224-174235-1e53a21): the offset
+        # is graded on the limits it violates, not reported as incomplete.
+        with TemporaryDirectory() as tmp:
+            _, result, analysis = self.collect(Path(tmp), offset_mv=220.0)
+            self.assertEqual(result.status, "ok", result.message)
+            self.assertEqual(result.message, "no delay derived for tpd_fall_ns, tpd_rise_ns")
+            self.assertNotIn("tpd_rise_ns", result.measurements)
+            failed = {f["measurement"] for f in analysis["failures"]}
+            self.assertTrue({"trip_hi_mv_max", "v_hi_frac_min"} <= failed, failed)
+            self.assertEqual(analysis["n_ok"], 1)
+
+    def test_absent_delay_trace_is_still_incomplete(self):
+        def drop(unit_dir: Path):
+            (unit_dir / "rx_tran.txt").unlink()
+
+        with TemporaryDirectory() as tmp:
+            _, result, _ = self.collect(Path(tmp), mutate=drop)
+            self.assertEqual(result.status, "failed")
+            self.assertIn("extraction:", result.message)
+
+    def test_output_stuck_through_the_delay_steps_fails_the_valid_level(self):
+        # The sweep alone passes: the steps are what find a receiver that
+        # never brings rx_diff to the level the row requires, either way.
+        for level, limit in (("0.000000e+00", "v_hi_frac_min"), (f"{VDD:.6e}", "v_lo_frac_max")):
+            def hold(unit_dir: Path, level=level):
+                rows = (unit_dir / "rx_tran.txt").read_text().splitlines()
+                (unit_dir / "rx_tran.txt").write_text("\n".join(
+                    f"{row.split()[0]} {level} " + " ".join(row.split()[2:]) for row in rows) + "\n")
+
+            with self.subTest(rx_diff=level), TemporaryDirectory() as tmp:
+                _, result, analysis = self.collect(Path(tmp), mutate=hold)
+                self.assertEqual(result.status, "ok", result.message)
+                self.assertIn(limit, {f["measurement"] for f in analysis["failures"]})
 
     def test_missing_transition_fails_the_point(self):
         with self.assertRaisesRegex(MeasurementError, "missing transition"):
@@ -225,6 +286,7 @@ class DelayTests(unittest.TestCase):
             # sample interval in which it switches: 1.5 ns + 0.25 ns.
             self.assertAlmostEqual(metrics["tpd_rise_ns"], 1.75, places=6)
             self.assertAlmostEqual(metrics["tpd_fall_ns"], 1.75, places=6)
+            self.assertEqual(metrics["tpd_unanswered"], 0.0)
 
 
 if __name__ == "__main__":
