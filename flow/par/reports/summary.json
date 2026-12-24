@@ -1,0 +1,3989 @@
+{
+ "audit": {
+  "half_cycle": {
+   "fast_1p32V_m40C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.17228
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 16.21828
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.27666
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.93911
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.24957
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.93911
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.07584
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_None",
+      "path": "_1280_/Q -> LineState[1]",
+      "slack_ns": 16.02413
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.07584
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 17.62214
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.15074
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 17.27754
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.37348
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 7.01369
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.9323
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.41689
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.38021
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 8.49902
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.39045
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 7.00309
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.92226
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 8.58794
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.40503
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 8.56424
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.13564
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 17.63481
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.13349
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 17.36477
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.11634
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 17.63471
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.11634
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 17.39041
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.12457
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 17.63556
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.12457
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 17.45437
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.12922
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 17.62237
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.12922
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 17.56993
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.10458
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 17.62237
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.10458
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 17.72322
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 0.39095
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 16.48364
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.27636
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 17.94959
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.27636
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 17.78895
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.18163
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 16.08445
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.11843
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 16.48377
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.27706
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.93854
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.24362
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.93854
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1252_/D",
+      "slack_ns": 0.15819
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 15.83926
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.77288
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 16.47879
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.27754
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 17.9482
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.27754
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 16.47879
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.11843
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.41689
+     }
+    }
+   },
+   "slow_1p08V_125C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.55359
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 15.96802
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.80276
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.32089
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.77549
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.32089
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.32998
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1180_/D",
+      "slack_ns": 15.56014
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.32998
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 16.59745
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.49668
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 15.72918
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.70491
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 6.8146
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.30545
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 7.43792
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.71783
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 7.57214
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.74163
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 6.78574
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.27944
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 7.83022
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.78145
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 7.72943
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.46369
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 16.62853
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.46179
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 15.93438
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.41419
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 16.62824
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.41419
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 15.98588
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.43864
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 16.63036
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.43864
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 16.14884
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.45007
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 16.59813
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.45007
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 16.42128
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.39097
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 16.59813
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.39097
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 16.77038
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 1.12505
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 16.60367
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.79864
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 17.34483
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.79864
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 16.9777
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.55443
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 15.70118
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.44384
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 16.60399
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.80362
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.32009
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.76339
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.32009
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1253_/D",
+      "slack_ns": 0.52854
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 15.10114
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.62907
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 16.5916
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.8016
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 17.34183
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.8016
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 16.5916
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.44384
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 7.43792
+     }
+    }
+   },
+   "typ_1p20V_25C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.31463
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 16.123
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.46315
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.71812
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.44406
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 17.71812
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.16509
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_None",
+      "path": "_1280_/Q -> LineState[1]",
+      "slack_ns": 15.85442
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.16509
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 17.22032
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.27725
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 16.70447
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.49506
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 6.93943
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.70905
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.03284
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.50316
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 8.1487
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.52239
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 6.9203
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.69384
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 8.29399
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.54106
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 8.24995
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.25742
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 17.24088
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.24922
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 16.83609
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.2225
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 17.24069
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.2225
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 16.87141
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.23696
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 17.24202
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.23696
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 16.96908
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.24409
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 17.22072
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.24409
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 17.14324
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.20572
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 17.22072
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.20572
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 17.3721
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 0.66398
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 16.53339
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.46262
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 17.73422
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.46262
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 17.47376
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.31677
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 15.94284
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.23544
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 16.5336
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.46372
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.71757
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.43484
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 17.71757
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1252_/D",
+      "slack_ns": 0.29683
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 15.56333
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.71647
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 16.52613
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.46443
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 17.73238
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.46443
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 16.52613
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.23544
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.03284
+     }
+    }
+   }
+  },
+  "signoff": {
+   "fast_1p32V_m40C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.17228
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 18.27142
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.27666
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.99225
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.24957
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.99225
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.07584
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_None",
+      "path": "_1280_/Q -> LineState[1]",
+      "slack_ns": 18.07727
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.07584
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 19.67528
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.15074
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 19.33068
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 10.40005
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 8.04026
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 19.98545
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 9.44346
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 10.40678
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 9.52559
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 10.41702
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 8.02966
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 19.9754
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 9.61451
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 10.4316
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 9.59081
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.13564
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 19.68795
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.13349
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 19.41791
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.11634
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 19.68785
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.11634
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 19.44355
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.12457
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 19.6887
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.12457
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 19.50751
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.12922
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 19.67551
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.12922
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 19.62307
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.10458
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 19.67551
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.10458
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 19.77636
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 0.39095
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 18.53678
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.27636
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 20.00273
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.27636
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 19.84209
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.18163
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 18.13759
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.11843
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 18.53691
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.27706
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.99168
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.24362
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.99168
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1252_/D",
+      "slack_ns": 0.15819
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 17.8924
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.77288
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 18.53193
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.27754
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 20.00133
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.27754
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 18.53193
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.11843
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 9.44346
+     }
+    }
+   },
+   "slow_1p08V_125C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.55359
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 18.02115
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.80276
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.37403
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.77549
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.37403
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.32998
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1180_/D",
+      "slack_ns": 17.61328
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.32998
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 18.65059
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.49668
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 17.78232
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 10.73148
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 7.84117
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 19.35859
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.46449
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 10.7444
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 8.59871
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 10.7682
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 7.81231
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 19.33258
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 8.85679
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 10.80802
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 8.756
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.46369
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 18.68167
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.46179
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 17.98752
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.41419
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 18.68138
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.41419
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 18.03902
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.43864
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 18.6835
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.43864
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 18.20198
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.45007
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 18.65127
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.45007
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 18.47442
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.39097
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 18.65127
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.39097
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 18.82352
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 1.12505
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 18.65681
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.79864
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 19.39797
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.79864
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 19.03084
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.55443
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 17.75432
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.44384
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 18.65713
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.80362
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.37323
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.76339
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.37323
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1253_/D",
+      "slack_ns": 0.52854
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 17.15428
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.62907
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 18.64474
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.8016
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 19.39497
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.8016
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 18.64474
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.44384
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.46449
+     }
+    }
+   },
+   "typ_1p20V_25C": {
+    "_1279_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1151_/Q -> _1279_/D",
+      "slack_ns": 0.31463
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1279_/D",
+      "slack_ns": 18.17614
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 0.46315
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.77126
+     }
+    },
+    "_1280_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1280_/RESET_B",
+      "slack_ns": 0.44406
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1279_/Q -> _1280_/D",
+      "slack_ns": 19.77126
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.16509
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_None",
+      "path": "_1280_/Q -> LineState[1]",
+      "slack_ns": 17.90756
+     }
+    },
+    "_1281_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1280_/Q -> _1281_/D",
+      "slack_ns": 0.16509
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1281_/RESET_B",
+      "slack_ns": 19.27346
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1292_/D",
+      "slack_ns": 0.27725
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1281_/Q -> _1180_/D",
+      "slack_ns": 18.75761
+     }
+    },
+    "_1282_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 10.52163
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 7.966
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 19.7622
+     }
+    },
+    "_1283_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 9.05941
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 10.52973
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 9.17527
+     }
+    },
+    "_1284_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 10.54896
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 7.94687
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 19.74698
+     }
+    },
+    "_1285_": {
+     "edge": "fall",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 9.32056
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 10.56763
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 9.27652
+     }
+    },
+    "_1286_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1286_/D",
+      "slack_ns": 0.25742
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1286_/RESET_B",
+      "slack_ns": 19.29402
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1287_/D",
+      "slack_ns": 0.24922
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1286_/Q -> _1180_/D",
+      "slack_ns": 18.88923
+     }
+    },
+    "_1287_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.2225
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1287_/RESET_B",
+      "slack_ns": 19.29383
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1287_/D",
+      "slack_ns": 0.2225
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1287_/Q -> _1180_/D",
+      "slack_ns": 18.92455
+     }
+    },
+    "_1288_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.23696
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1288_/RESET_B",
+      "slack_ns": 19.29516
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1288_/D",
+      "slack_ns": 0.23696
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1288_/Q -> _1180_/D",
+      "slack_ns": 19.02222
+     }
+    },
+    "_1289_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.24409
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1289_/RESET_B",
+      "slack_ns": 19.27386
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1289_/D",
+      "slack_ns": 0.24409
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1289_/Q -> _1180_/D",
+      "slack_ns": 19.19638
+     }
+    },
+    "_1290_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.20572
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1290_/RESET_B",
+      "slack_ns": 19.27386
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1290_/D",
+      "slack_ns": 0.20572
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1290_/Q -> _1180_/D",
+      "slack_ns": 19.42524
+     }
+    },
+    "_1294_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1294_/RESET_B",
+      "slack_ns": 0.66398
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "attach_req -> _1294_/D",
+      "slack_ns": 18.58653
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.46262
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 19.78735
+     }
+    },
+    "_1295_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1294_/Q -> _1295_/D",
+      "slack_ns": 0.46262
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1295_/RESET_B",
+      "slack_ns": 19.5269
+     },
+     "out_of_hold": {
+      "check_type": "output_hold",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 2.31677
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1295_/Q -> rpu_en",
+      "slack_ns": 17.99598
+     }
+    },
+    "_1296_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1296_/RESET_B",
+      "slack_ns": 0.23544
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "rx_dm -> _1296_/D",
+      "slack_ns": 18.58674
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 0.46372
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.77071
+     }
+    },
+    "_1298_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1298_/RESET_B",
+      "slack_ns": 0.43484
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1296_/Q -> _1298_/D",
+      "slack_ns": 19.77071
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> _1252_/D",
+      "slack_ns": 0.29683
+     },
+     "out_of_setup": {
+      "check_type": "output_setup",
+      "edges": "rise_to_rise",
+      "path": "_1298_/Q -> TxReady",
+      "slack_ns": 17.61647
+     }
+    },
+    "_1303_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 1.71647
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1303_/RESET_B",
+      "slack_ns": 18.57927
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.46443
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 19.78552
+     }
+    },
+    "_1304_": {
+     "edge": "rise",
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_rise",
+      "path": "_1303_/Q -> _1304_/D",
+      "slack_ns": 0.46443
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_rise",
+      "path": "rst_n -> _1304_/RESET_B",
+      "slack_ns": 18.57927
+     },
+     "out_of_hold": {
+      "check_type": "removal",
+      "edges": "rise_to_rise",
+      "path": "_1304_/Q -> _1151_/RESET_B",
+      "slack_ns": 0.23544
+     },
+     "out_of_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 9.05941
+     }
+    }
+   }
+  }
+ },
+ "erc": {
+  "erc_status": "clean",
+  "findings_by_check": {},
+  "islands": {
+   "VDD": 1,
+   "VSS": 1
+  },
+  "missing_tie": 0,
+  "missing_tie_checked": [
+   "psub_vss",
+   "nwell_vdd"
+  ]
+ },
+ "halfcycle": {
+  "directions": {
+   "fast_1p32V_m40C": {
+    "hold_fall_to_rise": {
+     "check_type": "hold",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1155_/D",
+     "slack_ns": 9.38021
+    },
+    "hold_rise_to_fall": {
+     "check_type": "hold",
+     "endpoint_register": "_1282_",
+     "path": "_1151_/Q -> _1282_/D",
+     "slack_ns": 9.37348
+    },
+    "setup_fall_to_rise": {
+     "check_type": "setup",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1131_/D",
+     "slack_ns": 8.49902
+    },
+    "setup_rise_to_fall": {
+     "check_type": "setup",
+     "endpoint_register": "_1284_",
+     "path": "rx_dm -> _1284_/D",
+     "slack_ns": 7.00309
+    }
+   },
+   "slow_1p08V_125C": {
+    "hold_fall_to_rise": {
+     "check_type": "hold",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1155_/D",
+     "slack_ns": 9.71783
+    },
+    "hold_rise_to_fall": {
+     "check_type": "hold",
+     "endpoint_register": "_1282_",
+     "path": "_1151_/Q -> _1282_/D",
+     "slack_ns": 9.70491
+    },
+    "setup_fall_to_rise": {
+     "check_type": "setup",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1131_/D",
+     "slack_ns": 7.57214
+    },
+    "setup_rise_to_fall": {
+     "check_type": "setup",
+     "endpoint_register": "_1284_",
+     "path": "rx_dm -> _1284_/D",
+     "slack_ns": 6.78574
+    }
+   },
+   "typ_1p20V_25C": {
+    "hold_fall_to_rise": {
+     "check_type": "hold",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1155_/D",
+     "slack_ns": 9.50316
+    },
+    "hold_rise_to_fall": {
+     "check_type": "hold",
+     "endpoint_register": "_1282_",
+     "path": "_1151_/Q -> _1282_/D",
+     "slack_ns": 9.49506
+    },
+    "setup_fall_to_rise": {
+     "check_type": "setup",
+     "endpoint_register": "_1283_",
+     "path": "_1283_/Q -> _1131_/D",
+     "slack_ns": 8.1487
+    },
+    "setup_rise_to_fall": {
+     "check_type": "setup",
+     "endpoint_register": "_1284_",
+     "path": "rx_dm -> _1284_/D",
+     "slack_ns": 6.9203
+    }
+   }
+  },
+  "edge_separation_ns": 9.239115,
+  "min_edge_separation_ns": 9.239120947630925,
+  "period_ns": 18.47823,
+  "reported": {
+   "fast_1p32V_m40C": {
+    "_1282_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.37348
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 7.01369
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.9323
+     }
+    },
+    "_1283_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.2816
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.41689
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.38021
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 8.49902
+     }
+    },
+    "_1284_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.39045
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 7.00309
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.92226
+     }
+    },
+    "_1285_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.29132
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 8.58794
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.40503
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 8.56424
+     }
+    }
+   },
+   "slow_1p08V_125C": {
+    "_1282_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.70491
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 6.8146
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.30545
+     }
+    },
+    "_1283_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.81659
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 7.43792
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.71783
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 7.57214
+     }
+    },
+    "_1284_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.74163
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 6.78574
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.27944
+     }
+    },
+    "_1285_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.84217
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 7.83022
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.78145
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 7.72943
+     }
+    }
+   },
+   "typ_1p20V_25C": {
+    "_1282_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1282_/D",
+      "slack_ns": 9.49506
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1282_/D",
+      "slack_ns": 6.93943
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 17.70905
+     }
+    },
+    "_1283_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1282_/Q -> _1283_/D",
+      "slack_ns": 0.47231
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1283_/RESET_B",
+      "slack_ns": 8.03284
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1155_/D",
+      "slack_ns": 9.50316
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1283_/Q -> _1131_/D",
+      "slack_ns": 8.1487
+     }
+    },
+    "_1284_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "rise_to_fall",
+      "path": "_1151_/Q -> _1284_/D",
+      "slack_ns": 9.52239
+     },
+     "into_setup": {
+      "check_type": "setup",
+      "edges": "rise_to_fall",
+      "path": "rx_dm -> _1284_/D",
+      "slack_ns": 6.9203
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 17.69384
+     }
+    },
+    "_1285_": {
+     "into_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_fall",
+      "path": "_1284_/Q -> _1285_/D",
+      "slack_ns": 0.48731
+     },
+     "into_setup": {
+      "check_type": "recovery",
+      "edges": "rise_to_fall",
+      "path": "_1304_/Q -> _1285_/RESET_B",
+      "slack_ns": 8.29399
+     },
+     "out_of_hold": {
+      "check_type": "hold",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1293_/D",
+      "slack_ns": 9.54106
+     },
+     "out_of_setup": {
+      "check_type": "setup",
+      "edges": "fall_to_rise",
+      "path": "_1285_/Q -> _1131_/D",
+      "slack_ns": 8.24995
+     }
+    }
+   }
+  }
+ },
+ "lvs": {
+  "counts": {
+   "devices": {
+    "layout": 0,
+    "matched": 0,
+    "reference": 0
+   },
+   "nets": {
+    "layout": 866,
+    "matched": 1028,
+    "reference": 864
+   },
+   "pins": {
+    "layout": 855,
+    "matched": 1018,
+    "reference": 36
+   }
+  },
+  "error_count": 0,
+  "finding_count": 0,
+  "instances": 5952,
+  "power_connectivity_status": "match",
+  "power_pins": [
+   "VDD",
+   "VSS"
+  ],
+  "reference_form": "gate-level-verilog",
+  "status": "match"
+ },
+ "netlist_sha256": "41f23edade7b338818550e0516452f7f7d89af0ded585bf435568ad5624b1726",
+ "pin": "77c037faabfc8144bceabcbbe2c200178ae776da",
+ "power_pdn": {
+  "endcap_master": null,
+  "pdn": true,
+  "placed": {
+   "components": 5952,
+   "endcaps": 0,
+   "fillers": 5103,
+   "status": "complete",
+   "tapcells": 0
+  },
+  "preset": "sg13g2",
+  "special_nets": {
+   "VDD": {
+    "followpin_segments": 25,
+    "stripe_segments": 390,
+    "vias": 384
+   },
+   "VSS": {
+    "followpin_segments": 25,
+    "stripe_segments": 390,
+    "vias": 384
+   }
+  },
+  "tapcell_master": null,
+  "tapless": true
+ },
+ "pulse_width": {
+  "fast_1p32V_m40C": {
+   "coverage": "checked",
+   "limit_source": "liberty",
+   "violation_count": 0,
+   "worst_pin": null,
+   "worst_slack_ns": null
+  },
+  "slow_1p08V_125C": {
+   "coverage": "checked",
+   "limit_source": "liberty",
+   "violation_count": 0,
+   "worst_pin": null,
+   "worst_slack_ns": null
+  },
+  "typ_1p20V_25C": {
+   "coverage": "checked",
+   "limit_source": "liberty",
+   "violation_count": 0,
+   "worst_pin": null,
+   "worst_slack_ns": null
+  }
+ },
+ "register_edges": {
+  "fall": [
+   "_1282_",
+   "_1283_",
+   "_1284_",
+   "_1285_"
+  ],
+  "rise": [
+   "_1123_",
+   "_1124_",
+   "_1125_",
+   "_1126_",
+   "_1127_",
+   "_1128_",
+   "_1129_",
+   "_1130_",
+   "_1131_",
+   "_1132_",
+   "_1133_",
+   "_1134_",
+   "_1135_",
+   "_1136_",
+   "_1137_",
+   "_1138_",
+   "_1139_",
+   "_1140_",
+   "_1141_",
+   "_1142_",
+   "_1143_",
+   "_1144_",
+   "_1145_",
+   "_1146_",
+   "_1147_",
+   "_1148_",
+   "_1149_",
+   "_1150_",
+   "_1151_",
+   "_1152_",
+   "_1153_",
+   "_1154_",
+   "_1155_",
+   "_1156_",
+   "_1157_",
+   "_1158_",
+   "_1159_",
+   "_1160_",
+   "_1161_",
+   "_1162_",
+   "_1163_",
+   "_1164_",
+   "_1165_",
+   "_1166_",
+   "_1167_",
+   "_1168_",
+   "_1169_",
+   "_1170_",
+   "_1171_",
+   "_1172_",
+   "_1173_",
+   "_1174_",
+   "_1175_",
+   "_1176_",
+   "_1177_",
+   "_1178_",
+   "_1179_",
+   "_1180_",
+   "_1181_",
+   "_1182_",
+   "_1183_",
+   "_1184_",
+   "_1185_",
+   "_1186_",
+   "_1187_",
+   "_1188_",
+   "_1189_",
+   "_1190_",
+   "_1191_",
+   "_1192_",
+   "_1193_",
+   "_1194_",
+   "_1195_",
+   "_1196_",
+   "_1197_",
+   "_1198_",
+   "_1199_",
+   "_1200_",
+   "_1201_",
+   "_1202_",
+   "_1203_",
+   "_1204_",
+   "_1205_",
+   "_1206_",
+   "_1207_",
+   "_1208_",
+   "_1209_",
+   "_1210_",
+   "_1211_",
+   "_1212_",
+   "_1213_",
+   "_1214_",
+   "_1215_",
+   "_1216_",
+   "_1217_",
+   "_1218_",
+   "_1219_",
+   "_1220_",
+   "_1221_",
+   "_1222_",
+   "_1223_",
+   "_1224_",
+   "_1225_",
+   "_1226_",
+   "_1227_",
+   "_1228_",
+   "_1229_",
+   "_1230_",
+   "_1231_",
+   "_1232_",
+   "_1233_",
+   "_1234_",
+   "_1235_",
+   "_1236_",
+   "_1237_",
+   "_1238_",
+   "_1239_",
+   "_1240_",
+   "_1241_",
+   "_1242_",
+   "_1243_",
+   "_1244_",
+   "_1245_",
+   "_1246_",
+   "_1247_",
+   "_1248_",
+   "_1249_",
+   "_1250_",
+   "_1251_",
+   "_1252_",
+   "_1253_",
+   "_1254_",
+   "_1255_",
+   "_1256_",
+   "_1257_",
+   "_1258_",
+   "_1259_",
+   "_1260_",
+   "_1261_",
+   "_1262_",
+   "_1263_",
+   "_1264_",
+   "_1265_",
+   "_1266_",
+   "_1267_",
+   "_1268_",
+   "_1269_",
+   "_1270_",
+   "_1271_",
+   "_1272_",
+   "_1273_",
+   "_1274_",
+   "_1275_",
+   "_1276_",
+   "_1277_",
+   "_1278_",
+   "_1279_",
+   "_1280_",
+   "_1281_",
+   "_1286_",
+   "_1287_",
+   "_1288_",
+   "_1289_",
+   "_1290_",
+   "_1291_",
+   "_1292_",
+   "_1293_",
+   "_1294_",
+   "_1295_",
+   "_1296_",
+   "_1297_",
+   "_1298_",
+   "_1299_",
+   "_1300_",
+   "_1301_",
+   "_1302_",
+   "_1303_",
+   "_1304_"
+  ]
+ },
+ "requests": {
+  "audited_registers": [
+   "_1279_",
+   "_1280_",
+   "_1281_",
+   "_1282_",
+   "_1283_",
+   "_1284_",
+   "_1285_",
+   "_1286_",
+   "_1287_",
+   "_1288_",
+   "_1289_",
+   "_1290_",
+   "_1294_",
+   "_1295_",
+   "_1296_",
+   "_1298_",
+   "_1303_",
+   "_1304_"
+  ],
+  "bounding_period_ns": 18.47823,
+  "falling_edge_registers": [
+   "_1282_",
+   "_1283_",
+   "_1284_",
+   "_1285_"
+  ],
+  "input_delay_ns": 2.0,
+  "io_delay_basis": "assumption: no I/O timing budget is specified",
+  "min_edge_separation_ns": 9.2391165,
+  "output_delay_ns": 2.0,
+  "signoff_period_ns": 20.53137
+ },
+ "route": {
+  "antenna_violation_count": 0,
+  "clock_skew_ns": 0.08317,
+  "completeness": {
+   "abutted_net_count": 0,
+   "partially_routed_net_count": 0,
+   "signal_net_count": 799,
+   "unrouted_net_count": 0
+  },
+  "core_area_um2": 35117.7,
+  "corners": {
+   "fast_1p32V_m40C": {
+    "hold_slack_ns": 0.17741,
+    "setup_slack_ns": 7.90116,
+    "timing_status": "constrained"
+   },
+   "slow_1p08V_125C": {
+    "hold_slack_ns": 0.42577,
+    "setup_slack_ns": 7.37877,
+    "timing_status": "constrained"
+   },
+   "typ_1p20V_25C": {
+    "hold_slack_ns": 0.27087,
+    "setup_slack_ns": 7.7077,
+    "timing_status": "constrained"
+   }
+  },
+  "die_area_um2": 39295.1,
+  "estimated_power_mw": 0.8048,
+  "fmax_mhz": 261.021,
+  "netlist_sha256": "sha256:41f23edade7b338818550e0516452f7f7d89af0ded585bf435568ad5624b1726",
+  "route_drc_violation_count": 0,
+  "stage_reached": "route",
+  "status": "ok",
+  "timing_status": "constrained",
+  "utilization_pct": 48.9641,
+  "wirelength_um": 24608
+ },
+ "sensitivity": {
+  "fast_1p32V_m40C": {
+   "hold_violation_count": 153,
+   "setup_violation_count": 0,
+   "worst_hold_slack_ns": -0.08002,
+   "worst_slack_ns": 7.87966
+  },
+  "slow_1p08V_125C": {
+   "hold_violation_count": 0,
+   "setup_violation_count": 0,
+   "worst_hold_slack_ns": 0.16553,
+   "worst_slack_ns": 7.66231
+  },
+  "typ_1p20V_25C": {
+   "hold_violation_count": 0,
+   "setup_violation_count": 0,
+   "worst_hold_slack_ns": 0.00629,
+   "worst_slack_ns": 7.79687
+  }
+ },
+ "sta": {
+  "clock_mode": "propagated",
+  "clock_uncertainty": {
+   "applied": true,
+   "hold_ns": 0.1,
+   "setup_ns": 0.1
+  },
+  "clocks": [
+   {
+    "period_ns": 20.53137,
+    "port": "clk_48m"
+   }
+  ],
+  "corners": {
+   "fast_1p32V_m40C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.12823,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 344.585,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.21265,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.06998,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.06998,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 8.02966,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 8.02966
+   },
+   "slow_1p08V_125C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.16256,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 247.029,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.480451,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.31553,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.31553,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 7.81231,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 7.81231
+   },
+   "typ_1p20V_25C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.14142,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 302.518,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.311283,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.15629,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.15629,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 7.94687,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 7.94687
+   }
+  },
+  "input_delay_ns": 2.0,
+  "output_delay_ns": 2.0
+ },
+ "sta_halfcycle": {
+  "clock_mode": "propagated",
+  "clock_uncertainty": {
+   "applied": true,
+   "hold_ns": 0.1,
+   "setup_ns": 0.1
+  },
+  "clocks": [
+   {
+    "period_ns": 18.47823,
+    "port": "clk_48m"
+   }
+  ],
+  "corners": {
+   "fast_1p32V_m40C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.12823,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 344.585,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.21265,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.06998,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.06998,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 7.00309,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 7.00309
+   },
+   "slow_1p08V_125C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.16256,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 247.029,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.480451,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.31553,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.31553,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 6.78574,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 6.78574
+   },
+   "typ_1p20V_25C": {
+    "clock_sinks": 182,
+    "clock_skew_ns": 0.14142,
+    "constraint_completeness": "complete",
+    "design_nets_annotated": 855,
+    "design_nets_total": 855,
+    "fmax_mhz": 302.518,
+    "hold_violation_count": 0,
+    "max_network_latency_ns": 0.311283,
+    "min_pulse_width": {
+     "coverage": "checked",
+     "limit_source": "liberty",
+     "violation_count": 0
+    },
+    "nets_annotated": 855,
+    "nets_total": 855,
+    "setup_violation_count": 0,
+    "total_negative_hold_slack_ns": 0,
+    "total_negative_slack_ns": 0,
+    "unclocked_registers": 0,
+    "unconstrained_endpoints": 0,
+    "worst_hold_path": {
+     "check_type": "hold",
+     "endpoint": "_1302_/D",
+     "slack_ns": 0.15629,
+     "startpoint": "_1168_/Q"
+    },
+    "worst_hold_slack_ns": 0.15629,
+    "worst_setup_path": {
+     "check_type": "setup",
+     "endpoint": "_1284_/D",
+     "slack_ns": 6.9203,
+     "startpoint": "rx_dm"
+    },
+    "worst_slack_ns": 6.9203
+   }
+  },
+  "input_delay_ns": 2.0,
+  "output_delay_ns": 2.0
+ },
+ "top_ports": [
+  "DataIn",
+  "DataOut",
+  "LineState",
+  "RxActive",
+  "RxError",
+  "RxValid",
+  "TxReady",
+  "TxValid",
+  "attach_req",
+  "bus_reset",
+  "clk_48m",
+  "rpu_en",
+  "rst_n",
+  "rx_diff",
+  "rx_dm",
+  "rx_dp",
+  "suspend_en",
+  "suspended",
+  "tx_dm",
+  "tx_dp",
+  "tx_en"
+ ]
+}

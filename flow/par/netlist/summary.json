@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "status": "pass",
+  "violations": [],
+  "top": "sg13g2_usb_utmi_phy",
+  "clock_target": {
+    "period_ns": 20.833,
+    "frequency_mhz": 48.0,
+    "abc_delay_target": 20833,
+    "abc_delay_target_unit": "ps"
+  },
+  "library": {
+    "name": "sg13g2_stdcell_typ_1p20V_25C",
+    "family": "sg13g2_stdcell",
+    "file": "/home/ubuntu/share/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_typ_1p20V_25C.lib",
+    "sha256": "7677a8918689f452e80405ad16a83e744709342574f2aedcc507c2758986b396",
+    "corner": {
+      "process": 1.0,
+      "temperature_c": 25.0,
+      "voltage_v": 1.2
+    },
+    "cells": 84
+  },
+  "yosys": "Yosys 0.67+post (git sha1 b8e7da6f40ae8f552c116bf6c359b07c6533e159, Release, GNU /usr/bin/c++ 13.3.0)",
+  "sources": [
+    {
+      "path": "rtl/common/usb_bit_destuffer.v",
+      "sha256": "d5de6e892b4e70e1fb14d04406fca63f76d5f2c32866442c9205a88cabaa4ccb"
+    },
+    {
+      "path": "rtl/common/usb_bit_stuffer.v",
+      "sha256": "68c1e12a374a55785aceb76001531061289205209dc7afb152301de113d8f90e"
+    },
+    {
+      "path": "rtl/common/usb_bit_sync.v",
+      "sha256": "924b658209a420a6763591bccf3f8fe9de4154c478ffced63a48604b9bd174a4"
+    },
+    {
+      "path": "rtl/common/usb_linestate.v",
+      "sha256": "beb5a2f4c30e74d7cd883de9d241edccf5cd8631fcfd0df056d277b2234222a7"
+    },
+    {
+      "path": "rtl/common/usb_nrzi_decoder.v",
+      "sha256": "aa7eef14d8b00c6969ff375007ce34b960a9e2bd8f337d18590d902edad426c3"
+    },
+    {
+      "path": "rtl/common/usb_nrzi_encoder.v",
+      "sha256": "9ab1f95a877aab538d13784fa02e7c260d173cac851b4c9e9fa78d25ea01bf39"
+    },
+    {
+      "path": "rtl/common/usb_rx_framer.v",
+      "sha256": "8205b3a5e92e18a9c69557dabe972f04f7092a98d44a308905998670c2ec3995"
+    },
+    {
+      "path": "rtl/common/usb_tx_framer.v",
+      "sha256": "063ab3640a1152d88e234ccae947b3f0b4f0586c677c48a7124f708426231e6b"
+    },
+    {
+      "path": "rtl/sg13g2_usb_tx_serializer.v",
+      "sha256": "f54059a56be2d13bd1c243c926d4214fdd3dd8f87864eb0d3a5b618c87581f95"
+    },
+    {
+      "path": "rtl/sg13g2_usb_utmi_phy.v",
+      "sha256": "e628c471d9cb8d3602ee8905695be72dc6e5c8b58a2e25ef85e764be461406eb"
+    }
+  ],
+  "cells": {
+    "count": 740,
+    "types": 27,
+    "flip_flops": 182,
+    "latches": 0,
+    "by_type": {
+      "sg13g2_a21o_1": 19,
+      "sg13g2_a21oi_1": 62,
+      "sg13g2_a221oi_1": 4,
+      "sg13g2_a22oi_1": 6,
+      "sg13g2_and2_1": 45,
+      "sg13g2_and3_1": 7,
+      "sg13g2_and4_1": 8,
+      "sg13g2_buf_1": 4,
+      "sg13g2_dfrbpq_1": 182,
+      "sg13g2_inv_1": 39,
+      "sg13g2_mux2_1": 38,
+      "sg13g2_nand2_1": 35,
+      "sg13g2_nand2b_1": 13,
+      "sg13g2_nand3_1": 32,
+      "sg13g2_nand3b_1": 6,
+      "sg13g2_nand4_1": 15,
+      "sg13g2_nor2_1": 68,
+      "sg13g2_nor2b_1": 8,
+      "sg13g2_nor3_1": 34,
+      "sg13g2_nor4_1": 20,
+      "sg13g2_o21ai_1": 44,
+      "sg13g2_or2_1": 4,
+      "sg13g2_or3_1": 5,
+      "sg13g2_or4_1": 2,
+      "sg13g2_tiehi": 2,
+      "sg13g2_xnor2_1": 25,
+      "sg13g2_xor2_1": 13
+    }
+  },
+  "netlist": {
+    "path": "flow/build/synth/netlist.v",
+    "sha256": "41f23edade7b338818550e0516452f7f7d89af0ded585bf435568ad5624b1726"
+  },
+  "scope": "Mapping to the library at the clock target. Not a timing, power or physical result; timing signoff is a separate result."
+}
