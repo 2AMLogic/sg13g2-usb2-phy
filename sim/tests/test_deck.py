@@ -94,14 +94,15 @@ class ComposeDeckTests(unittest.TestCase):
 
 class DutNetlistTests(unittest.TestCase):
     def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
-        for design, subcircuits in (("usb2_fs_tx.spice", ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
-                                    ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"])):
+        for design, names in (("usb2_fs_tx.spice", ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
+                              ("usb2_fs_rx.spice", ["usb2_fs_rx", "usb2_fs_rx_lvlshev"]),
+                              ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"])):
             with self.subTest(design=design):
-                self.check(DESIGNS / design, subcircuits)
+                self.check_parameters(DESIGNS / design, names)
 
-    def check(self, design, subcircuits):
+    def check_parameters(self, path: Path, names: list[str]) -> None:
         blocks, current = [], None
-        for _, card in _logical_lines(design.read_text()):
+        for _, card in _logical_lines(path.read_text()):
             fields = card.split()
             if fields[0].lower() == ".subckt":
                 current = (fields[1], [f.split("=", 1)[0] for f in fields[2:] if "=" in f], [])
@@ -110,7 +111,7 @@ class DutNetlistTests(unittest.TestCase):
                 current = None
             elif current is not None:
                 current[2].append(card)
-        self.assertEqual([name for name, _, _ in blocks], subcircuits)
+        self.assertEqual([name for name, _, _ in blocks], names)
         for name, params, body in blocks:
             for param in params:
                 with self.subTest(subcircuit=name, parameter=param):

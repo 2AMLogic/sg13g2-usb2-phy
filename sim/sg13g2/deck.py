@@ -42,23 +42,31 @@ from sg13g2.corners import MODELS_DIR, lib_sections, osdi_lines
 DUT_NETLIST = "usb2_fs_tx.spice"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DUT = REPO_ROOT / "design" / DUT_NETLIST
+RX_DIFF_DUT = REPO_ROOT / "design" / "usb2_fs_rx.spice"
 
 #: Manifest key naming the netlist a bench simulates, relative to the
 #: repository root (``design/usb2_fs_rx_se.spice``). The generic loader
 #: rejects unknown top-level keys, so this is the one key the block layer
-#: adds; an absent key means :data:`DEFAULT_DUT`.
+#: adds; an absent key selects by experiment name (see :func:`dut_path`).
 DUT_KEY = "dut"
 
-#: Instance parameters every bench passes to the transmitter, with their
-#: defaults, so a per-point override (a Monte-Carlo switch, a negative-control
-#: scale) reaches the subcircuit instead of being shadowed by its own
-#: defaults. A bench on another leaf lists its own in the manifest ``params``.
+#: Instance parameters every bench passes to its DUT, with their defaults, so
+#: a per-point override (a Monte-Carlo switch, a negative-control scale or
+#: offset) reaches the subcircuit instead of being shadowed by its own
+#: defaults. A bench on a manifest-named leaf lists its own in ``params``.
 DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "rser_scale": 1, "ramp_scale": 1}
+RX_DUT_PARAMS: dict[str, str | float] = {"mm_en": 1, "vos_mv": 0}
 
 
 def load(directory: str | Path) -> Testbench:
     """``harness.testbench.load`` plus this block's ``dut`` manifest key."""
     return _load(directory, extra_keys=(DUT_KEY,))
+
+
+def default_dut(experiment: str) -> Path:
+    """The design of a bench whose manifest names none: ``rx-*`` benches
+    simulate the differential receiver, everything else the transmitter."""
+    return RX_DIFF_DUT if experiment.startswith("rx-") else DEFAULT_DUT
 
 
 def dut_path(tb: Testbench) -> Path:
@@ -72,9 +80,9 @@ def dut_path(tb: Testbench) -> Path:
         manifest = json.loads(tb.captured_manifest())
     except (OSError, ValueError):
         # A hand-built Testbench has no manifest to name a design.
-        return DEFAULT_DUT
+        return default_dut(tb.experiment)
     if DUT_KEY not in manifest:
-        return DEFAULT_DUT
+        return default_dut(tb.experiment)
     declared = manifest[DUT_KEY]
     if not isinstance(declared, str) or not declared.strip():
         raise ValueError(f"{tb.name}: manifest 'dut' must be a non-blank path")
@@ -107,11 +115,15 @@ LV_RAIL_DEFAULT = -1
 def dut_params(tb: Testbench) -> dict[str, str | float]:
     """The DUT instance parameters a deck defines for ``tb``.
 
-    The transmitter's fixed set applies to every bench on the default DUT;
-    any other bench supplies its own through the manifest ``params``, so a
-    leaf never receives a parameter its subcircuits do not declare.
+    The transmitter and the differential receiver have fixed sets; any other
+    bench supplies its own through the manifest ``params``, so a leaf never
+    receives a parameter its subcircuits do not declare.
     """
-    return DUT_PARAMS if dut_path(tb) == DEFAULT_DUT else {}
+    design = dut_path(tb)
+    if design == DEFAULT_DUT:
+        return DUT_PARAMS
+    return RX_DUT_PARAMS if design == RX_DIFF_DUT else {}
+
 
 #: Prefix of a ``measure`` expression that ngspice does not evaluate: the
 #: bench extractor derives that metric from the unit's waveform files.

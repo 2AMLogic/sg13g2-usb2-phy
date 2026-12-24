@@ -1,12 +1,15 @@
 # cocotb regressions for the SG13G2 digital partition on Icarus Verilog.
 #
-# Runs the two adapted benches under verification/ against the integrated top
-# rtl/sg13g2_usb_utmi_phy.v (issue #8):
+# Runs the three benches under verification/ against the integrated top
+# rtl/sg13g2_usb_utmi_phy.v (issues #8 and #31):
 #   - test_usb_utmi_phy: TX/RX packet loopback (SYNC, PID, bit stuffing with a
 #     trailing run, SE0-SE0-J EOP, back-to-back packets), independent wire
 #     frames, and the stuffed-bit and babble negative controls with recovery;
 #   - test_usb_rx_clock_tolerance: an independently timed host at 0, +2500 and
-#     -2500 ppm from the nominal 12 Mb/s line rate, scored on bytes and status.
+#     -2500 ppm from the nominal 12 Mb/s line rate, scored on bytes and status;
+#   - test_usb_protocol_limits: the DUT clock at 47.88/48.00/48.12 MHz with 45%
+#     and 55% high times crossed with the host rates and Table 7-9 jitter, the
+#     response turnaround, the minimum packet gap and bus reset during TX.
 #
 # This is the cocotb leg only. The Icarus-only smoke bench runs in
 # smoke.yml and the reuse-lock gate in reuse.yml; nothing is duplicated here.
@@ -44,5 +47,5 @@ jobs:
           python3 -m pip install --disable-pip-version-check "cocotb==2.0.1"
           cocotb-config --version
 
-      - name: Run the packet and RX clock-offset regressions
+      - name: Run the packet, RX clock-offset and protocol-limit regressions
         run: make -C verification cocotb

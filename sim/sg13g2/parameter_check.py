@@ -27,6 +27,7 @@ from sg13g2.benches import LINE_DRIVE_LIMITS, LINE_DRIVE_OUTPUTS, edge_metrics, 
 from sg13g2.corners import FAMILY_LIBS
 from sg13g2.deck import DUT_NETLIST
 from sg13g2.extract import level, read_wrdata, slope_ohms
+from harness.runner import parse_measurements
 
 SHEET_SECTIONS_V: dict[str, float] = {"res_typ": 260.0, "res_bcs": 234.0, "res_wcs": 286.0}
 #: rppd temperature coefficients and the end resistance the PDK subcircuit
@@ -41,6 +42,11 @@ REFERENCE_TOLERANCE = 0.02
 #: tolerance, an absolute tolerance and a floor for the relative term.
 #: Voltage levels use the absolute tolerance alone.
 AGREEMENT: dict[str, tuple[float, float, float]] = {
+    # RX-DIFF: trip points and delays, rail currents, logic fractions.
+    "trip_": (0.05, 0.2, 1.0), "hyst_": (0.05, 0.2, 1.0), "tpd_": (0.05, 0.2, 1.0),
+    "i33_act": (0.05, 1e-6, 1e-5), "ivdd_act": (0.05, 1e-7, 1e-6),
+    "i_susp": (0.5, 1e-9, 0.0), "bias_cut": (0.5, 1e-3, 0.0),
+    "v_hi_frac": (0, 0.01, 0), "v_lo_frac": (0, 0.01, 0), "ep_": (0, 0.01, 0), "rx_susp": (0, 0.01, 0),
     "vol_": (0, 0.005, 0), "voh_": (0, 0.005, 0), "state_": (0, 0.005, 0),
     "z_": (0.03, 0.5, 30.0),
     "t_": (0.03, 0.1, 5.0), "rf_ratio": (0.03, 0.01, 1.0), "xc_": (0.05, 0.1, 1.0),
@@ -265,17 +271,128 @@ def sheet_resistance(log: Path) -> float | None:
     return float(match.group(1)) if match else None
 
 
+#: RX-DIFF metrics the parameter check compares: the graded electrical
+#: behaviour. The terminal stress is structural and reported only.
+RX_CHECK_METRICS = ("trip_hi_mv_max", "trip_lo_mv_max", "v_hi_frac_min", "v_lo_frac_max", "hyst_mv_max",
+                    "ep_08_dp_hi", "ep_08_dm_hi", "ep_25_dp_hi", "ep_25_dm_hi",
+                    "i33_act", "ivdd_act", "i_susp_sum", "bias_cut_ratio", "rx_susp_max_frac",
+                    "tpd_rise_ns", "tpd_fall_ns")
+#: Smallest trip-point difference (mV) that shows two seeds drew different devices.
+RX_PERTURBATION_FLOOR_MV = 1e-4
+
+
+def rx_metrics(unit: Path) -> dict[str, float]:
+    """The RX-DIFF metrics of one unit: printed operating points plus files."""
+    from sg13g2.rx import extract_rx_diff, unit_stdout
+
+    unit = Path(unit)
+    stdout = unit_stdout(unit)
+    if stdout is None:
+        raise FileNotFoundError(f"{unit}: no stdout.bin or {unit.name}.log")
+    metrics = extract_rx_diff(unit)
+    metrics.update(parse_measurements(stdout.read_text(errors="replace")))
+    return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
+
+
+def population_spread(bundle: Path) -> dict[str, float]:
+    """Trip-point spread of a mismatch population's ``metrics.csv``.
+
+    The rows must be seeds of one PVT point (``<section>_s<seed>_<temp>_<vdd>``);
+    otherwise the spread could come from PVT rather than from mismatch.
+    """
+    import csv
+
+    with (Path(bundle) / "metrics.csv").open(newline="") as handle:
+        rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
+    points = set()
+    for row in rows:
+        point, seeded = re.subn(r"_s\d+_", "_", row["corner_id"])
+        if seeded != 1:
+            raise ValueError(f"population row {row['corner_id']} is not a seeded unit")
+        points.add(point)
+    if len(points) > 1:
+        raise ValueError(f"population spans several PVT points: {', '.join(sorted(points))}")
+    out = {}
+    for name in ("trip_hi_mv_max", "trip_lo_mv_max"):
+        values = [float(row[name]) for row in rows if row.get(name)]
+        if values:
+            out[name] = max(values) - min(values)
+    return out
+
+
+def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path | None = None) -> tuple[bool, list[str]]:
+    """Mismatch-disabled RX unit against its PVT unit; ``draws`` are two
+    enabled seeds that must differ.
+
+    Returns ``(ok, report)``. Any condition that cannot be judged -- a
+    missing or truncated unit, a metric one side does not carry -- is a
+    failure whose report keeps the diagnostic, so the gate never passes on
+    an unreadable input.
+    """
+    lines: list[str] = []
+    ok = False
+    try:
+        pvt, check = rx_metrics(pvt_unit), rx_metrics(check_unit)
+        lines.append(f"{'metric':18s} {'pvt':>14s} {'mismatch-disabled':>18s}")
+        lines += [f"{name:18s} {pvt.get(name, float('nan')):14.6g} {check.get(name, float('nan')):18.6g}"
+                  for name in RX_CHECK_METRICS]
+        disagreements = [(name, float("nan"), float("nan"), 0.0)
+                         for name in RX_CHECK_METRICS if name not in pvt or name not in check]
+        disagreements += compare(pvt, check, RX_CHECK_METRICS)
+        if draws:
+            first, second = (rx_metrics(unit) for unit in draws)
+            gaps = {name: abs(first[name] - second[name]) for name in first if name.startswith("trip_")
+                    and name in second}
+            lines.append("Enabled draws: largest trip-point gap "
+                         + (f"{max(gaps.values()):.3e} mV" if gaps else "none (trip points missing)"))
+            if not gaps or max(gaps.values()) <= RX_PERTURBATION_FLOOR_MV:
+                disagreements.append(("seed_perturbation", RX_PERTURBATION_FLOOR_MV,
+                                      max(gaps.values()) if gaps else float("nan"), 0.0))
+        if population is not None:
+            spread = population_spread(population)
+            lines.append("Population " + Path(population).name + " trip-point spread: "
+                         + ", ".join(f"{name} {gap:.3g} mV" for name, gap in spread.items()))
+            if not spread or max(spread.values()) <= RX_PERTURBATION_FLOOR_MV:
+                disagreements.append(("population_spread", RX_PERTURBATION_FLOOR_MV,
+                                      max(spread.values()) if spread else float("nan"), 0.0))
+        lines += [f"FAIL: {name}: PVT {reference:.5g} vs mismatch-disabled {value:.5g} (allowed gap {allowed:.3g})"
+                  for name, reference, value, allowed in disagreements]
+        ok = not disagreements
+    except (OSError, EOFError, KeyError, ValueError) as exc:
+        lines.append(f"FAIL: cannot judge the units: {exc}")
+    lines.append("PARAMETER CHECK: " + ("PASS" if ok else "FAIL"))
+    return ok, lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sg13g2.parameter_check", description=__doc__)
     parser.add_argument("pvt_unit", type=Path, help="tx-line-drive unit directory (waveform files)")
     parser.add_argument("check_unit", type=Path, help="tx-param-check unit directory")
     parser.add_argument("check_log", type=Path, help="tx-param-check unit stdout log")
     parser.add_argument("--resistor-section", choices=SHEET_SECTIONS_V, default="res_typ")
-    parser.add_argument("--temp-c", type=float, required=True, help="the binding point's temperature")
+    parser.add_argument("--temp-c", type=float, help="the binding point's temperature (TX form: required)")
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
                         help="unit directories of two enabled mismatch seeds")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
+    parser.add_argument("--population", type=Path,
+                        help="with --rx: a mismatch population bundle whose metrics.csv rows are seeds "
+                             "of one PVT point and must show a trip-point spread")
+    parser.add_argument("--rx", action="store_true",
+                        help="RX-DIFF form: PVT_UNIT CHECK_UNIT are rx-diff / rx-mismatch unit directories, "
+                             "--draws are two enabled seeds, CHECK_LOG is ignored (pass '-')")
     args = parser.parse_args(argv)
+    if args.temp_c is None and not args.rx:
+        parser.error("--temp-c is required")
+    if args.rx:
+        # The verdict, not the report text, sets the exit code and decides
+        # whether anything enters the append-only evidence tree.
+        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws, args.population)
+        print("\n".join(report))
+        if ok and args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            with args.out.open("a") as handle:
+                handle.write("\n".join(report) + "\n")
+        return 0 if ok else 1
     report: list[str] = []
 
     def say(text: str) -> None:

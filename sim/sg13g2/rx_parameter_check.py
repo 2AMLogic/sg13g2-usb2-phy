@@ -33,7 +33,8 @@ from sg13g2.parameter_check import perturbation, spice_lines, verify_outputs
 
 #: Largest difference accepted between the PVT unit and the mismatch-disabled
 #: unit: trip voltages and hysteresis in volts, output levels as a fraction
-#: of VDD.
+#: of VDD. Below the ramps' 20 mV DC step: it relies on both units sharing
+#: the sweep grid, so a crossing that moves by one sample reads as a mismatch.
 TRIP_TOLERANCE_V = 0.01
 LEVEL_TOLERANCE = 0.02
 #: Smallest output gap (V) between the two enabled seeds' transfer curves

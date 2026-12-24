@@ -246,6 +246,154 @@ grounded. At SS / 125 °C / 3.0 V the reference measures 271.768 Ω and
 the two enabled seeds differ by 70.17 mV. The records still report the
 observed rise/fall-matching failures.
 
+## SG13G2 USB 2.0 Full-Speed differential receiver — `usb2_fs_rx.spice`
+
+Status: schematic-level simulation only (no layout, no extraction).
+
+### Pin map (spec rows IF-RX, IF-CTRL and IF-PAD)
+
+| Pin | Domain | Role |
+|---|---|---|
+| `dp`, `dm` | 3.3 V `sg13_hv`, gate-only load | D+ and D− pads; they drive the input-pair gates and nothing else |
+| `rx_diff` | 1.2 V `sg13_lv` output referenced to `vss` | High for D+ > D− and low for the reverse at the RX-DIFF decision limits; low in suspend |
+| `suspend_en` | 1.2 V `sg13_lv` input | Active high; disables the active receiver bias and forces `rx_diff` low |
+| `vdd33`, `vdd`, `vss` | supplies | 3.0–3.6 V analog rail, 1.08–1.32 V digital rail, common ground |
+
+Instance parameter `mm_en` (1 draws mismatch, 0 forces every instance to its
+nominal point) exists for the Monte-Carlo parameter check; a production
+instance leaves it at its default.
+
+### Blocks
+
+| Block | Instances | What it does |
+|---|---|---|
+| Input stage | `XNN_D`, `XNN_DP` (NMOS, gates `dm`, `dp`), `XNP_D`, `XNP_DP` (PMOS, gates `dm`, `dp`), tails `XTN`, `XTP` | Complementary pair. The NMOS pair works where the PMOS pair is starved (common mode above about `VDD33 − 1.2 V`) and the PMOS pair where the NMOS tail is starved (common mode below about 0.9 V); over 0.8–2.5 V at least one pair is active at every rail. |
+| Folds | `XF1`, `XF2`, `XMF1`, `XMF2` (PMOS, supplied from `vx`), `XQD1`, `XQD2`, `XQM1`, `XQM2` (NMOS, returned to `mg`) | Both pairs drain diode nodes only (`n1`/`n2`, `q1`/`q2`) and are mirrored 1:1 onto the output nodes `p1`/`p2`, with the signs added: D+ > D− pulls `p2` low. `XQU1`, `XQU2` hold `q1`/`q2` one diode drop above ground when an input device is off. |
+| Mirror load | `XMN1` (diode at `p1`), `XMN2` (output `p2`) | Single-ended comparator output with the gain that makes the trip point sharp. |
+| Bias | `XS`, `XR`, `XBN`, `XPBN`, `XPB` | One resistor-referenced leg (`vdd33 → XS → XR → vn → XBN`) sets `vn`; `XPBN`/`XPB` derive `vp` from the same current. `XS` is gated by `act_h`, the 3.3 V complement of `suspend_en`. |
+| Suspend | `XSWP`, `XS2`, `XKTN`, `XKTP` | `act_h` low: `XSWP` (PMOS on `sus_h`) opens the PMOS fold supply, `XS2` opens the common return of the NMOS fold and the mirror load, and two PMOS hold `tn` and `tp` at `vdd33`. No comparator node then has a path between the rails. |
+| Output | `XUP1`, `XUP2`, `XUN1`, `XUN2`, `XLVN`, `XRPO`, `XLO1P`, `XLO1N` | `rx33 = p2 NOR sus_h` on 3.3 V; an open-drain `sg13_hv` NMOS with a poly pull-up to the 1.2 V rail (HV-to-LV); one `sg13_lv` inverter gives `rx_diff`. In suspend the NOR holds `rx33` low whatever `p2` does, so the HV-to-LV stage carries no current and `rx_diff` is low. |
+| `usb2_fs_rx_lvlshev` | `XACT` | LV-to-HV shifter for `suspend_en`, the same cell as `usb2_fs_lvlshev` in the transmitter. Repeated so each DUT netlist is self-contained; the integrated macro keeps one copy. |
+
+### Operating states
+
+| State | `act_h` | Bias | `p2` | `rx33` | `rx_h` | `rx_diff` | VDD33 current |
+|---|---|---|---|---|---|---|---|
+| Receive, D+ > D− | `vdd33` | on | low | high | low | **1** | active current |
+| Receive, D− > D+ | `vdd33` | on | high | low | `vdd` | **0** | active current |
+| Suspend, any pads | 0 | cut | floating | 0 | `vdd` | **0** | leakage only |
+
+Suspend is thus the same output state as "D− > D+" with the bias gone; the
+digital macro ignores the differential bit whenever it qualifies SE0/SE1 or
+suspend (row IF-RX).
+
+### Transistor sizing
+
+| Devices | Size | Why |
+|---|---|---|
+| `XNN_D`, `XNN_DP` | 16 µm / 0.6 µm, 4 fingers | Gate length meets the HV-NMOS condition of the process-specification 3.3 V gate limit (LG ≥ 0.6 µm); area keeps σ(VT) near 2 mV (`delvto_mm` 7 mV·µm in `sg13g2_moshv_mismatch.lib`). |
+| `XNP_D`, `XNP_DP` | 32 µm / 0.5 µm, 8 fingers | LG ≥ 0.5 µm for the HV-PMOS limit; twice the NMOS width for a similar overdrive at the same current. |
+| `XTN`, `XTP` | 16 µm / 0.6 µm, 6 µm / 0.6 µm | 4× and 1.5× the 4 µm reference devices: about 26 µA and 14 µA. The NMOS pair must supply more than the PMOS pair sinks, because its mirrored current also feeds the mirror load (balance below). |
+| `XF1`, `XF2`, `XMF1`, `XMF2` | 16 µm / 0.6 µm | 1:1 fold of the NMOS pair; PMOS to match the diode-connected devices' own type. |
+| `XQD1`, `XQD2`, `XQM1`, `XQM2`, `XMN1`, `XMN2` | 8 µm / 0.6 µm | 1:1 fold of the PMOS pair and the mirror load; 0.6 µm gates for output resistance. |
+| `XQU1`, `XQU2` | 0.15 µm / 20 µm | About 0.6 µA each: enough to keep an off input device's drain at a diode drop, small against the 14 µA pair current and common to both sides, so it adds no offset. |
+| `XSWP`, `XS2`, `XS` | 32 µm / 0.45 µm, 16 µm / 0.45 µm, 4 µm / 0.45 µm | Switches in the supply and return paths; triode drops of a few millivolts at the operating currents. |
+| `XKTN`, `XKTP` | 2 µm / 0.45 µm | Suspend keepers for the input pairs' source nodes; no current path exists in suspend, so their size only sets how fast the nodes settle. |
+| `XR` | `rhigh`, 1 µm × 140 µm | 190 kΩ, about 7 µA in the reference leg at 3.3 V. |
+| `XRPO` | `rhigh`, 1 µm × 73.5 µm | 100 kΩ pull-up to the 1.2 V rail; 12 µA only while the HV-to-LV stage is on (never in suspend). |
+| `XUP*`, `XUN*`, `XLVN`, `XLO1*` | 4–8 µm / 0.45 µm, 1–2 µm / 0.13 µm | Logic and the 1.2 V buffer (25 fF load in the bench). |
+
+Current balance at the output nodes: each side receives `I_N/2` from the NMOS
+fold and sinks `I_P/2` (PMOS fold) plus `I_qu`; the remainder
+`(I_N − I_P)/2 − I_qu ≈ 5 µA` flows through the mirror load, so the load stays
+in saturation and the output gain is set by the long-gate 8 µm devices.
+
+### HV stress topology
+
+Only the four input-pair gates touch the pads. Each input device drains a
+diode node (`n*` is a PMOS diode, `q*` an NMOS diode held one drop above
+ground), and its source sits on a tail node that tracks the common mode in
+receive and is held at `vdd33` in suspend. Over pads from 0 to 3.6 V, with
+the other pad anywhere in that range:
+
+- in receive, `tn` and `tp` track the pads, so every input terminal pair
+  sees at most `vdd33` across it, or 3.6 V minus a diode drop for the gate
+  of a device whose pad is above the rail;
+- in suspend, `tn = tp = vdd33`, so a 3.6 V pad sees `3.6 V − vdd33` and a
+  0 V pad sees exactly `vdd33`;
+- during rail sequencing with the pads at 3.6 V and the rails at zero the
+  input gates see the full pad voltage, which the 3.3 V devices do not
+  bound; that case needs the pad-ring clamps the integrator owns.
+
+The `rx-diff` bench records these stresses per device (`st_*`, `td_*`) and
+grades the pad-coupled maximum `st_pad_max_v` against 3.3 V, the drain-source
+limit quoted in `cornerMOShv.lib` and the gate limit of the process
+specification (§§2.4–2.5, 27 °C). Internal devices see at most `vdd33`, so
+at a 3.6 V rail they are over the 3.3 V limit like every `sg13_hv` device on
+that rail (`st_int_max_v`). Row SUP stays open until the assembled
+connector path has stress and recovery evidence (DR-0001).
+
+### Recorded results
+
+The nominal TT / 25 °C / 3.3 V / 1.2 V point passes every graded check of
+the `rx-diff` bench. [Nominal record](../sim/rx-diff/records/20261224-140731-c9ec1f9.md)
+(it supersedes the first nominal run, taken before the trip-point metrics
+were defined as signed effort; fixture and design are unchanged)
+
+- **RX-DIFF.** The rising trip point is −5.5 mV at every one of the 18
+  common modes from 0.8 to 2.5 V and the falling one −5.5 mV: the high
+  decision is already made at zero differential and the low decision needs
+  **5.5 mV**, of the 200 mV allowed. Hysteresis is below 0.1 µV. At ±200 mV
+  `rx_diff` is within 5 × 10⁻⁸ of the rail. The mean-common-mode endpoints at full differential — (0.9, 0.7),
+  (0.7, 0.9), (2.6, 2.4) and (2.4, 2.6) V — give valid high and low.
+- **Suspend.** `rx_diff` is below 6 × 10⁻⁸ of VDD for J, K, SE0 and a
+  3.6 V / 0 V pair. VDD33 and VDD current are 5 × 10⁻¹³ A and 1.5 × 10⁻¹⁰ A
+  (1.5 × 10⁻¹⁰ A summed, 3 × 10⁻⁶ of the 50 µA whole-PHY budget). The tail
+  and reference currents fall to 1.5 × 10⁻⁸ of their active values.
+- **Active current.** 86.5 µA from VDD33 and 10.9 µA from VDD in the J
+  state (`rx_diff` high: the HV-to-LV pull-up draws VDD / 100 kΩ), 62.1 µA
+  and 0.13 nA in the K state.
+- **Terminal stress at 3.3 V.** The pad-coupled maximum is 3.30 V with the
+  pads anywhere from 0 to 3.6 V, active or suspended: the gate of an NMOS
+  input whose pad is at 0 V against its source held at `vdd33` in suspend,
+  and the drain of an NMOS input whose pad is at 0 V against its diode load
+  at `vdd33`. A 3.6 V pad against a 0 V partner leaves 2.99 V on the PMOS
+  gate-drain overlap and 2.33 V on the NMOS gate-source. Internal devices
+  reach 3.30 V. During rail sequencing with both pads at 3.6 V the input
+  gates see the full 3.60 V (`st_seq_max_v`, reported): beyond the 3.3 V
+  limit and bounded only by the pad-ring clamps the integrator owns.
+- **Delay.** 4.3 ns rise and 5.8 ns fall at 1.65 V common mode from ±200 mV
+  steps, into 25 fF.
+
+The 45-point grid ran on the fleet (IHP-Open-PDK 0.3.0, ngspice 47, all 45
+points completed). [Grid record](../sim/rx-diff/records/20261224-140820-35c1768.md)
+
+- **RX-DIFF.** The rising trip point is −7.5 to −3.5 mV and the falling
+  effort 4.5 to 14.5 mV over the grid, so the worst magnitude needed for
+  either decision is **14.5 mV** (SS / −40 °C / 3.6 V) of the 200 mV
+  allowed. `rx_diff` at ±200 mV and at the four endpoint pad pairs is within
+  2 × 10⁻⁵ of the rail; hysteresis is below 0.5 µV.
+- **Suspend.** `rx_diff` in suspend is at most 2 × 10⁻⁵ of VDD; the summed
+  VDD33 + VDD current is at most **50.3 nA** (FF / 125 °C / 3.6 V), 0.1 %
+  of the 50 µA budget and 0.34 % of the 15 µA stretch. The tail and
+  reference currents fall below 1.9 × 10⁻⁵ of their active values.
+- **Active current.** 54–141 µA from VDD33 and 8.5–15.2 µA from VDD in the
+  J state over the grid.
+- **Terminal stress.** With the pads from 0 to 3.6 V, active or suspended,
+  the pad-coupled maximum is 3.00–3.17 V at the 3.0 V rail and 3.30 V at the
+  3.3 V rail: within the 3.3 V limit, including the 3.6 V pad with VDD33 =
+  3.0 V. At the 3.6 V rail it is 3.60 V — a pad at 0 V against a source held
+  at `vdd33` in suspend, and a diode load pulled to `vdd33` — as for every
+  `sg13_hv` device on that rail (`st_int_max_v` 3.60 V too). The grid record
+  therefore reads FAIL on `st_pad_max_v` alone: at the fifteen 3.6 V-rail
+  points, and at SS / 125 °C / 3.3 V by 3.5 nV of solver noise on a quantity
+  that equals `vdd33`. Sequencing with the pads at 3.6 V leaves 3.60 V on the
+  input gates (`st_seq_max_v`, reported).
+- **Delay.** 3.3–6.0 ns rise and 4.3–8.3 ns fall over the grid into 25 fF.
+
+The opposing rail extremes and the mismatch populations are fleet runs too;
+`sim/rx-diff/README.md` and `sim/rx-mismatch/README.md` list their records.
+
 ## Open items
 
 - Rise/fall matching over temperature (24 / 45 points pass): a
@@ -258,3 +406,7 @@ observed rise/fall-matching failures.
 - A pad-facing topology that bounds the released-state stress: a cascoded
   low side with a mid-rail gate bias, or an isolated-well high side.
 - Extracted-view repetition of the affected measurements once a layout exists.
+- xschem sheets for the receiver subcircuits, and one shared copy of the
+  LV-to-HV shifter once the TX and RX slices are integrated.
+- A pad-facing bound during rail sequencing with the pads above the local
+  supply: the receiver relies on the integrator's pad-ring clamps there.

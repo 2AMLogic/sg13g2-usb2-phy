@@ -318,6 +318,15 @@ class ReceiverCampaignTests(unittest.TestCase):
                 campaign.run("rx-se", backend="local", points=points, lv_rails={3.0: 1.32, 3.6: 1.08}, no_write=True)
             self.assertIn("names a VDD33", str(caught.exception))
 
+    def test_terminal_extremes_ignore_solver_noise_but_keep_real_excess(self):
+        # The PMOS source sits on a 3.3 V rail and its drain reads 10 uV below
+        # ground; a 3.6 V pad on the same device is a real excess.
+        noisy = terminal_stress([0.0, 3.3], [-0.00001, 0.0], [3.3, 3.3])
+        self.assertEqual(noisy["p1_vds_min"], -3.3)
+        over = terminal_stress([3.6, 0.0], [0.0, 3.30001], [3.3, 3.3])
+        self.assertEqual(over["n1_vgs_max"], 3.6)
+        self.assertEqual(over["n1_vds_max"], 3.3)
+
     def test_binding_margin_is_the_smallest_relative_clearance(self):
         metrics = {name: 1.4 for name in RX_SE_LIMITS}
         metrics.update({name: 1.4 for name in RX_SE_LIMITS if name.startswith("vt_")})
@@ -337,11 +346,11 @@ class ReceiverCampaignTests(unittest.TestCase):
                 metrics[name] = limits["min"] + 0.1 if "min" in limits else limits["max"] - 0.1
         metrics["vt_p_fall_o0"] = 0.82
         metrics["vt_m_rise_o1"] = 1.98
-        gap, name, bound = campaign.binding_margin("rx-se", "RX-SE", metrics)
+        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)
         self.assertEqual((name, bound), ("vt_m_rise_o1", "max"))
         self.assertAlmostEqual(gap, 0.02 / 2.0)
         metrics["vt_m_rise_o1"] = 1.6
-        gap, name, bound = campaign.binding_margin("rx-se", "RX-SE", metrics)
+        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)
         self.assertEqual((name, bound), ("vt_p_fall_o0", "min"))
         self.assertAlmostEqual(gap, 0.02 / 0.8)
 

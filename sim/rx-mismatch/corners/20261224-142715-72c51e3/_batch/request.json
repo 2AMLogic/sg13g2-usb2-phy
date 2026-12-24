@@ -1,0 +1,42 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "ss_mm_s1_-40c_3.60v",
+      "deck": "decks/ss_mm_s1_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s2_-40c_3.60v",
+      "deck": "decks/ss_mm_s2_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900,
+    "threads_per_worker": 1
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

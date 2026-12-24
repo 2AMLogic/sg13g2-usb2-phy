@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+from sg13g2.rx import RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -282,12 +283,12 @@ def extract_rx_se(unit_dir: Path) -> dict[str, float]:
     outs = {"p": rxp, "m": rxm}
     pad_mid = {pad: 0.5 * (min(trace) + max(trace)) for pad, trace in pads.items()}
     previous = "j"
-    for edge, start, end, state in WAKE_STATES:
+    for edge_ns, start, end, state in WAKE_STATES:
         for index, pad in enumerate(("p", "m")):
             out[f"wake_{state}_{pad}_frac"] = window_median(wake_t, outs[pad], start, end) / vdd[-1]
             if LINE_STATE_LEVELS[previous][index] != LINE_STATE_LEVELS[state][index]:
-                t_pad = first_crossing_after(wake_t, pads[pad], edge, pad_mid[pad])
-                t_out = first_crossing_after(wake_t, outs[pad], edge, half_rail)
+                t_pad = first_crossing_after(wake_t, pads[pad], edge_ns, pad_mid[pad])
+                t_out = first_crossing_after(wake_t, outs[pad], edge_ns, half_rail)
                 out[f"td_{state}_{pad}"] = t_out - t_pad
         previous = state
         for name, series in (("i33", i33), ("ivdd", ilv), ("ipu", ipu)):
@@ -299,10 +300,10 @@ def extract_rx_se(unit_dir: Path) -> dict[str, float]:
     if len(partial) < 3:
         raise MeasurementError("power-up transient has no samples in the partial-rail window")
     for pad, pad_v, series in (("p", sp, srp), ("m", sm, srm)):
-        level = [v / out["seq_vdd_final"] for v in series]
-        out[f"seq_partial_{pad}_min_frac"] = min(level[i] for i in partial)
-        out[f"seq_partial_{pad}_max_frac"] = max(level[i] for i in partial)
-        out[f"seq_{pad}_final_frac"] = window_median(seq_t, level, *SEQ_FINAL_NS)
+        fraction = [v / out["seq_vdd_final"] for v in series]
+        out[f"seq_partial_{pad}_min_frac"] = min(fraction[i] for i in partial)
+        out[f"seq_partial_{pad}_max_frac"] = max(fraction[i] for i in partial)
+        out[f"seq_{pad}_final_frac"] = window_median(seq_t, fraction, *SEQ_FINAL_NS)
         out[f"seq_pad_{pad}_partial"] = window_median(seq_t, pad_v, *SEQ_PARTIAL_NS)
     return out
 
@@ -329,10 +330,10 @@ def terminal_stress(pad, drain, rail) -> dict[str, float]:
         else:
             drop = {"vgs": [g - r for g, r in zip(pad, rail)], "vgd": [g - d for g, d in zip(pad, drain)],
                     "vds": [d - r for d, r in zip(drain, rail)]}[terminal]
-        # Rounded below the wrdata resolution, so a terminal sitting exactly
+        # Rounded to 0.1 mV, so a terminal sitting exactly
         # on a limit (VDS = VDD33) is not pushed over it by solver noise.
-        out[f"{device}_{terminal}_max"] = round(max(drop), 6)
-        out[f"{device}_{terminal}_min"] = round(min(drop), 6)
+        out[f"{device}_{terminal}_max"] = round(max(drop), 4)
+        out[f"{device}_{terminal}_min"] = round(min(drop), 4)
     return out
 
 
@@ -370,6 +371,8 @@ EXTRACTORS: dict[str, object] = {
     "tx-off": extract_tx_off,
     "rx-se": extract_rx_se,
     "rx-se-stress": extract_rx_stress,
+    "rx-diff": extract_rx_diff,
+    "rx-mismatch": extract_rx_diff,
 }
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-line-drive": LINE_DRIVE_OUTPUTS,
@@ -378,6 +381,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-off": TX_OFF_OUTPUTS,
     "rx-se": RX_SE_OUTPUTS,
     "rx-se-stress": RX_STRESS_OUTPUTS,
+    "rx-diff": RX_DIFF_OUTPUTS,
+    "rx-mismatch": RX_DIFF_OUTPUTS,
 }
 LIMITS: dict[str, dict] = {
     "tx-line-drive": LINE_DRIVE_LIMITS,
@@ -386,6 +391,8 @@ LIMITS: dict[str, dict] = {
     "tx-off": TX_OFF_LIMITS,
     "rx-se": RX_SE_LIMITS,
     "rx-se-stress": RX_STRESS_LIMITS,
+    "rx-diff": RX_DIFF_LIMITS,
+    "rx-mismatch": RX_DIFF_LIMITS,
 }
 
 

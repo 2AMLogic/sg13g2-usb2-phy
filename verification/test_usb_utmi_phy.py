@@ -619,7 +619,11 @@ async def test_loopback_pid_packets_round_trip(dut):
 async def test_loopback_back_to_back_packets_minimal_gap(dut):
     """Two packets sent back to back, TxValid reasserted the instant the bus
     is released after the first EOP: both round-trip correctly and
-    independently, as two wire packets and two RX packets."""
+    independently, as two wire packets and two RX packets. The idle gap is
+    at most two bit times and, since the PHY applies its response guard to
+    its own EOP too, at least one bit time after the EOP's J cell, which
+    puts the next SOP two bit times or more after the EOP SE0-to-J
+    (FS-FRAME; `test_usb_protocol_limits.py` measures that gap in time)."""
     await start_clock(dut)
     await reset(dut)
 
@@ -635,7 +639,7 @@ async def test_loopback_back_to_back_packets_minimal_gap(dut):
     dut._log.info(
         f"back-to-back: {gap} idle clocks between the two packets on the wire"
     )
-    assert gap <= 2 * CLKS_PER_BIT, f"{gap} idle clocks between the packets"
+    assert CLKS_PER_BIT <= gap <= 2 * CLKS_PER_BIT, f"{gap} idle clocks between the packets"
 
 
 @cocotb.test()

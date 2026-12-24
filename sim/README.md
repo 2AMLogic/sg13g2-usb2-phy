@@ -11,9 +11,10 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/deck.py` | Deck composition for `klt sim`: three per-family `.lib` lines, `pre_osdi` control lines and `$PDK_ROOT` spelling for the fleet's deck transport. Reuses the harness's reserved-name checks. A manifest names the design it simulates with a top-level `dut` key (absent means the transmitter); the DUT instance parameters and the negative-control parameter follow from that design. |
 | `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
 | `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
-| `sg13g2/campaign.py` | `run` (one experiment's PVT grid, with an optional LV-rail override for the opposing rail extremes) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
-| `sg13g2/parameter_check.py`, `sg13g2/rx_parameter_check.py` | The mismatch parameter check: a mismatch-disabled unit must reproduce its PVT unit, and two enabled seeds must differ. |
+| `sg13g2/rx.py` | RX-DIFF sensitivity extraction (trip points to the 1 mV step, valid-level fractions), propagation delay and the suspend / stress summaries of the printed operating points. |
+| `sg13g2/campaign.py` | `run` (one experiment's PVT grid, with an optional LV-rail override, `--lv-rail` or `--lv-rails`, for the opposing rail extremes) and `mismatch` (seeded populations): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
+| `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. The single-ended receivers use `sg13g2/rx_parameter_check.py`. |
 | `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
 
 ## Configuration this slice owns
@@ -44,7 +45,9 @@ mandated temperatures are −40 / 25 / 125 °C (the scaffold default is 27 °C).
 matrix.
 
 VDD is derived from `vdd_val` in every bench fragment
-(`sg13g2.corners.lv_rail_v`): the three mandated (VDD33, VDD) pairs are
+(`sg13g2.corners.lv_rail_v`); the `rx-*` benches take it from the manifest's
+`params.vdd_lv` expression (`rx-diff`, `rx-mismatch`) or from `vdd_lv_ovr`
+(`rx-se*`) instead, which is what `--lv-rail` / `--lv-rails` override: the three mandated (VDD33, VDD) pairs are
 (3.0, 1.08), (3.3, 1.20) and (3.6, 1.32) V, a linear map that saturates at
 the 1.08–1.32 V VDD window edge. Anything outside that grid is a separate
 stress record that says so:
@@ -53,7 +56,7 @@ stress record that says so:
 |---|---|---|
 | The 45-point grid | the default axes of a bench manifest | the bench's main record |
 | Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
-| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | a fragment that reads `vdd_lv_ovr` (the receiver benches) and `--supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08`; the transmitter fragments still derive VDD from VDD33 | a separate record, labelled a subset |
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | on an `rx-*` bench, `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither | a separate record, labelled a subset. The `tx-*` fragments still derive VDD from VDD33 inside the fragment and cannot take the override |
 | Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
 
 ## Benches
@@ -63,6 +66,8 @@ stress record that says so:
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
+| `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
+| `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-se/` | RX-SE, IF-RX, the single-ended part of IF-CTRL / BUS-SUSP / PWR-SUSP | each pad ramped up and down with the other low and high, SE0, resume K and reset SE0, idle rail current, power-up and partial-rail output state (`design/usb2_fs_rx_se.spice`) |
 | `rx-se-stress/` | SUP (single-ended receivers) | each pad forced 0 to 3.6 V and back, and both pads at 3.6 V during rail sequencing; terminal stress of the pad-facing devices |
 
@@ -96,6 +101,11 @@ python3 -m sg13g2.campaign run tx-line-drive                    # 45-point grid,
 python3 -m sg13g2.campaign run tx-off
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.json --label nominal
 python3 -m sg13g2.campaign mismatch tx-mismatch --config tx-mismatch/campaign.negative-control.json --scale 1.6   # negative control: must FAIL
+python3 -m sg13g2.campaign run rx-diff                                                     # RX-DIFF 45-point grid, fleet
+python3 -m sg13g2.campaign run rx-diff --supplies 3.0 --lv-rail 1.32 --subset-reason "opposing rail extreme"   # additional cases
+python3 -m sg13g2.campaign mismatch rx-mismatch --config rx-mismatch/campaign.json --binding-grid rx-diff/corners/<grid-record>
+python3 -m sg13g2.campaign mismatch rx-mismatch --config rx-mismatch/campaign.negative-control.json --offset-mv 220   # negative control: must FAIL
+python3 -m sg13g2.campaign run tx-line-drive --backend local --no-write --corners tt --temps 25 --supplies 3.3   # one deck, this host
 python3 -m sg13g2.campaign run rx-se                                                   # 45-point grid, fleet, writes a record
 python3 -m sg13g2.campaign run rx-se --supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08 --subset-reason "..."   # opposing rail extremes
 python3 -m sg13g2.campaign mismatch rx-se --config rx-se/campaign.json --label nominal
@@ -120,7 +130,7 @@ Under `sim/<experiment>/`:
 | `corners/<record-id>/<corner-id>.spice`, `.log` | the exact deck each point ran and its raw ngspice stdout |
 | `corners/<record-id>/<corner-id>/` | the unit's declared waveform files (`wrdata`), gzip-compressed, for runs of up to 100 points |
 | `corners/<record-id>/_batch/` | the `klt sim` request, its report envelope and the submission transcript |
-| `corners/<record-id>/<dut>.spice` | the design netlist the decks included (`usb2_fs_tx.spice` or `usb2_fs_rx_se.spice`) |
+| `corners/<record-id>/<dut>.spice` | the design netlist the decks included (`usb2_fs_tx.spice` for `tx-*`, `usb2_fs_rx.spice` for `rx-diff` / `rx-mismatch`, `usb2_fs_rx_se.spice` for `rx-se*`) |
 | `_build/` | scratch (git-ignored) |
 
 `_batch/units/` and `_batch/decks/` duplicate the two per-point copies
