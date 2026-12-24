@@ -5,6 +5,10 @@ Every ``extract_*`` function reads only the files a unit's deck declared as
 cannot derive is left out, and the campaign turns an absent metric into a
 failing verdict. ``LIMITS`` are the rows of ``spec/target-spec.md`` each
 metric grades; the Monte-Carlo gate reuses them unchanged.
+
+Experiment families: the ``tx-*`` benches grade the line driver
+(``design/usb2_fs_tx.spice``); ``rx-se`` and ``rx-se-stress`` grade the
+single-ended receivers (``design/usb2_fs_rx_se.spice``).
 """
 
 from __future__ import annotations
@@ -17,12 +21,15 @@ from sg13g2.extract import (
     MeasurementError,
     crossover,
     edge,
+    first_crossing_after,
     incremental_impedance_ohms,
     iv_envelope_excess,
     level,
     read_wrdata,
     slope_ohms,
+    trip_voltage,
     value_at,
+    window_median,
     worst_pad_impedance,
 )
 
@@ -165,11 +172,205 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     return out
 
 
+# Single-ended receivers. Each ramp file carries both pads, both outputs,
+# the LV rail and the first-stage output of both channels (the analog node
+# the mismatch seeds move); the wake and power-up files carry the stimulus
+# schedule the extractors below assume.
+RX_RAMP_OUTPUTS: tuple[str, ...] = tuple(
+    f"{pad}_{ramp}_{other}.txt" for pad in ("p", "m") for other in ("o0", "o1") for ramp in ("up", "dn")
+)
+RX_SE_OUTPUTS: tuple[str, ...] = RX_RAMP_OUTPUTS + ("wake.txt", "seq.txt")
+RX_STRESS_OUTPUTS: tuple[str, ...] = ("p_up_o0.txt", "p_dn_o0.txt", "m_up_o0.txt", "m_dn_o0.txt", "seq.txt")
+#: Edge start of each host stimulus of the wake transient and the settled
+#: window that follows it (ns), with the line state it applies. The transient
+#: opens in idle J.
+WAKE_STATES: tuple[tuple[float, float, float, str], ...] = (
+    (2000, 2300, 2500, "k"),
+    (2600, 2900, 3100, "j"),
+    (3200, 3500, 3700, "se0"),
+    (3800, 4100, 4300, "j2"),
+)
+#: Output level each settled state requires of (rx_dp, rx_dm). ``j2`` is the
+#: return to idle after reset SE0, measured separately from the first J.
+LINE_STATE_LEVELS: dict[str, tuple[int, int]] = {"j": (1, 0), "k": (0, 1), "se0": (0, 0), "j2": (1, 0)}
+#: Power-up windows (ns): VDD at its rail with VDD33 still at zero, and both
+#: rails settled.
+SEQ_PARTIAL_NS = (10520.0, 10580.0)
+SEQ_FINAL_NS = (11300.0, 11400.0)
+RX_LOW_LIMIT = 0.8
+RX_HIGH_LIMIT = 2.0
+#: Valid translated output as a fraction of VDD (spec, "Electrical targets").
+RX_VALID_LOW_FRAC = 0.3
+RX_VALID_HIGH_FRAC = 0.7
+#: Whole-PHY suspend budget of row PWR-SUSP (A). A leaf that alone consumed
+#: the whole budget would fail it; no share is allocated to this leaf.
+PWR_SUSP_BUDGET_A = 50e-6
+#: sg13_hv terminal limit of row SUP: the 3.3 V maximum the HV model file
+#: quotes for drain-source, applied to every terminal of the pad-facing pair.
+HV_TERMINAL_LIMIT_V = 3.3
+
+RX_SE_LIMITS: dict[str, dict] = {}
+for _pad in ("p", "m"):
+    for _other in ("o0", "o1"):
+        for _trip in ("rise", "fall"):
+            RX_SE_LIMITS[f"vt_{_pad}_{_trip}_{_other}"] = {"min": RX_LOW_LIMIT, "max": RX_HIGH_LIMIT}
+        for _direction in ("rise", "fall"):
+            RX_SE_LIMITS[f"rxlo_{_pad}_0v8_{_direction}_{_other}"] = {"max": RX_VALID_LOW_FRAC}
+            RX_SE_LIMITS[f"rxhi_{_pad}_2v0_{_direction}_{_other}"] = {"min": RX_VALID_HIGH_FRAC}
+    RX_SE_LIMITS[f"rxse0_{_pad}_frac"] = {"max": RX_VALID_LOW_FRAC}
+    for _state, _levels in LINE_STATE_LEVELS.items():
+        RX_SE_LIMITS[f"wake_{_state}_{_pad}_frac"] = (
+            {"max": RX_VALID_LOW_FRAC} if _levels[_pad == "m"] == 0 else {"min": RX_VALID_HIGH_FRAC}
+        )
+    RX_SE_LIMITS[f"seq_partial_{_pad}_min_frac"] = {"min": RX_VALID_HIGH_FRAC}
+    RX_SE_LIMITS[f"seq_{_pad}_final_frac"] = {"max": RX_VALID_LOW_FRAC} if _pad == "m" else {"min": RX_VALID_HIGH_FRAC}
+for _rail in ("i33", "ivdd"):
+    for _state in LINE_STATE_LEVELS:
+        RX_SE_LIMITS[f"{_rail}_{_state.lower()}"] = {"max": PWR_SUSP_BUDGET_A}
+
+RX_STRESS_LIMITS: dict[str, dict] = {}
+for _phase in ("rx", "seq"):
+    for _pad in ("p", "m"):
+        for _device in ("n1", "p1"):
+            for _terminal in ("vgs", "vgd", "vds"):
+                RX_STRESS_LIMITS[f"{_phase}_{_pad}_{_device}_{_terminal}_max"] = {"max": HV_TERMINAL_LIMIT_V}
+                RX_STRESS_LIMITS[f"{_phase}_{_pad}_{_device}_{_terminal}_min"] = {"min": -HV_TERMINAL_LIMIT_V}
+
+
+def _ramp(unit_dir: Path, pad: str, other: str, ramp: str):
+    """``(pad, out)`` columns of one receiver ramp file."""
+    _, (padp, padm, rxp, rxm, vdd, *_drains) = read_wrdata(unit_dir / f"{pad}_{ramp}_{other}.txt")
+    pad_v = padp if pad == "p" else padm
+    steps = {b - a for a, b in zip(pad_v, pad_v[1:])}
+    if (ramp == "up" and not all(step > 0 for step in steps)) or (ramp == "dn" and not all(step < 0 for step in steps)):
+        raise MeasurementError(f"{pad}_{ramp}_{other}: pad does not move monotonically {ramp}")
+    return pad_v, (rxp if pad == "p" else rxm), vdd[-1]
+
+
+def extract_rx_se(unit_dir: Path) -> dict[str, float]:
+    """RX-SE, SE0, suspend wake, idle rail current and power-up state from one unit."""
+    unit_dir = Path(unit_dir)
+    out: dict[str, float] = {}
+    wake_t, (padp, padm, rxp, rxm, vdd, vdd33, i33, ilv, ipu) = read_wrdata(unit_dir / "wake.txt", 1e9)
+    half_rail = vdd[-1] / 2.0
+    for pad in ("p", "m"):
+        for other in ("o0", "o1"):
+            up_pad, up_out, vdd_up = _ramp(unit_dir, pad, other, "up")
+            dn_pad, dn_out, vdd_dn = _ramp(unit_dir, pad, other, "dn")
+            if abs(vdd_up - vdd[-1]) > 1e-6 or abs(vdd_dn - vdd[-1]) > 1e-6:
+                raise MeasurementError("LV rail differs between the ramp and wake analyses")
+            rise = trip_voltage(up_pad, up_out, half_rail)
+            fall = trip_voltage(dn_pad, dn_out, half_rail)
+            out[f"vt_{pad}_rise_{other}"], out[f"vt_{pad}_fall_{other}"] = rise, fall
+            out[f"hyst_{pad}_{other}"] = rise - fall
+            for direction, ramp_pad, ramp_out in (("rise", up_pad, up_out), ("fall", dn_pad, dn_out)):
+                out[f"rxlo_{pad}_0v8_{direction}_{other}"] = value_at(ramp_pad, ramp_out, RX_LOW_LIMIT) / vdd[-1]
+                out[f"rxhi_{pad}_2v0_{direction}_{other}"] = value_at(ramp_pad, ramp_out, RX_HIGH_LIMIT) / vdd[-1]
+    # SE0 is the first point of the other-low ramps; SE1 is where the rising
+    # ramp ends with the other pad held at VDD33.
+    _, (p0_pad, m0_pad, p0_out, m0_out, *_drains) = read_wrdata(unit_dir / "p_up_o0.txt")
+    if abs(p0_pad[0]) > 1e-9 or abs(m0_pad[0]) > 1e-9:
+        raise MeasurementError("the other-low ramps do not start with both pads at 0 V")
+    out["rxse0_p_frac"] = p0_out[0] / vdd[-1]
+    out["rxse0_m_frac"] = m0_out[0] / vdd[-1]
+    _, (_, p1_padm, p1_rxp, p1_rxm, *_drains) = read_wrdata(unit_dir / "p_up_o1.txt")
+    if abs(p1_padm[-1] - vdd33[-1]) > 1e-6:
+        raise MeasurementError("the other-high ramps do not hold the other pad at VDD33")
+    out["rxse1_p_frac"] = p1_rxp[-1] / vdd[-1]
+    out["rxse1_m_frac"] = p1_rxm[-1] / vdd[-1]
+    # wake transient: settled levels, pad-to-output delays and rail currents
+    pads = {"p": padp, "m": padm}
+    outs = {"p": rxp, "m": rxm}
+    pad_mid = {pad: 0.5 * (min(trace) + max(trace)) for pad, trace in pads.items()}
+    previous = "j"
+    for edge_ns, start, end, state in WAKE_STATES:
+        for index, pad in enumerate(("p", "m")):
+            out[f"wake_{state}_{pad}_frac"] = window_median(wake_t, outs[pad], start, end) / vdd[-1]
+            if LINE_STATE_LEVELS[previous][index] != LINE_STATE_LEVELS[state][index]:
+                t_pad = first_crossing_after(wake_t, pads[pad], edge_ns, pad_mid[pad])
+                t_out = first_crossing_after(wake_t, outs[pad], edge_ns, half_rail)
+                out[f"td_{state}_{pad}"] = t_out - t_pad
+        previous = state
+        for name, series in (("i33", i33), ("ivdd", ilv), ("ipu", ipu)):
+            out[f"{name}_{state}"] = abs(window_median(wake_t, series, start, end))
+    seq_t, (s33, slv, sp, sm, srp, srm, ipu_seq, ilv_seq) = read_wrdata(unit_dir / "seq.txt", 1e9)
+    out["seq_vdd33_final"] = window_median(seq_t, s33, *SEQ_FINAL_NS)
+    out["seq_vdd_final"] = window_median(seq_t, slv, *SEQ_FINAL_NS)
+    partial = [i for i, value in enumerate(seq_t) if SEQ_PARTIAL_NS[0] <= value <= SEQ_PARTIAL_NS[1]]
+    if len(partial) < 3:
+        raise MeasurementError("power-up transient has no samples in the partial-rail window")
+    for pad, pad_v, series in (("p", sp, srp), ("m", sm, srm)):
+        fraction = [v / out["seq_vdd_final"] for v in series]
+        out[f"seq_partial_{pad}_min_frac"] = min(fraction[i] for i in partial)
+        out[f"seq_partial_{pad}_max_frac"] = max(fraction[i] for i in partial)
+        out[f"seq_{pad}_final_frac"] = window_median(seq_t, fraction, *SEQ_FINAL_NS)
+        out[f"seq_pad_{pad}_partial"] = window_median(seq_t, pad_v, *SEQ_PARTIAL_NS)
+    return out
+
+
+#: Per device, the terminal extremes worth recording: for the NMOS the most
+#: positive (source at substrate), for the PMOS the most negative (source at
+#: VDD33) and, for information, the most positive gate drive.
+TERMINALS: tuple[tuple[str, str], ...] = (
+    ("n1", "vgs"), ("n1", "vgd"), ("n1", "vds"),
+    ("p1", "vgs"), ("p1", "vgd"), ("p1", "vds"),
+)
+
+
+def terminal_stress(pad, drain, rail) -> dict[str, float]:
+    """VGS, VGD and VDS extremes of the pad-facing NMOS / PMOS pair.
+
+    The pad drives both gates; the NMOS source is the substrate and the PMOS
+    source is ``rail``; both drains share ``drain`` (the first-stage output).
+    """
+    out: dict[str, float] = {}
+    for device, terminal in TERMINALS:
+        if device == "n1":
+            drop = {"vgs": pad, "vgd": [g - d for g, d in zip(pad, drain)], "vds": drain}[terminal]
+        else:
+            drop = {"vgs": [g - r for g, r in zip(pad, rail)], "vgd": [g - d for g, d in zip(pad, drain)],
+                    "vds": [d - r for d, r in zip(drain, rail)]}[terminal]
+        # Rounded to 0.1 mV, so a terminal sitting exactly
+        # on a limit (VDS = VDD33) is not pushed over it by solver noise.
+        out[f"{device}_{terminal}_max"] = round(max(drop), 4)
+        out[f"{device}_{terminal}_min"] = round(min(drop), 4)
+    return out
+
+
+def extract_rx_stress(unit_dir: Path) -> dict[str, float]:
+    """Terminal stress of the pad-facing devices in receive and rail sequencing."""
+    unit_dir = Path(unit_dir)
+    out: dict[str, float] = {}
+    for pad in ("p", "m"):
+        extremes: dict[str, float] = {}
+        for ramp in ("up", "dn"):
+            _, (pad_v, drain, rail) = read_wrdata(unit_dir / f"{pad}_{ramp}_o0.txt")
+            for name, value in terminal_stress(pad_v, drain, rail).items():
+                if name not in extremes:
+                    extremes[name] = value
+                elif name.endswith("_max"):
+                    extremes[name] = max(extremes[name], value)
+                else:
+                    extremes[name] = min(extremes[name], value)
+        out.update({f"rx_{pad}_{name}": value for name, value in extremes.items()})
+    _, (r33, rlv, padp, padm, ap, am, rxp, rxm) = read_wrdata(unit_dir / "seq.txt", 1e9)
+    for pad, pad_v, drain in (("p", padp, ap), ("m", padm, am)):
+        out.update({f"seq_{pad}_{name}": value for name, value in terminal_stress(pad_v, drain, r33).items()})
+    out["seq_pad_max"] = max(max(padp), max(padm))
+    out["seq_vdd33_max"] = max(r33)
+    out["seq_vdd_max"] = max(rlv)
+    out["seq_rx_p_final"] = rxp[-1] / rlv[-1]
+    out["seq_rx_m_final"] = rxm[-1] / rlv[-1]
+    return out
+
+
 EXTRACTORS: dict[str, object] = {
     "tx-line-drive": extract_line_drive,
     "tx-mismatch": extract_line_drive,
     "tx-param-check": extract_line_drive,
     "tx-off": extract_tx_off,
+    "rx-se": extract_rx_se,
+    "rx-se-stress": extract_rx_stress,
     "rx-diff": extract_rx_diff,
     "rx-mismatch": extract_rx_diff,
 }
@@ -178,6 +379,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-mismatch": LINE_DRIVE_OUTPUTS,
     "tx-param-check": LINE_DRIVE_OUTPUTS,
     "tx-off": TX_OFF_OUTPUTS,
+    "rx-se": RX_SE_OUTPUTS,
+    "rx-se-stress": RX_STRESS_OUTPUTS,
     "rx-diff": RX_DIFF_OUTPUTS,
     "rx-mismatch": RX_DIFF_OUTPUTS,
 }
@@ -186,6 +389,8 @@ LIMITS: dict[str, dict] = {
     "tx-mismatch": LINE_DRIVE_LIMITS,
     "tx-param-check": LINE_DRIVE_LIMITS,
     "tx-off": TX_OFF_LIMITS,
+    "rx-se": RX_SE_LIMITS,
+    "rx-se-stress": RX_STRESS_LIMITS,
     "rx-diff": RX_DIFF_LIMITS,
     "rx-mismatch": RX_DIFF_LIMITS,
 }

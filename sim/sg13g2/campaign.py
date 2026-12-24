@@ -1,4 +1,4 @@
-"""Run an experiment's decks through ``klt sim`` and mint the harness record.
+"""Run one experiment's decks through ``klt sim`` and mint the harness record.
 
 The harness owns the mechanics (``sim/harness``): manifest loading and
 freezing, the PVT grid, the reserved-name checks, measurement parsing, record
@@ -61,34 +61,52 @@ from harness.report import (
     write_record,
 )
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
-from harness.testbench import freeze, load
+from harness.testbench import freeze
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, evaluate
-from sg13g2.deck import compose_deck
+from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
+                         scale_param)
 from sg13g2.pdk import find_sg13g2_pdk
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
-DUT_PATH = REPO_ROOT / "design" / "usb2_fs_tx.spice"
-RX_DUT_PATH = REPO_ROOT / "design" / "usb2_fs_rx.spice"
 
 
-def dut_path(experiment: str):
-    """The design netlist ``experiment`` simulates: ``tx-*`` the transmitter,
-    ``rx-*`` the differential receiver. Read at call time so a patched
-    ``DUT_PATH`` still redirects every TX bench."""
-    return RX_DUT_PATH if experiment.startswith("rx-") else DUT_PATH
+#: Manifest parameter of a bench whose fragment takes VDD from ``vdd_lv``.
+LV_VALUE_PARAM = "vdd_lv"
 
 
-def lv_rail_override(points, lv_rail: float | None) -> dict:
-    """Per-point ``vdd_lv`` parameters for an opposing-rail run.
+def lv_rail_override(tb, points, lv_rail: float | None = None,
+                     lv_rails: dict[float, float] | None = None) -> dict:
+    """Per-point LV-rail parameters for an opposing-rail run.
 
-    The mandated pairs derive VDD from VDD33 inside the manifest; a run at
-    (3.0, 1.32) or (3.6, 1.08) V passes the independent rail explicitly.
+    The mandated pairs derive VDD from VDD33; a run at (3.0, 1.32) or
+    (3.6, 1.08) V passes the independent rail explicitly, either one value for
+    every point (``lv_rail``) or one per VDD33 (``lv_rails``). The bench must
+    declare the parameter it overrides: otherwise the deck would ignore it and
+    the record would claim a rail that was never applied.
     """
-    if lv_rail is None:
+    if lv_rail is not None and lv_rails:
+        raise CampaignError("give --lv-rail or --lv-rails, not both")
+    if lv_rail is not None:
+        lv_rails = {point.vdd: lv_rail for point in points}
+    if not lv_rails:
         return {}
-    return {point.corner_id: {"vdd_lv": repr(float(lv_rail))} for point in points}
+    if LV_RAIL_PARAM in tb.params:
+        name = LV_RAIL_PARAM
+    elif LV_VALUE_PARAM in tb.params:
+        name = LV_VALUE_PARAM
+    else:
+        raise CampaignError(f"{tb.experiment}: the manifest declares neither {LV_RAIL_PARAM} nor "
+                            f"{LV_VALUE_PARAM}, so an LV-rail override would not reach the deck")
+    unknown = sorted(set(lv_rails) - {point.vdd for point in points})
+    if unknown:
+        raise CampaignError("LV rail override names a VDD33 the run does not sweep: "
+                            + ", ".join(f"{v:g}" for v in unknown))
+    return {point.corner_id: {name: repr(float(lv_rails[point.vdd]))}
+            for point in points if point.vdd in lv_rails}
+
+
 KLT = "klt"
 UNIT_TIMEOUT_S = 900
 MAX_WORKERS = 8
@@ -118,13 +136,18 @@ def build_points(
 
 
 def write_decks(
-    tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1
+    tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1,
+    design=None,
 ) -> list[dict]:
-    """Compose every deck and return the request's ``decks[]`` entries."""
+    """Compose every deck and return the request's ``decks[]`` entries.
+
+    ``design`` is the DUT netlist to stage beside the decks; it defaults to
+    the one the manifest names.
+    """
     deck_dir.mkdir(parents=True, exist_ok=True)
-    dut = dut_path(tb.experiment)
-    staged_dut = deck_dir / dut.name
-    shutil.copyfile(dut, staged_dut)
+    design = design if design is not None else dut_path(tb)
+    staged_dut = deck_dir / design.name
+    shutil.copyfile(design, staged_dut)
     shutil.copyfile(tb.include_path, deck_dir / tb.netlist.name)
     point_params = point_params or {}
     seeds = seeds or {}
@@ -133,7 +156,7 @@ def write_decks(
         cid = point.corner_id
         deck = compose_deck(
             tb, pdk, point, style=style, point_params=point_params.get(cid),
-            seed=seeds.get(cid), dut_path=staged_dut, num_threads=num_threads,
+            seed=seeds.get(cid), design_path=staged_dut, num_threads=num_threads,
         )
         (deck_dir / f"{cid}.spice").write_text(deck)
         entries.append({
@@ -312,6 +335,7 @@ def run(
     point_params=None,
     lv_rail: float | None = None,
     seeds=None,
+    lv_rails: dict[float, float] | None = None,
     extra=None,
     notes=None,
     allow_toolchain_drift: bool = False,
@@ -319,13 +343,20 @@ def run(
     tb = load(SIM_DIR / experiment)
     if tb.experiment not in EXTRACTORS:
         raise CampaignError(f"{experiment}: no bench extractor registered")
+    design = dut_path(tb)
+    if LV_RAIL_PARAM in tb.params and tb.params[LV_RAIL_PARAM] != LV_RAIL_DEFAULT:
+        raise CampaignError(f"{experiment}: manifest 'params' must leave {LV_RAIL_PARAM} at {LV_RAIL_DEFAULT}")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
-    overrides = lv_rail_override(points, lv_rail)
+    overrides = lv_rail_override(tb, points, lv_rail, lv_rails)
     if overrides:
-        point_params = {**{point.corner_id: {} for point in points}, **(point_params or {})}
+        point_params = {**(point_params or {})}
         for cid, params in overrides.items():
             point_params[cid] = {**point_params.get(cid, {}), **params}
+    if lv_rails:
+        notes = [*(notes or []), "Opposing rail extremes: VDD is forced to "
+                 + ", ".join(f"{vdd33:g} V -> {vdd:g} V" for vdd33, vdd in sorted(lv_rails.items()))
+                 + " instead of the mandated pairing; listed separately from the 45-point grid."]
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
@@ -346,7 +377,6 @@ def run(
             raise CampaignError(f"--supersedes {supersedes!r} does not name a record of {experiment}")
 
     started = _dt.datetime.now(_dt.timezone.utc)
-    dut = dut_path(tb.experiment)
     git = git_provenance(REPO_ROOT)
     record_id = bundle = None
     if not no_write:
@@ -379,8 +409,8 @@ def run(
 
     # Archive and hash the staged input that the decks included. The live
     # design may have changed since submission.
-    archived_dut = bundle / dut.name
-    shutil.copyfile(deck_dir / dut.name, archived_dut)
+    archived_dut = bundle / design.name
+    shutil.copyfile(deck_dir / design.name, archived_dut)
     remote = report.get("environment") or {}
     extra = {
         **tb.evidence.extra,
@@ -388,7 +418,7 @@ def run(
         "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
-        "DUT netlist": f"design/{dut.name} sha256 {_sha256(archived_dut)}",
+        "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
     }
@@ -436,6 +466,8 @@ BINDING_GROUPS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     # RX-DIFF binds on the trip-point magnitude: the common mode and corner
     # that need the most differential to make either decision.
     "RX-DIFF": (("trip_hi_mv_max", "trip_lo_mv_max"), ("max",)),
+    # RX-SE: trip voltages in volts, output levels as a fraction of VDD.
+    "RX-SE": (("vt_", "rxlo_", "rxhi_", "rxse0_"), ("min", "max")),
 }
 
 
@@ -477,12 +509,12 @@ def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive
     grid = bundle.parent.parent.name if bundle.parent.name == EVIDENCE_DIR else ""
     source = grid if grid in EXTRACTORS else experiment
     tb = load(SIM_DIR / source)
-    dut = dut_path(source)
+    design = dut_path(tb)
     limits = LIMITS[source]
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
-                           (bundle / dut.name, dut.read_bytes())):
+                           (bundle / design.name, design.read_bytes())):
         if path.read_bytes() != expected:
             raise CampaignError(f"{path} differs from the current {source} fixture or DUT")
     points = build_points(tb, None, None, None)
@@ -509,19 +541,24 @@ def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive
 def negative_control(experiment: str, scale: float = 1.0, offset_mv: float = 0.0) -> dict[str, str]:
     """The DUT instance parameters of a negative control.
 
-    A TX bench multiplies the series termination (``scale`` known to
-    violate TX-Z); an RX bench adds an input-referred offset ``offset_mv``
-    in series with D- (known to move the trip point past 200 mV). The
-    controlled population must come back ``fail``.
+    The differential receiver adds an input-referred offset ``offset_mv`` in
+    series with D- (known to move the trip point past 200 mV). Every other
+    leaf multiplies its own control parameter by ``scale`` (series
+    termination, input NMOS width). The controlled population must come back
+    ``fail``.
     """
-    if experiment.startswith("rx-"):
+    tb = load(SIM_DIR / experiment)
+    if dut_path(tb) == RX_DIFF_DUT:
         return {"vos_mv": repr(float(offset_mv))}
-    return {"rser_scale": repr(scale)}
+    if offset_mv:
+        raise CampaignError(f"{experiment}: --offset-mv applies to the differential receiver only")
+    return {scale_param(tb): repr(scale)}
 
 
 def mismatch(
     experiment: str, config_path: Path, *, backend: str, no_write: bool = False, scale: float = 1.0,
     offset_mv: float = 0.0, label: str = "", binding_grid: Path | None = None,
+    supersedes: str = "", supersede_reason: str = "",
 ) -> int:
     """Monte-Carlo populations of ``config_path`` through the same gate.
 
@@ -530,15 +567,18 @@ def mismatch(
     ``campaign.json`` lists populations as ``label``, ``corner`` (the PVT
     corner whose mismatch twin is used), ``temp_c``, ``vdd33``, ``count``,
     ``first_seed`` and optional ``mm_en`` (0 forces nominal instances for the
-    parameter check). ``scale`` multiplies the series termination: the
-    negative control runs a population with a scale known to violate TX-Z
-    and must come back ``fail``.
+    parameter check). ``scale`` multiplies the leaf's negative-control
+    parameter (:func:`sg13g2.deck.scale_param`): the negative control runs a
+    population with a scale known to violate a row limit and must come back
+    ``fail``.
     """
     sg_corners.register_corners()
     config = json.loads(config_path.read_text())
     populations = [p for p in config["populations"] if not label or p["label"] == label]
     if not populations:
         raise CampaignError(f"unknown population label {label!r}")
+    if supersedes and (len(populations) != 1 or not supersede_reason.strip()):
+        raise CampaignError("--supersedes replaces one record: select one population with --label and give --supersede-reason")
     if binding_grid is not None and any("binding" in p for p in populations):
         resolve_bindings(populations, binding_grid, experiment)
     if any("corner" not in p for p in populations):
@@ -565,7 +605,9 @@ def mismatch(
         control = negative_control(experiment, scale, offset_mv)
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
-            subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid",
+            subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid"
+            + (f"; supersedes {supersedes}: {supersede_reason.strip()}" if supersedes else ""),
+            supersedes=supersedes,
             notes=[f"Population {tag}: corner {corner.name}, {temp:g} C, VDD33 {rail} V, VDD {sg_corners.lv_rail_v(rail)} V, "
                    f"seeds {first}..{first + count - 1}, mm_en {mm_en}, "
                    + ", ".join(f"{k} {v}" for k, v in control.items())],
@@ -574,6 +616,19 @@ def mismatch(
                    "Sample count": str(count), "mm_en": str(mm_en), **control},
         )
     return rc
+
+
+def _lv_rails(text: str | None) -> dict[float, float] | None:
+    """``"3.0:1.32,3.6:1.08"`` -> ``{3.0: 1.32, 3.6: 1.08}``."""
+    if not text:
+        return None
+    rails = {}
+    for part in text.split(","):
+        vdd33, _, vdd = part.partition(":")
+        if not vdd:
+            raise CampaignError(f"--lv-rails wants VDD33:VDD pairs, got {part!r}")
+        rails[float(vdd33)] = float(vdd)
+    return rails
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -585,6 +640,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--corners", default=None)
     p_run.add_argument("--temps", default=None)
     p_run.add_argument("--supplies", default=None)
+    p_run.add_argument("--lv-rails", default=None,
+                       help="opposing rail extremes: VDD33:VDD pairs, e.g. 3.0:1.32,3.6:1.08 (overrides the paired VDD)")
     p_run.add_argument("--no-write", action="store_true")
     p_run.add_argument("--subset-reason", default="")
     p_run.add_argument("--supersedes", default="")
@@ -595,18 +652,21 @@ def main(argv: list[str] | None = None) -> int:
         a.experiment, backend=a.backend, corner_names=parse_corner_list(a.corners) if a.corners else None,
         temps=_floats(a.temps), supplies=_floats(a.supplies), no_write=a.no_write,
         subset_reason=a.subset_reason, supersedes=a.supersedes, allow_toolchain_drift=a.allow_toolchain_drift,
-        lv_rail=a.lv_rail,
+        lv_rail=a.lv_rail, lv_rails=_lv_rails(a.lv_rails),
     ))
     p_mc = sub.add_parser("mismatch", help="seeded mismatch populations")
     p_mc.add_argument("experiment")
     p_mc.add_argument("--config", required=True)
     p_mc.add_argument("--backend", default="batch", choices=("batch", "local"))
     p_mc.add_argument("--no-write", action="store_true")
-    p_mc.add_argument("--scale", type=float, default=1.0, help="negative control: multiplies the series termination")
-    p_mc.add_argument("--offset-mv", type=float, default=0.0, help="negative control: input-referred offset in mV in series with D-")
+    p_mc.add_argument("--scale", type=float, default=1.0,
+                      help="negative control: multiplies the leaf's control parameter (series termination, input NMOS width)")
+    p_mc.add_argument("--offset-mv", type=float, default=0.0, help="negative control (rx-diff): input-referred offset in mV in series with D-")
     p_mc.add_argument("--label", default="", help="run only the population with this label")
-    p_mc.add_argument("--binding-grid", type=Path, help="completed tx-line-drive corners/<record-id> bundle")
-    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid))
+    p_mc.add_argument("--binding-grid", type=Path, help="completed corners/<record-id> bundle of this bench's 45-point grid")
+    p_mc.add_argument("--supersedes", default="", help="record id this population replaces (needs --label)")
+    p_mc.add_argument("--supersede-reason", default="")
+    p_mc.set_defaults(func=lambda a: mismatch(a.experiment, Path(a.config), backend=a.backend, no_write=a.no_write, scale=a.scale, offset_mv=a.offset_mv, label=a.label, binding_grid=a.binding_grid, supersedes=a.supersedes, supersede_reason=a.supersede_reason))
     args = parser.parse_args(argv)
     try:
         return args.func(args)

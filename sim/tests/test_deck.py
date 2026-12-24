@@ -12,15 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import Corner, PvtPoint
 from harness.pdk import Pdk
-from harness.testbench import Testbench, _logical_lines, load
+from harness.testbench import Testbench, _logical_lines
 from sg13g2 import campaign
 from sg13g2.benches import LIMITS
-from sg13g2.deck import compose_deck
+from sg13g2.deck import compose_deck, load
 
 PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
           model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
 POINT = PvtPoint(Corner("tt", ("mos_tt", "mos_tt", "res_typ")), 25.0, 3.3)
-DUT = Path(__file__).resolve().parents[2] / "design" / "usb2_fs_tx.spice"
+DESIGNS = Path(__file__).resolve().parents[2] / "design"
 
 
 def control_commands(deck: str) -> list[str]:
@@ -94,10 +94,11 @@ class ComposeDeckTests(unittest.TestCase):
 
 class DutNetlistTests(unittest.TestCase):
     def test_every_subcircuit_parameter_is_used_inside_its_subcircuit(self):
-        for path, names in ((DUT, ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
-                            (campaign.dut_path("rx-diff"), ["usb2_fs_rx", "usb2_fs_rx_lvlshev"])):
-            with self.subTest(dut=path.name):
-                self.check_parameters(path, names)
+        for design, names in (("usb2_fs_tx.spice", ["usb2_fs_tx", "usb2_fs_lvlshev", "usb2_fs_tx_slewstage"]),
+                              ("usb2_fs_rx.spice", ["usb2_fs_rx", "usb2_fs_rx_lvlshev"]),
+                              ("usb2_fs_rx_se.spice", ["usb2_fs_rx_se", "usb2_fs_rx_se_chan"])):
+            with self.subTest(design=design):
+                self.check_parameters(DESIGNS / design, names)
 
     def check_parameters(self, path: Path, names: list[str]) -> None:
         blocks, current = [], None
