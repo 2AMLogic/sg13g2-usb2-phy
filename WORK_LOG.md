@@ -12,6 +12,8 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-24
 
+- **PR #50**: rpu: run the no-single-code control on the production die gate
+- **Issue #44** (closed): Remove test-only single_code_verdict and run the spec's no-single-code control on the production die gate
 - **PR #46**: rx: RX-DIFF mismatch populations, negative control and opposing-rail records; grade an unanswered delay step
 - **PR #47**: campaign: state the resistor model in every record again
 - **Issue #5** (closed): Design and characterize the SG13G2 wide-common-mode differential USB receiver
