@@ -1,0 +1,22 @@
+{
+  "backend": "local",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "probe",
+      "deck": "../probe.spice",
+      "outputs": [],
+      "timeout_s": 300
+    }
+  ],
+  "options": {
+    "max_workers": 1,
+    "timeout_s": 300,
+    "threads_per_worker": 1
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}
