@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import EXTRACTORS, LIMITS, OUTPUTS
+from sg13g2.deck import strip_resistor_centring
 from sg13g2.parameter_check import perturbation, spice_lines, verify_outputs
 
 #: Largest difference accepted between the PVT unit and the mismatch-disabled
@@ -138,7 +139,7 @@ def validate_inputs(pvt: Path, check: Path) -> tuple[dict, dict, dict]:
     differences = [name for name in shared if disabled[name] != reference[name]]
     if differences:
         raise ValueError(f"{check}: {', '.join(differences)} differ from the PVT unit")
-    controls = [line for line in spice_lines((check.parent / (check.name + ".spice")).read_text())
+    controls = [line for line in strip_resistor_centring(spice_lines((check.parent / (check.name + ".spice")).read_text()))
                 if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]
     if controls != [line for line in spice_lines((pvt.parent / (pvt.name + ".spice")).read_text())
                     if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]:

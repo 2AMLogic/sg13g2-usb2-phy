@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_LIMITS, LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
 from sg13g2.corners import FAMILY_LIBS
-from sg13g2.deck import DUT_NETLIST
+from sg13g2.deck import DUT_NETLIST, strip_resistor_centring
 from sg13g2.extract import level, read_wrdata, slope_ohms
 from harness.runner import parse_measurements
 
@@ -160,6 +160,8 @@ def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
     tx_fixture = [line for line in fixture if bench != "tx-param-check"
                   or line.split()[0].upper() not in ("XREF", "RREF")]
     controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
+    if role != "PVT":
+        controls = strip_resistor_centring(controls)
     if seed is not None:
         i = controls.index(f"setseed {seed}")
         if controls[i + 1:i + 2] != ["reset"]:

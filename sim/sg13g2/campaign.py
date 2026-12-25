@@ -67,7 +67,7 @@ from sg13g2 import corners as sg_corners
 from sg13g2.benches import (EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, RX_DELAY_METRICS, evaluate,
                             extract_rpu_cal)
 from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
-                         scale_param)
+                         resistor_instances, scale_param)
 from sg13g2.pdk import find_sg13g2_pdk
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX, die_verdict
 
@@ -140,6 +140,16 @@ def resistor_model_note(pdk) -> str:
                      for device in ("rppd", "rhigh"))
     return (f"{rows} ohm/sq at {' / '.join(sg_corners.RES_SECTIONS)}, read from {library} of "
             f"{pdk.variant} {pdk.version} (sha256 {_sha256(path)})")
+
+
+def resistor_centring_note(points, design: Path, fixture: Path) -> dict[str, str]:
+    """A record's statement of its mismatch resistor centring (DR-0006);
+    nothing for a run on the plain sections."""
+    if not any(section.endswith("_mismatch") for point in points for section in point.corner.sections):
+        return {}
+    count = len(resistor_instances(design.read_text(), fixture.read_text()))
+    return {"Resistor centring": f"local-mismatch counts re-centred (drawn - 1) on {count} "
+                                 f"resistor instance(s), DR-0006"}
 
 
 def build_points(
@@ -473,6 +483,7 @@ def execute(
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
         "Resistor model": resistor_model_note(pdk),
+        **resistor_centring_note(points, archived_dut, work_root / "frozen" / tb.netlist.name),
         "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),
