@@ -7,9 +7,10 @@ design uses yet) is biased at 0.1 V, standalone, on each resistor section:
 ``off``      ``res_*_mismatch``, ``mm_ok = 0``, re-centred: must equal plain;
 ``shipped``  the same without re-centring: must *not* equal plain, which shows
              that ``off`` would fail if the one-sigma offset remained;
-``draws``    ``res_typ_mismatch``, ``mm_ok = 1``, re-centred, one deck per
-             seed: the counts in effect must be centred on zero with unit
-             spread, differ between seeds and repeat for the same seed.
+``draws``    ``res_typ_mismatch``, ``mm_ok = 1``, re-centred, one deck that
+             loops ``setseed`` / ``reset`` over the seeds: the counts in
+             effect must be centred on zero with unit spread, differ between
+             seeds and repeat for the same seed.
 
 The re-centring lines are the ones ``compose_deck`` writes into the benches'
 decks. Run from ``sim/``: ``python3 -m sg13g2.resistor_probe``.
@@ -62,22 +63,31 @@ def geometries() -> list[tuple[str, str, str, str]]:
     return [("; ".join(users), *key) for key, users in found.items()]
 
 
-def deck(pdk, devices, section: str, *, mm_ok: int, centre: bool, seed: int | None = None) -> str:
+def deck(pdk, devices, section: str, *, mm_ok: int, centre: bool, seeds: tuple[int, ...] = ()) -> str:
+    """One deck: a single operating point, or with ``seeds`` one per seed,
+    each announced by a ``seed <n>`` line."""
     cards = [f"Xr{i} a{i} 0 0 {cell} w={w} l={l} m=1 mm_ok={mm_ok}\nV{i} a{i} 0 {BIAS_V}"
              for i, (_, cell, w, l) in enumerate(devices)]
     lines = [f"* resistor centring probe, {section}, mm_ok={mm_ok}, centred={centre} -- GENERATED",
              f'.lib "$PDK_ROOT/{pdk.variant}/{MODELS_DIR}/cornerRES.lib" {section}',
              *cards, ".temp 25", ".control", "set numdgt=12", "set noaskquit", *osdi_lines(variant=pdk.variant)]
-    if seed is not None:
-        lines += [f"setseed {seed}", "reset"]
-    if centre:
-        lines += resistor_centring_lines("\n".join(cards))
-    lines.append("op")
+    point = resistor_centring_lines("\n".join(cards)) if centre else []
+    point.append("op")
     for i in range(len(devices)):
-        lines.append(f"print i(v{i})")
+        point.append(f"print i(v{i})")
         if section.endswith("_mismatch"):
-            lines += [f"print @n.xr{i}.nr1[nsmm_{what}]" for what in COUNTS]
+            point += [f"print @n.xr{i}.nr1[nsmm_{what}]" for what in COUNTS]
+    for seed in seeds:
+        lines += [f"echo seed {seed}", f"setseed {seed}", "reset", *point]
+    if not seeds:
+        lines += point
     return "\n".join([*lines, ".endc", ".end", ""])
+
+
+def seed_blocks(stdout: str) -> list[tuple[int, str]]:
+    """``(seed, output)`` per ``seed <n>`` announcement, in run order."""
+    parts = re.split(r"^seed (\d+)\s*$", stdout, flags=re.M)
+    return [(int(seed), text) for seed, text in zip(parts[1::2], parts[2::2])]
 
 
 def parse(stdout: str, n: int, *, counts: bool) -> tuple[list[float], list[tuple[float, ...]]]:
@@ -128,9 +138,9 @@ def main(argv: list[str] | None = None) -> int:
         units[f"{section}_plain"] = deck(pdk, devices, section, mm_ok=1, centre=False)
         units[f"{section}_off"] = deck(pdk, devices, f"{section}_mismatch", mm_ok=0, centre=True)
         units[f"{section}_shipped"] = deck(pdk, devices, f"{section}_mismatch", mm_ok=0, centre=False)
-    for seed in range(1, SEEDS + 1):
-        units[f"seed{seed}"] = deck(pdk, devices, "res_typ_mismatch", mm_ok=1, centre=True, seed=seed)
-    units["repeat1"] = units["seed1"]
+    # Seed 1 runs again at the end to show that a seed repeats its draws.
+    drawn_seeds = (*range(1, SEEDS + 1), 1)
+    units["draws"] = deck(pdk, devices, "res_typ_mismatch", mm_ok=1, centre=True, seeds=drawn_seeds)
 
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(REPO_ROOT)
@@ -151,16 +161,24 @@ def main(argv: list[str] | None = None) -> int:
     ohms, counts = {}, {}
     status = {unit["id"]: unit.get("status") for unit in report.get("units") or []}
     for name, text in units.items():
-        stdout = (work / "units" / name / "stdout.bin").read_text(errors="replace")
         if status.get(name) != "pass":
             raise SystemExit(f"unit {name} status {status.get(name)!r}; no record written")
-        ohms[name], counts[name] = parse(stdout, len(devices), counts="_mismatch" in text)
+        stdout = (work / "units" / name / "stdout.bin").read_text(errors="replace")
+        if name != "draws":
+            ohms[name], counts[name] = parse(stdout, len(devices), counts="_mismatch" in text)
+            continue
+        blocks = seed_blocks(stdout)
+        if tuple(seed for seed, _ in blocks) != drawn_seeds:
+            raise SystemExit("the draws deck did not run every seed; no record written")
+        for index, (seed, block) in enumerate(blocks):
+            key = "repeat1" if index == SEEDS else f"seed{seed}"
+            ohms[key], counts[key] = parse(block, len(devices), counts=True)
     failures, stats = grade(ohms, counts)
 
     with (bundle / "values.csv").open("w", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["unit", "device", "cell", "w", "l", "ohm", *(f"nsmm_{what}" for what in COUNTS)])
-        for name in units:
+        for name in ohms:
             for i, (_, cell, w, l) in enumerate(devices):
                 writer.writerow([name, i, cell, w, l, repr(ohms[name][i]),
                                  *(map(repr, counts[name][i]) if counts[name] else ("", "", ""))])
@@ -197,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         "- every device differs between all seeds; seed 1 run twice is identical"
         if not failures else "- see failures", "",
         *(["## Failures", "", *(f"- {line}" for line in failures), ""] if failures else []),
-        f"All {len(units)} units' values: corners/{record_id}/values.csv. OSDI: {', '.join(OSDI_LIBS)}.",
+        f"All {len(units)} decks' values, one row per deck or seed: corners/{record_id}/values.csv. OSDI: {', '.join(OSDI_LIBS)}.",
         "Replay: `python3 -m sg13g2.resistor_probe` from `sim/`.", "",
     ])
     records = EXPERIMENT_DIR / "records"
