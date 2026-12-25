@@ -98,6 +98,9 @@ sampling architecture":
 `sample_dp` and `sample_dm` carry the falling-edge pair for checking each
 decoded bit. The live rising-edge pair supplies `LineState` and the framer's
 SE0 timer. EOP completes on J after three or more consecutive SE0 samples.
+J may be up to four samples (one bit time) later than the first sample after
+the SE0 run, so that an `rx_diff` which rises after `rx_dp` does not lose the
+EOP ([DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md)).
 
 The top counts idle J on the synchronized single-ended inputs, which remain
 available during suspend. A TX transfer on the idle timeout edge keeps the
@@ -190,9 +193,7 @@ checker with `--siblings-root`, and update the commit in this page.
   [receiver-output skew bench](../verification/README.md#receiver-output-skew-bench)
   records the largest skew that decodes. It falls short of the estimated range
   at the clock and jitter extremes
-  ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)), and `rx_diff` rising after `rx_dp` can
-  lose the EOP
-  ([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)).
+  ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
 - **Attach port.** IF-CTRL conditions `rpu_en` on an integrator request that
   the pin table does not list; `attach_req` is the provisional name and an
   open interface question of issue #31.
