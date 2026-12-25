@@ -693,7 +693,10 @@ into the 15 kΩ host pull-down.
 
 - The mismatch populations of the "Mismatch" paragraph (400 seeds at TT /
   25 °C / nominal and 400 at the binding corner, with calibration per seed)
-  are not run yet; row ATTACH stays unmet until they are. The `rppd`
+  are not run yet; row ATTACH stays unmet until they are (#52). The flow is
+  in place ([`sim/rpu-mismatch`](../sim/rpu-mismatch/README.md)); the fleet
+  had no capacity to run it. The PDK's `rppd` mismatch draws are centred one
+  standard deviation high (#60). The `rppd`
   mismatch model draws `rsh` independently per instance (`smm_rsh` 1.5 %),
   so the binary ratios of the trim branches move by about ±1 % per die;
   monotonicity needs the MSB branch within 3.2 % of the sum of the lower

@@ -38,3 +38,10 @@ the three counts to 0 on every `rppd` instance, which is the model's nominal
 point, and records the as-shipped `mm_en=0` run beside it. The populations run
 the PDK model unmodified, so their resistors are centred one standard
 deviation high; the per-seed calibration absorbs part of that shift.
+
+## Recorded results
+
+None yet. On 2026-12-25 the batch fleet refused every launch
+(`batch_no_capacity` / `batch_concurrency_cap`, shared budget held by launch
+reservations). Run the three commands above, in that order, when it has
+capacity; row ATTACH stays unmet until then.
