@@ -38,7 +38,7 @@ In ngspice, `gauss` takes a relative variation, so `gauss(0, 1, 1)` would not be
 - **Mechanism.** `sim/sg13g2/deck.py` (`compose_deck`) finds every resistor instance in the design and testbench netlists and writes one `alter` per count, after `setseed` / `reset`, on any deck with a `*_mismatch` section. There is no per-bench switch. A new `reset` in a bench's analysis block would redraw and undo it.
 - **Parameter check.** Run with the re-centred decks. The parameter-check scripts ignore exactly these `alter` lines when they compare a mismatch deck with a plain one.
 - **Future populations.** All are re-centred, and each record states it ("Resistor centring"). Work in progress on the pull-up population ([issue #52](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/52)) that pins `nsmm_*` to 0 for its parameter check stays consistent; its populations become re-centred when it takes this change, and it should not describe them as run as shipped.
-- **Evidence for the mechanism.** `sim/res-centring/` (`python3 -m sg13g2.resistor_probe`): every resistor geometry the designs use, plus one `rsil` (no design instantiates it), on all three resistor sections, with the uncentred deck as the control that must differ.
+- **Evidence for the mechanism.** `sim/res-centring/` (`python3 -m sg13g2.resistor_probe`): one deck on `res_typ_mismatch` with every resistor geometry the designs use, plus one `rsil` (no design instantiates it). The plain model is the same subcircuit with `sw_mman` altered to 0 (the run checks that the two PDK libraries differ in nothing else), and the uncentred resistor is the control that must differ. The counts do not depend on the resistor section; `res_bcs` and `res_wcs` were not probed.
 
 ## Existing records
 

@@ -87,9 +87,7 @@ class DesignTests(unittest.TestCase):
 class ProbeGradeTests(unittest.TestCase):
     def units(self, offset: float):
         ohms, counts = {}, {}
-        for section in ("res_bcs", "res_typ", "res_wcs"):
-            ohms.update({f"{section}_plain": [100.0], f"{section}_off": [100.0 + offset],
-                         f"{section}_shipped": [101.0]})
+        ohms.update({"res_typ_plain": [100.0], "res_typ_off": [100.0 + offset], "res_typ_shipped": [101.0]})
         for seed in range(1, resistor_probe.SEEDS + 1):
             sign = 1.0 if seed % 2 else -1.0
             ohms[f"seed{seed}"] = [100.0 + seed * 1e-3]
