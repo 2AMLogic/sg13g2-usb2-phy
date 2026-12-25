@@ -86,6 +86,21 @@ fields and the supported keys. A block that deliberately extends the loader
 passes ``load(dir, extra_keys=("my_key",))``; otherwise put block data in
 ``evidence``.
 
+INHERITANCE (:data:`EXTENDS_KEY`): a manifest that differs from another
+bench's in a few keys -- a twin that must be driven and graded by exactly
+the same stimulus and limits -- states only those keys and names the
+other manifest in ``extends``, as a path relative to its own directory.
+:func:`load` reads that source (which may itself extend another; a cycle
+is refused), merges the declaring manifest over it object by object -- the
+declaring value wins, an array or scalar replaces the source's whole value
+-- and takes the *merged* JSON, serialized deterministically and without
+``extends``, as the captured manifest bytes
+(:attr:`Testbench.manifest_bytes`). A frozen copy is therefore
+self-contained and reloads without the source, and its ``manifest_sha256``
+is that of the merged bytes. Each manifest in the chain is decoded and
+key-checked on its own, so a misspelt field is reported where it is
+written; the remaining validation runs on the merged result.
+
 Booleans, strings, null, NaN and +/-Infinity are rejected; JSON ``NaN`` /
 ``Infinity`` constants are refused when the manifest is parsed. So is an
 object that declares the same key twice -- at the top level, in a
@@ -202,6 +217,12 @@ CHECK_KEYS = (
     "description",
 )
 
+#: Top-level key by which a manifest derives from another: the source
+#: manifest's path, relative to the declaring manifest's directory. The
+#: declaring manifest's keys are merged over the source's (see the module
+#: docstring) and the key itself never reaches the captured bytes.
+EXTENDS_KEY = "extends"
+
 #: Every top-level key a ``tb.json`` manifest may carry. Anything else is a
 #: typo (``temperaturs_c``, ``chekcs``, ``corner``) that would otherwise fall
 #: back to a default silently, so :func:`load` rejects it before freezing
@@ -210,6 +231,7 @@ CHECK_KEYS = (
 #: block whose loader intentionally reads more top-level keys passes them as
 #: ``load(..., extra_keys=(...))`` (or wraps ``load`` with a fixed set).
 MANIFEST_KEYS = (
+    "extends",
     "name",
     "netlist",
     "description",
@@ -462,8 +484,9 @@ class Testbench:
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated (product#229). Every hash, snapshot and frozen
     #: copy derives from these, never from a later read of the live files.
-    #: ``None`` only for a hand-built Testbench, which falls back to reading
-    #: the live file.
+    #: For a manifest that ``extends`` another these are the serialized
+    #: merged bytes, not the file's own. ``None`` only for a hand-built
+    #: Testbench, which falls back to reading the live file.
     manifest_bytes: bytes | None = field(default=None, repr=False, compare=False)
     netlist_bytes: bytes | None = field(default=None, repr=False, compare=False)
     #: Run-owned immutable copies written by :func:`freeze`; ``None`` until
@@ -726,11 +749,75 @@ def _check_manifest_keys(manifest: dict, path: Path, extra_keys: tuple[str, ...]
         )
 
 
+def _read_manifest(path: Path, extra_keys: tuple[str, ...]) -> tuple[dict, bytes]:
+    """The JSON object in ``path``, strictly decoded and key-checked, with its bytes."""
+    data = path.read_bytes()
+    try:
+        manifest = json.loads(
+            data.decode("utf-8"),
+            parse_constant=_reject_constant,
+            object_pairs_hook=no_duplicate_keys,
+        )
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{path}: manifest must be a JSON object")
+    _check_manifest_keys(manifest, path, extra_keys)
+    return manifest, data
+
+
+def _merge_manifest(base: dict, over: dict) -> dict:
+    """``over`` merged onto ``base``: object values merge key by key with
+    ``over`` winning, and any other value (array, string, number, null)
+    replaces the base's whole value."""
+    merged = dict(base)
+    for key, value in over.items():
+        inherited = merged.get(key)
+        merged[key] = (
+            _merge_manifest(inherited, value)
+            if isinstance(inherited, dict) and isinstance(value, dict) else value
+        )
+    return merged
+
+
+def _resolve_manifest(path: Path, extra_keys: tuple[str, ...],
+                      chain: tuple[Path, ...]) -> tuple[dict, bytes]:
+    """The manifest at ``path`` with every manifest it :data:`extends` merged
+    under it, and the bytes captured for it.
+
+    ``chain`` holds the manifests being resolved, ``path`` last; a source
+    already in it is a cycle. A manifest that extends nothing is captured
+    as its own file bytes; one that does is captured as the merged JSON.
+    """
+    manifest, data = _read_manifest(path, extra_keys)
+    if EXTENDS_KEY not in manifest:
+        return manifest, data
+    declared = manifest[EXTENDS_KEY]
+    if not isinstance(declared, str) or not declared.strip():
+        raise ValueError(
+            f"{path}: {EXTENDS_KEY!r} must be a non-blank path to a source manifest, "
+            f"relative to {path.parent}"
+        )
+    source = (path.parent / declared).resolve()
+    if source in chain:
+        raise ValueError(
+            f"{path}: {EXTENDS_KEY!r} cycle: "
+            + " -> ".join(str(member) for member in (*chain, source))
+        )
+    if not source.is_file():
+        raise FileNotFoundError(f"{path}: {EXTENDS_KEY!r} names no manifest: {source}")
+    base, _ = _resolve_manifest(source, extra_keys, (*chain, source))
+    merged = _merge_manifest(base, {key: value for key, value in manifest.items() if key != EXTENDS_KEY})
+    return merged, (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     """Load a testbench manifest into a :class:`Testbench`.
 
     Unknown top-level manifest keys are rejected; ``extra_keys`` lets a block
-    that intentionally extends the loader add to the allowed set.
+    that intentionally extends the loader add to the allowed set. A manifest
+    that :data:`extends` another is loaded as the chain merged into one
+    (see the module docstring).
 
     Accepts the experiment directory (``sim/<slug>/``), its ``testbench/``
     subdirectory, or the ``tb.json`` path itself.
@@ -747,18 +834,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     # Capture once (product#229): parsing, validation, hashes, the frozen copy
     # and the snapshot all use these bytes, so a concurrent edit of the live
     # files cannot make them disagree.
-    manifest_bytes = manifest_path.read_bytes()
-    try:
-        manifest = json.loads(
-            manifest_bytes.decode("utf-8"),
-            parse_constant=_reject_constant,
-            object_pairs_hook=no_duplicate_keys,
-        )
-    except ValueError as exc:
-        raise ValueError(f"{manifest_path}: {exc}") from exc
-    if not isinstance(manifest, dict):
-        raise ValueError(f"{manifest_path}: manifest must be a JSON object")
-    _check_manifest_keys(manifest, manifest_path, tuple(extra_keys))
+    manifest, manifest_bytes = _resolve_manifest(manifest_path, tuple(extra_keys), (manifest_path,))
     nominal_supply_v, supply_tolerance, temperatures_c = _pvt_axes(manifest, manifest_path)
     params = _manifest_params(manifest, manifest_path)
     analyses = _manifest_string_array(manifest, manifest_path, "analyses", ("op",), False)

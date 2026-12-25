@@ -16,9 +16,15 @@ corner-matched mismatch sections (`mos_*_mismatch` for both MOS families,
 
 The stimulus is one file: `testbench/tb_line_drive.spice` is a
 repository-relative symlink to `../../tx-line-drive/testbench/tb_line_drive.spice`,
-so this bench cannot drift from the `tx-line-drive` fixture. The harness reads
-the fragment's bytes, and a run's frozen copy and staged deck directory hold
-ordinary files, so nothing sent to the fleet depends on the link.
+so this bench cannot drift from the `tx-line-drive` fixture. The manifest is
+the other half of that: `testbench/tb.json` `extends`
+`../../tx-line-drive/testbench/tb.json` and states only this bench's name,
+description, claim and seeding note, so the analyses, measures, limits and
+fixture notes are the line-drive manifest's own and a change there reaches
+this bench without an edit here. The harness reads the fragment's bytes and
+captures the merged manifest, so a run's frozen copy and staged deck
+directory hold ordinary, self-contained files and nothing sent to the fleet
+depends on the link or on the source manifest.
 
 Grid `20261220-040132-1c2a9a2` measured the two rise/fall ratio extrema
 at 1.26130 and 0.869437. Its mixed DC loads prevent binding TX-DC or TX-Z.
