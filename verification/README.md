@@ -32,11 +32,11 @@ and the rate, jitter, duty-cycle, turnaround and reset regression is the
 
 ## cocotb regressions
 
-Three cocotb benches run the same integrated top under Icarus Verilog
+Four cocotb benches run the same integrated top under Icarus Verilog
 through cocotb 2.0.1. The first two are adapted from the GF180 benches at the
 commit pinned in [`reuse.lock.json`](../reuse.lock.json); the adaptation is
 recorded in [DR-0004](../spec/decision-records/DR-0004-cocotb-bench-adaptation.md).
-The third is local to this repository.
+The other two are local to this repository.
 
 | File | What it is |
 |---|---|
@@ -44,6 +44,7 @@ The third is local to this repository.
 | `test_usb_rx_clock_tolerance.py` | An independently timed host at 11.970, 12.000 and 12.030 Mb/s, eight start phases, three payload patterns and three lengths, scored on transferred bytes, the RX handshake and packet status |
 | `usb_bit_model.py` | The bit-level golden model (NRZI, stuffing), vendored unmodified from GF180 |
 | `cocotb_helpers.py` | The shared 48 MHz clock, reset and receiver-input helpers |
+| `test_usb_rx_skew.py` | The receive path with a separate rise and fall delay on each of `rx_diff`, `rx_dp` and `rx_dm`: packet reception from idle, EOP, back-to-back packets, bus reset and resume. See the [receiver-output skew bench](#receiver-output-skew-bench) |
 | `test_usb_protocol_limits.py` | The protocol limits the other benches hold fixed: the DUT clock at 47.88, 48.00 and 48.12 MHz with 45% and 55% high times, crossed with the three host rates and wire jitter at the Table 7-9 limits; the response turnaround with the earliest and latest controller offer; the minimum gap between the PHY's own packets; and bus reset during a transmission. Each test names the specification rows it checks |
 
 ### Running them
@@ -67,7 +68,7 @@ PATH="$PWD/.venv/bin:$PATH" make -C verification cocotb
 command on every pull request. Each module builds into
 `build/cocotb-<module>/`, writes `build/results-<module>.xml` and fails the
 make on any failed test. `make -C verification` runs the smoke bench and all
-three modules.
+four modules.
 
 ### The cases
 
@@ -116,8 +117,8 @@ pass and a failure respectively.
 The matrix requires all 216 cases to pass at the nominal 48 MHz DUT
 reference (20834 ps period). The [protocol-limits bench](#protocol-limits-bench)
 crosses the independent DUT clock extremes with the host rates, wire jitter
-and duty cycle; IF-CLK period-jitter sequences, receiver delay and skew
-remain open under the [target specification](../spec/target-spec.md#qualification-and-evidence).
+and duty cycle, and the [receiver-output skew bench](#receiver-output-skew-bench)
+adds receiver delay and skew; IF-CLK period-jitter sequences remain open under the [target specification](../spec/target-spec.md#qualification-and-evidence).
 
 ### Protocol-limits bench
 
@@ -160,6 +161,92 @@ and a test records the periods the simulator ran.
 `USB_RXTOL_OUT=<path>` writes the complete result matrix as JSON, including
 the host rate measured from the scheduled timestamps and each SYNC start
 phase relative to the DUT clock.
+
+### Receiver-output skew bench
+
+`test_usb_rx_skew.py` (issue #53; IF-RX, "check digital decoding with skewed
+outputs") gives each of `rx_diff`, `rx_dp` and `rx_dm` its own rise and fall
+transport delay from the ideal pad transition. A **corner** of skew `s` sets
+each of the six delays to 0 or `s` (64 cases). A **shape** delays one
+output's rise, fall or both edges against the rest, leading or lagging (18
+cases). Received bytes, one uninterrupted `RxActive`, no `RxError`, no
+`bus_reset`, and completion 0 to 6 `Tmax` after the EOP SE0→J are required.
+A delay common to all six is not skew and is taken out of the completion
+time; at the pads it adds one for one.
+
+A differential receiver's output while both lines are low is undefined, so
+the bench runs it as a parameter: `rx_diff` 0, 1 or held during SE0.
+
+#### Skew range the decoder should cover: 26 ns
+
+This is an estimate from linear edges, not a measured skew between outputs.
+
+| Term | Basis | ns |
+|---|---|---:|
+| Differential receiver delay | 3.34–8.35 ns: [`20261224-140820-35c1768`](../sim/rx-diff/records/20261224-140820-35c1768.md) (45 points, schematic level, ±200 mV step, 1.65 V common mode; status `fail` on pad stress only), [`…181143-6b6cfd8`](../sim/rx-diff/records/20261224-181143-6b6cfd8.md) and [`…181415-8673dc7`](../sim/rx-diff/records/20261224-181415-8673dc7.md) (opposing rails) | ≤ 8.35 |
+| Single-ended receiver delay | 0.68–1.36 ns at nominal TT/25 °C/3.3 V only: [`20261224-162205-9059168`](../sim/rx-se/records/20261224-162205-9059168.md). **Margin:** 0–4 ns assumed, for the unrecorded grid (issue #51) | 0 to 4 |
+| Threshold crossing on a pad edge | RX-SE thresholds anywhere in 0.8–2.0 V against a 1.3–2.0 V crossover (TX-EDGE): up to 1.2 V, on the slowest 20 ns 10–90% edge of a 2.8 V swing (0.112 V/ns) | ≤ 10.7 |
+| `rx_diff` against `rx_dp`/`rx_dm` | 8.35 + 10.7 | 19.1 |
+| `rx_dp` against `rx_dm` | threshold 10.7, plus D+/D− edges offset to move the crossover from 1.4 V to 2.0 V, 10.7, plus single-ended delay mismatch 4 | 25.4 |
+
+Rounded up, 26 ns. The margin over the records' different fixtures and input
+edges is the 4 ns single-ended allowance and the worst-case stacking of the
+terms.
+
+#### Largest passing skew
+
+"Largest passing" means every smaller value on the 1 ns sweep also passes.
+Values between steps and delays other than 0 or `s` in a corner were not
+run. All figures are for this RTL at the digital boundary.
+
+| Sweep (1 ns step, `rx_diff` 1 during SE0) | Clock, rate, jitter, duty | Cases per value | Largest passing |
+|---|---|---:|---:|
+| All 64 corners (every output, rise and fall) | 48.00 MHz, 12.000 Mb/s, none, 50%; 8 start phases, 2 payloads | 1,024 | **31 ns** |
+| All 64 corners | every combination of 47.88/48.00/48.12 MHz, 11.970/12.000/12.030 Mb/s, the six jitter patterns of the protocol-limits bench and 45%/55% high (108 cells); 2 start phases per cell and corner, rotating over 8 | 13,824 | **9 ns** |
+
+The two payloads are 4 bytes with a stuffed run, one ending on K and one on J
+before the EOP. At 32 ns (nominal) SYNC is not recognized. The first extreme
+failure at 10 ns is `multiple_rx_active_intervals` at 48.12 MHz, 45% high,
+11.970 Mb/s, `consec-`.
+
+Per output and edge direction, over the same 108 extreme cells (216 cases per
+value):
+
+| Delayed against the rest | both edges lag / lead | rise lags / leads | fall lags / leads |
+|---|---:|---:|---:|
+| `rx_diff` | 11 / 43 ns | 11 / 10 ns | 10 / 11 ns |
+| `rx_dp` | 10 / 10 ns | 11 / 10 ns | 10 / 11 ns |
+| `rx_dm` | 10 / 10 ns | 10 / 11 ns | 11 / 10 ns |
+
+`rx_diff` leading on both edges ends at the 6 `Tmax` completion bound.
+
+**Against the 26 ns range:** met at the nominal clock and not met at the
+extremes ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
+Separately, `rx_diff` rising after `rx_dp` with `rx_diff` low or held during
+SE0 loses the EOP at any swept skew
+([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)): the
+largest passing value for that pairing is below 1 ns.
+
+#### What else runs
+
+- Back-to-back packets two bit times apart; bus reset (SE0 bracketing
+  2.5 µs by the skew, and a reset in the middle of a packet) and resume (K,
+  low-speed EOP, packet), over the 64 corners of 26 ns at the nominal clock,
+  with `rx_diff` 1 during SE0 wherever a packet's EOP is exposed to issue
+  #56. Suspend is entered by advancing the idle counter.
+- The `rx_dp`/`rx_dm` corners put an SE0 or SE1 of the full skew on J/K
+  transitions: no false reset, end of packet or error up to the limits above.
+- Negative control: `rx_dp` against `rx_dm` by 100 ns (over one 83.3 ns bit)
+  fails in both directions; 100 ns on all three outputs passes.
+
+The default run checks the recorded limits and failures on a reduced set of
+extreme cells (16 of 108). `USB_SKEW_GRID=full` repeats the sweeps that
+produced the figures; `USB_SKEW_PART=nominal,extreme,shapes` selects among
+them and `USB_SKEW_OUT=<path>` writes JSON. They take hours.
+
+Not modelled: receiver behaviour beyond the six delays, delays that vary with
+input slope or time, the differential receiver's restart after suspend,
+IF-CLK period-jitter sequences, pads and connector.
 
 ### Recorded runs
 
@@ -277,3 +364,12 @@ packets are proposals of the issue #31 pull request awaiting review, since the s
 gives no number for either. The place-and-route record under
 [`flow/`](../flow/README.md) predates these RTL changes and has not been
 repeated on them.
+
+**2026-12-25, issue #53: receiver-output skew.** Icarus 13.0 and cocotb 2.0.1
+on the builder host, RTL unchanged from `0f2c92b`. The
+`USB_SKEW_GRID=full` sweeps produced the figures in the
+[receiver-output skew bench](#receiver-output-skew-bench). They ran as
+separate processes: the extreme corner sweep was split at 6 ns
+(`USB_SKEW_FROM_NS`), and the shapes in two batches. With `rx_diff` 0 during
+SE0, the corners where `rx_diff` rises after `rx_dp` fail at 1 ns and at
+26 ns and all others pass at both (nominal clock, 8 phases).
