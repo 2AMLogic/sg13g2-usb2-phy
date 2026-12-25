@@ -56,7 +56,7 @@ def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -
 #: value; rpu-cal derives the resistance at code 0 from its waveforms.
 REPORT_ONLY = {
     "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max",
-    "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms",
+    "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms", "rpu-mismatch": "r_eff_ohms",
 }
 
 

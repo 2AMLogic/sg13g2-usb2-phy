@@ -98,6 +98,17 @@ def resistor_sheets(pdk) -> dict[str, dict[str, float]]:
     PDK's copies disagree on ``rhigh`` (the pinned commit and release 0.3.0
     differ by ten points of corner spread); ``rppd`` is the same in both.
     """
+    path, sections = _read_sheets(pdk, RES_SECTIONS)
+    return sections
+
+
+def section_sheets(pdk, section: str) -> dict[str, float]:
+    """``{"rppd": ohm/sq, "rhigh": ohm/sq}`` of one ``cornerRES.lib`` section,
+    a ``*_mismatch`` section included."""
+    return _read_sheets(pdk, (section,))[1][section]
+
+
+def _read_sheets(pdk, wanted) -> tuple[Path, dict[str, dict[str, float]]]:
     path = Path(pdk.path) / MODELS_DIR / FAMILY_LIBS["res"]
     sections: dict[str, dict[str, float]] = {}
     current = None
@@ -108,20 +119,20 @@ def resistor_sheets(pdk) -> dict[str, dict[str, float]]:
         keyword = fields[0].lower()
         if keyword == ".lib":
             current = fields[1].lower()
-            if current in RES_SECTIONS:
+            if current in wanted:
                 sections[current] = {}
         elif keyword == ".endl":
             current = None
-        elif keyword == ".param" and current in RES_SECTIONS:
+        elif keyword == ".param" and current in wanted:
             # One assignment per line: ``.param rsh_rppd = 260.0``.
             name, _, value = " ".join(fields[1:]).partition("=")
             name = name.strip().lower()
             if name in ("rsh_rppd", "rsh_rhigh"):
                 sections[current][name[4:]] = float(value)
-    missing = [name for name in RES_SECTIONS if set(sections.get(name, ())) != {"rppd", "rhigh"}]
+    missing = [name for name in wanted if set(sections.get(name, ())) != {"rppd", "rhigh"}]
     if missing:
         raise ValueError(f"{path}: no rsh_rppd / rsh_rhigh in section(s) {', '.join(missing)}")
-    return sections
+    return path, sections
 
 
 def mismatch_corner(corner: Corner) -> Corner:

@@ -187,6 +187,7 @@ def compose_deck(
     seed: int | None = None,
     design_path=None,
     num_threads: int = 0,
+    prelude: tuple[str, ...] = (),
 ) -> str:
     """One complete ngspice deck for ``point``.
 
@@ -196,7 +197,8 @@ def compose_deck(
     reproducible. ``design_path`` is the staged copy of the DUT netlist a
     ``klt``-style deck includes by name (the manifest's ``dut``, staged
     beside the deck) or the file an ``absolute``-style deck includes by
-    path; it defaults to the manifest's design.
+    path; it defaults to the manifest's design. ``prelude`` are control lines
+    run after the models and seed are set and before the first analysis.
     """
     for key in reserved_param_collisions(tb.params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
@@ -234,6 +236,6 @@ def compose_deck(
     lines += osdi_lines(style, variant=pdk.variant)
     if seed is not None:
         lines += [f"setseed {seed}", "reset"]
-    lines.extend(f"  {command}" for command in _analysis_commands(tb))
+    lines.extend(f"  {command}" for command in (*prelude, *_analysis_commands(tb)))
     lines += [".endc", ".end", ""]
     return "\n".join(lines)

@@ -1,0 +1,40 @@
+# rpu-mismatch — ATTACH mismatch populations of the switched D+ pull-up
+
+Circuit: `design/usb2_fs_rpu.spice` at the schematic level. Row graded:
+ATTACH, the "Mismatch" paragraph of `spec/target-spec.md`.
+
+For each seed, `rpu-cal` picks one trim code at 25 °C, 3.3 V / 1.2 V and
+D+ = 0 V. That code, the die and the device draws are then held over three
+temperatures and five rail pairs (the three mandated pairs plus (3.0, 1.32)
+and (3.6, 1.08) V): 15 points per seed. A seed passes only if every point is
+graded and inside the envelope with the attach time met. A failed or
+non-monotonic calibration, or a missing or refused point, fails the seed and
+it stays in the population.
+
+The fixture is a byte-identical copy of the `rpu-attach` fragment. Only the
+enabled D+ sweep and the attach transient run, followed by one operating point
+at `reltol` 1e-6 for the same-draw check: the branch current at the held code,
+25 °C / 3.3 V / D+ = 0 V, must match the calibration run's within 1e-4.
+
+```sh
+# from sim/
+python3 -m sg13g2.rpu_population --config rpu-mismatch/campaign.check.json    # parameter check
+python3 -m sg13g2.rpu_population                                              # 400 + 400 seeds
+python3 -m sg13g2.rpu_population --config rpu-mismatch/campaign.negative-control.json
+```
+
+Each population writes one calibration record under `rpu-cal` and one record
+here. `corners/<record-id>/seeds.csv` holds one row per seed (chosen code,
+code reached, margins, smallest trim step, same-draw difference, verdict);
+`metrics.csv` holds one row per point.
+
+## Resistor nominal point
+
+The PDK's `resistors_mod_mismatch.lib` draws
+`nsmm_{rsh,w,l} = gauss(1, 1, ...)`, centred on one standard deviation rather
+than zero, and with `mm_ok=0` leaves them at exactly 1. So `mm_en=0` on
+`res_wcs_mismatch` is not the `res_wcs` resistor. The parameter check alters
+the three counts to 0 on every `rppd` instance, which is the model's nominal
+point, and records the as-shipped `mm_en=0` run beside it. The populations run
+the PDK model unmodified, so their resistors are centred one standard
+deviation high; the per-seed calibration absorbs part of that shift.

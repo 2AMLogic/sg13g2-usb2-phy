@@ -1,0 +1,68 @@
+{
+  "name": "rpu-mismatch",
+  "netlist": "tb_rpu_attach.spice",
+  "description": "ATTACH mismatch population: one seed at one supply and temperature with its calibrated trim code held. The graded states of rpu-attach only: the enabled D+ sweep against the envelope and the attach transient.",
+  "claim": "spec/target-spec.md \"Mismatch\" paragraph, row ATTACH (design/usb2_fs_rpu.spice), schematic level: one operating point of one mismatch seed with its code held; the seed verdict is over all of its points",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "dc VDP 0 3.6 0.05",
+    "let vgs4 = v(xdut.gs4) - v(xdut.nsw)",
+    "let vgs3 = v(xdut.gs3) - v(xdut.nsw)",
+    "let vgs2 = v(xdut.gs2) - v(xdut.nsw)",
+    "let vgs1 = v(xdut.gs1) - v(xdut.nsw)",
+    "let vgs0 = v(xdut.gs0) - v(xdut.nsw)",
+    "wrdata on.txt v(dp) v(vdd33) v(code) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2) i(V33) i(VDDLV)",
+    "tran 0.5n 5.3u 0 0.5n",
+    "wrdata j.txt v(dp) v(rpu_en) i(VLOAD) i(V33) i(VDDLV) v(vdd33) v(vdd) i(VSENSE2)",
+    "option reltol=1e-6",
+    "op"
+  ],
+  "measure": {
+    "env_margin_min": "python:env_margin_min",
+    "env_margin_at_v": "python:env_margin_at_v",
+    "r_eff_ohms": "python:r_eff_ohms",
+    "i_branch_0v": "python:i_branch_0v",
+    "r_0v_ohms": "python:r_0v_ohms",
+    "rail_v": "python:rail_v",
+    "code_reached": "python:code_reached",
+    "t_attach_us": "python:t_attach_us",
+    "cal_code": "python:cal_code",
+    "cal_min_step_a": "python:cal_min_step_a",
+    "cal_ok": "python:cal_ok",
+    "draw_delta_rel": "python:draw_delta_rel",
+    "i_anchor_a": "-i(vsense2)"
+  },
+  "params": {
+    "mm_en": 1,
+    "rpu_code": 16,
+    "vdd_lv": "1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1))))"
+  },
+  "checks": {
+    "env_margin_min": {
+      "min": 0.0,
+      "description": "ATTACH: worst signed clearance of the branch current (switch included) from the 1.425-1.575 kOhm envelope over the whole enabled D+ sweep, as a fraction of the nominal current at the same rail and pad voltage"
+    },
+    "t_attach_us": {
+      "max": 2.5,
+      "description": "ATTACH: time from rpu_en rising until D+ reaches 2.0 V into the charge-check load of 15 kOhm || 300 pF"
+    },
+    "cal_ok": {
+      "min": 1.0,
+      "description": "the seed's calibration completed and its branch current rises with no code step below 1 nA"
+    },
+    "draw_delta_rel": {
+      "max": 0.0001,
+      "description": "relative difference of the branch current at the held code, 25 C / 3.3 V / D+ 0 V, between the calibration run and the graded run of the seed (same device draws); the graded run's current is taken from an operating point at reltol 1e-6 after the graded sweeps"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Fixture": "tb_rpu_attach.spice, byte-identical to the rpu-attach fragment; only the enabled D+ sweep and the attach transient are run",
+      "Transient": "D+ forced to 3.6 V at 100 ns, rpu_en low from 160 ns, rails fall to 0 V at 400 ns and ramp back by 1200 ns (sequencing with a 3.6 V pad), D+ forced to 0 V from 1710 ns, pad released into 15 kOhm || 300 pF as rpu_en rises at 2.2 us; 0.5 ns steps to 5.3 us. Every PWL starts at its source DC value (see the fragment)"
+    }
+  }
+}
