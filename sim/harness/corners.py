@@ -13,10 +13,6 @@ GENERIC CORE:
   ``--corners`` override, else the testbench manifest's ``corners``, else
   :data:`DEFAULT_CORNER_SET`. Empty or unknown selections are a
   :class:`CornerSelectionError`, never a silent fallback.
-- :func:`sabotage` -- the harness's negative control: forces every corner's
-  sections to typical so a corner-runner self-test can prove that switching
-  corners actually changes what gets simulated, rather than silently
-  simulating typical everywhere no matter what was asked for.
 
 EXTENSION POINT -- corner sections don't generalize across PDKs (a PDK's
 ``.lib`` section names for "fast", "slow", or a device family other than MOS
@@ -50,7 +46,7 @@ DEFAULT_SUPPLY_TOLERANCE: float = 1.0 - 3.0 / 3.3
 DEFAULT_NOMINAL_SUPPLY_V: float = 3.3   # nominal operating supply (V)
 
 #: Device families in the order their ``.lib`` sections are included in the
-#: generated deck (see runner.compose_deck). IHP-Open-PDK splits its corner
+#: generated deck (see sg13g2.deck.compose_deck). IHP-Open-PDK splits its corner
 #: libraries per family and reuses the section names ``mos_tt`` ... in both
 #: MOS libraries, so one SG13G2 corner carries three sections: LV MOS, HV MOS
 #: and the resistor corner (``res_typ`` on the five-point MOS grid).
@@ -195,26 +191,6 @@ def resolve_corners(names: list[str] | tuple[str, ...] | None) -> list[Corner]:
             seen.add(corner_name)
             resolved.append(CORNERS[corner_name])
     return resolved
-
-
-def sabotage(corner_list: list[Corner]) -> list[Corner]:
-    """Return the same corner *names* with every section forced to typical.
-
-    This is the harness's negative control, not a feature: it reproduces the
-    exact silent failure mode a corner sweep is most exposed to -- a runner
-    that appears to sweep process corners but actually simulates typical
-    everywhere (wrong model include, ignored parameter, wrong section name).
-    A self-test should run once normally and once sabotaged; the sabotaged
-    run's per-axis sensitivity checks (see report.axis_sensitivity) MUST
-    fail. If they pass, corner switching is not taking effect and every
-    downstream evidence record is worthless. Force ``--no-write`` whenever
-    this is used -- a sabotaged run must never enter the evidence tree.
-    """
-    typical = CORNERS["tt"].sections
-    return [
-        Corner(name=corner.name, sections=typical, description=f"SABOTAGED ({corner.description})")
-        for corner in corner_list
-    ]
 
 
 def supply_points(

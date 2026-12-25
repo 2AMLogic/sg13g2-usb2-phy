@@ -17,7 +17,7 @@ incomparable with every other record under ``sim/``. So the pins recorded in
   (and recorded); older is refused.
 - **python_min** -- a floor.
 
-A drift is fatal by default -- the CLI should refuse to simulate rather than
+A drift is fatal by default -- the caller should refuse to simulate rather than
 record a partial or incomparable result -- with an explicit
 ``--allow-toolchain-drift`` override for the deliberate case (validating the
 repo against a newer PDK), which must be recorded verbatim in the record's
@@ -247,23 +247,3 @@ def summary(drifts: list[Drift], pins: dict, allowed: bool = False) -> dict:
         "drift_allowed": bool(allowed),
         "drift": [d.as_dict() for d in drifts],
     }
-
-
-def format_drifts(drifts: list[Drift]) -> str:
-    """The loud, actionable message printed before refusing to simulate."""
-    lines = [
-        "toolchain drift: the installed tools do not match the versions this",
-        "repo's evidence is pinned to (sim/toolchain.json):",
-        "",
-    ]
-    lines += [f"  - {drift}" for drift in drifts]
-    lines += [
-        "",
-        "Nothing was simulated. A record taken against a drifted toolchain is not",
-        "comparable with the existing records under sim/, so the run is refused",
-        "rather than banked as evidence. Either install the pinned versions, or",
-        "re-validate deliberately with --allow-toolchain-drift, which records the",
-        "drift in the record's Environment section, then update",
-        "sim/toolchain.json in the same change.",
-    ]
-    return "\n".join(lines)

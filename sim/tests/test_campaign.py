@@ -115,6 +115,19 @@ class CampaignTests(unittest.TestCase):
                         self.assertIsNone(env)
             self.assertEqual(os.environ["PDK_ROOT"], "/different/root")
 
+    def test_duplicate_points_are_refused_before_anything_is_written(self):
+        args = ["run", "tx-line-drive", "--corners", "tt", "--temps", "25,25", "--supplies", "3.3",
+                "--subset-reason", "test"]
+        with patch.object(campaign, "reserve_record_id") as reserve, \
+             patch.object(campaign, "write_decks") as decks, \
+             patch.object(campaign, "run_klt") as submit, \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+            self.assertEqual(campaign.main(args), 1)
+        self.assertIn("duplicate PVT artifact id(s) in grid: tt_25c_3.30v", errors.getvalue())
+        reserve.assert_not_called()
+        decks.assert_not_called()
+        submit.assert_not_called()
+
     def test_duplicate_and_unrequested_results_fail_in_both_modes(self):
         source = campaign.SIM_DIR / "tx-line-drive"
         nominal = source / "corners/20261220-044840-6df87bb"
