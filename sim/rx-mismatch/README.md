@@ -8,7 +8,7 @@ lists the populations:
 |---|---|---|---|---|---|
 | `nominal` | `tt` | 25 °C, 3.3 V | 400 from 10001 | 1 | the spec's first condition |
 | `binding` | worst point of the `rx-diff` grid | as selected | 400 from 20001 | 1 | the RX-DIFF binding corner (`--binding-grid`) |
-| `parameter-check` | binding | binding | 2 from 1 | 0 | mismatch sections at every instance's nominal point, to compare against the PVT unit |
+| `parameter-check` | binding | binding | 1 (seed 1) | 0 | mismatch sections at every instance's nominal point, to compare against the PVT unit |
 | `draws` (`campaign.draws.json`) | binding | binding | 2 from 20001 | 1 | the population's first two seeds kept inline with waveforms, for the perturbation half of the parameter check (400-seed bundles keep decks and logs only) |
 
 `campaign.negative-control.json` runs 8 nominal seeds with `--offset-mv 220`:
