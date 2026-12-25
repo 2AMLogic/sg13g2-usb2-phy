@@ -62,12 +62,6 @@ class CornerTests(unittest.TestCase):
         # The "mos" set is still the five typical-resistor corners of the 45-point grid.
         self.assertEqual(corners.resolve_corners(["mos"]), [corners.CORNERS[name] for name in ("tt", "ff", "ss", "fs", "sf")])
 
-    def test_sabotage_collapses_to_typical_with_the_same_shape(self):
-        register_corners()
-        sabotaged = corners.sabotage(corners.resolve_corners(["mos"]))
-        self.assertEqual({corner.sections for corner in sabotaged}, {corners.CORNERS["tt"].sections})
-
-
 class RailTests(unittest.TestCase):
     def test_mandated_pairs(self):
         self.assertEqual([lv_rail_v(v) for v in (3.0, 3.3, 3.6)], [1.08, 1.2, 1.32])

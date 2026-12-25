@@ -3,8 +3,9 @@
 GENERIC MECHANICS come from ``sim/harness``: manifest loading and fragment
 discipline (``harness.testbench``), the PVT parameters ``vdd_val`` /
 ``vdd_nom`` / ``temp_c`` and the reserved-name checks
-(``harness.runner``), measurement parsing (``parse_measurements``). This
-module only replaces the model block, because three things are specific to
+(``harness.testbench``), measurement parsing
+(``harness.runner.parse_measurements``). This module composes the deck,
+because three things are specific to
 IHP-Open-PDK and to the fleet's deck transport:
 
 - the corner is spread over three per-family libraries (``sg13g2.corners.FAMILY_LIBS``)

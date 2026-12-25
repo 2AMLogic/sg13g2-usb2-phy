@@ -41,6 +41,7 @@ from harness.corners import (
     Corner,
     PvtPoint,
     build_grid,
+    check_unique_artifact_ids,
     parse_corner_list,
     resolve_corners,
     select_corner_names,
@@ -397,6 +398,10 @@ def execute(
         raise CampaignError(f"{experiment}: manifest 'params' must leave {LV_RAIL_PARAM} at {LV_RAIL_DEFAULT}")
     sg_corners.register_corners()
     points = points if points is not None else build_points(tb, corner_names, temps, supplies)
+    # Before anything is reserved or written: points sharing an id would
+    # overwrite each other's deck and log. ``collect`` only sees duplicate
+    # *results*, after the run.
+    check_unique_artifact_ids(points)
     overrides = lv_rail_override(tb, points, lv_rail, lv_rails)
     if overrides:
         point_params = {**(point_params or {})}

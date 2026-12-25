@@ -13,7 +13,7 @@ itself):
 
 The fragment must NOT contain ``.include`` of models, ``.lib``, ``.temp``,
 ``.control`` or ``.end`` -- the harness owns all of those (see
-runner.compose_deck) so that one netlist fragment can be swept across the
+the deck composer, sg13g2.deck) so that one netlist fragment can be swept across the
 whole PVT grid without editing. The harness hands the fragment:
 
     vdd_val   the supply for this PVT point (nominal, +tol or -tol)
@@ -23,7 +23,7 @@ whole PVT grid without editing. The harness hands the fragment:
 plus anything in the manifest's ``params`` map. Those three names are
 RESERVED (:data:`RESERVED_PVT_PARAMS`, compared case-insensitively): a
 ``params`` key that collides with one is rejected at load time, and
-``runner.compose_deck`` refuses a hand-built Testbench that does the same.
+``sg13g2.deck.compose_deck`` refuses a hand-built Testbench that does the same.
 Select supply/temperature via ``nominal_supply_v`` / ``supply_tolerance`` /
 ``temperatures_c`` instead.
 
@@ -34,7 +34,7 @@ directive, or split across ``+`` continuation lines -- competes with the
 definition the harness emits ahead of the fragment include, so it is
 rejected by :func:`validate_netlist` at load time (before inputs are
 frozen, evidence reserved or a worker launched) and again by
-``runner.compose_deck`` (so a hand-built Testbench cannot compose competing
+``sg13g2.deck.compose_deck`` (so a hand-built Testbench cannot compose competing
 definitions either), with the fragment path and the offending line.
 Everything else keeps working: ordinary custom parameters, *uses* of the
 reserved names in expressions or comments (``.param ratio='vdd_val/2'``
@@ -231,7 +231,7 @@ MANIFEST_KEYS = (
 #: ``params`` may not reuse them (case-insensitive), and neither may a
 #: fragment's top-level ``.param`` assignments
 #: (:func:`validate_fragment_param_ownership`); shared by load-time
-#: validation and ``runner.compose_deck``.
+#: validation and ``sg13g2.deck.compose_deck``.
 RESERVED_PVT_PARAMS = ("vdd_val", "vdd_nom", "temp_c")
 
 
@@ -386,7 +386,7 @@ def validate_fragment_param_ownership(tb: Testbench) -> None:
 
     Called from :func:`validate_netlist` (hence by :func:`load`, before
     inputs are frozen, evidence reserved or a worker launched) and again by
-    ``runner.compose_deck``, so neither a loaded nor a hand-built
+    ``sg13g2.deck.compose_deck``, so neither a loaded nor a hand-built
     Testbench can compose competing definitions of the quantities the
     recorded PVT tuple claims to control. The captured netlist bytes are
     checked, not a later read of the live file.
@@ -667,7 +667,7 @@ def _manifest_corners(manifest: dict, path: Path) -> tuple[str, ...]:
     means a non-empty JSON array of non-blank corner / corner-set names --
     an empty array or a bare string is refused here rather than silently
     running some other matrix. Whether each name is *registered* is checked
-    when the CLI resolves the selection (corners.resolve_corners), so a
+    when the caller resolves the selection (corners.resolve_corners), so a
     block's own ``register_corner_set()`` calls are honoured.
     """
     if "corners" not in manifest:
@@ -909,14 +909,3 @@ def validate_netlist(tb: Testbench) -> None:
         )
     validate_fragment_param_ownership(tb)
 
-
-def discover(root: str | Path) -> list[Path]:
-    """Every experiment directory under ``root`` that owns a testbench.
-
-    Looks for ``<root>/<experiment-slug>/testbench/tb.json`` and returns the
-    ``<experiment-slug>`` directories, sorted.
-    """
-    root = Path(root)
-    return sorted(
-        p.parent.parent for p in root.glob(f"*/{TESTBENCH_DIRNAME}/{MANIFEST_NAME}")
-    )
