@@ -54,3 +54,15 @@ For a population of several hundred points the per-point decks and logs
 are archived in `corners/<record-id>/points.tar.gz` rather than committed
 file by file, and waveforms are not retained (they replay from the deck
 and its seed).
+
+## Resistor centring
+
+The PDK's mismatch resistors draw their counts around one standard
+deviation. [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md) re-centres them on every deck composed from that change on.
+
+**The records here up to 20261220-045328 ran the model as shipped**
+(resistors one standard deviation high in rsh, w and l). The nominal
+population `20261220-040517-1c2a9a2`, with its reconciliation, needs a
+re-run before it is cited as a population on its corner. The negative
+controls `20261220-035148` and `-045328` stand: a 1.6× termination decides
+their verdict.

@@ -27,30 +27,33 @@ waveforms.
 
 ```sh
 python3 -m sg13g2.parameter_check \
-    tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v \
-    tx-param-check/corners/20261220-055104-d56fd7d/ss_mm_s1_125c_3.00v \
-    tx-param-check/corners/20261220-055104-d56fd7d/ss_mm_s1_125c_3.00v.log \
+    tx-line-drive/corners/20261225-142753-1ec245c/ss_125c_3.00v \
+    tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v \
+    tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v.log \
     --resistor-section res_typ --temp-c 125 --draws \
-    tx-param-check/corners/20261220-055109-d56fd7d/ss_mm_s20001_125c_3.00v \
-    tx-param-check/corners/20261220-055115-d56fd7d/ss_mm_s20002_125c_3.00v
+    tx-param-check/corners/20261225-142729-1ec245c/ss_mm_s20001_125c_3.00v \
+    tx-param-check/corners/20261225-142736-1ec245c/ss_mm_s20002_125c_3.00v
 ```
 
-The grounded-reference runs at SS / 125 °C / 3.0 V used the corrected
-isolated-load TX fixtures, ngspice 47 and IHP-Open-PDK 0.3.0. The
-parameter comparison passes. The enabled draws differ by 70.17 mV and
-the disabled reference measures 271.768 Ω against 272.3 Ω expected.
-All four units completed, with no singular-matrix or failed source-stepping
-diagnostics. Their electrical verdicts are FAIL because D− rise/fall
-matching is below 0.9. The raw stderr also retains ngspice's warnings
-about unused RF model definitions.
+The current runs at SS / 125 °C / 3.0 V used ngspice 47 and
+IHP-Open-PDK 0.3.0 on this host. With mismatch disabled every graded TX
+metric equals the PVT unit's to the printed digits, and the disabled
+reference measures 271.370 Ω against 272.3 Ω expected. The enabled draws
+differ by 69.6 mV. Their electrical verdicts are FAIL because D− rise/fall
+matching is below 0.9, as it is in the PVT unit.
 
-| Input | Current record | Earlier parameter record |
+| Input | Current record | Superseded |
 |---|---|---|
-| PVT reference | [20261220-055100-d56fd7d](../tx-line-drive/records/20261220-055100-d56fd7d.md) | Original mixed-load grid |
-| Mismatch disabled | [20261220-055104-d56fd7d](records/20261220-055104-d56fd7d.md) | 20261220-034926-1c2a9a2 |
-| Seed 20001 | [20261220-055109-d56fd7d](records/20261220-055109-d56fd7d.md) | 20261220-034932-1c2a9a2 |
-| Seed 20002 | [20261220-055115-d56fd7d](records/20261220-055115-d56fd7d.md) | 20261220-034939-1c2a9a2 |
+| PVT reference | [20261225-142753-1ec245c](../tx-line-drive/records/20261225-142753-1ec245c.md) (single point on the current DUT) | 20261220-055100-d56fd7d (older DUT netlist) |
+| Mismatch disabled | [20261225-142722-1ec245c](records/20261225-142722-1ec245c.md) | 20261220-055104-d56fd7d |
+| Seed 20001 | [20261225-142729-1ec245c](records/20261225-142729-1ec245c.md) | 20261220-055109-d56fd7d |
+| Seed 20002 | [20261225-142736-1ec245c](records/20261225-142736-1ec245c.md) | 20261220-055115-d56fd7d |
 
-The three grounded-reference records supersede the earlier parameter
-records for this check. The [updated comparison](records/20261220-055104-d56fd7d.enabled-draws.txt)
-covers all current graded TX metrics.
+The [comparison](records/20261225-142722-1ec245c.enabled-draws.txt) covers
+all graded TX metrics.
+
+## Resistor centring
+
+The three current records re-centre the PDK resistor mismatch counts
+(drawn − 1), per [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md). **Every earlier record here ran the model as
+shipped**, one standard deviation high.

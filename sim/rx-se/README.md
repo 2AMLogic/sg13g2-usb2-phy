@@ -122,3 +122,8 @@ alone and the binding corner, the negative control and the grid's corner
 spread are open. The earlier trapezoidal-rule runs on one seed collapsed the
 timestep at the resume edge (`gear` fixes it), which is why the bench
 integrates with gear.
+
+## Resistor centring
+
+`design/usb2_fs_rx_se.spice` contains no resistor, so the PDK resistor
+mismatch centring ([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)) does not apply and the records here stand.
