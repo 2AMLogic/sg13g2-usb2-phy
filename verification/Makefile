@@ -31,7 +31,7 @@ smoke: $(BUILD)/smoke.vvp
 # the smoke target never needs cocotb-config and each module gets its own
 # simulator build and results file. It asks for cocotb's unconditional `sim`
 # goal: a results file alone would be "up to date" after a bench-only edit.
-COCOTB_MODULES := test_usb_utmi_phy test_usb_rx_clock_tolerance test_usb_protocol_limits
+COCOTB_MODULES := test_usb_utmi_phy test_usb_rx_clock_tolerance test_usb_protocol_limits test_usb_rx_skew
 
 cocotb:
 	@command -v cocotb-config >/dev/null 2>&1 || { \

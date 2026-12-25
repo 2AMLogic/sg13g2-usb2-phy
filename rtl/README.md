@@ -176,8 +176,8 @@ checker with `--siblings-root`, and update the commit in this page.
   [protocol-limits bench](../verification/README.md#protocol-limits-bench)
   passes the 127 ns completion allocation and the clock, rate, jitter and
   duty-cycle matrix at `rx_*` and `tx_*`, with ideal mean-rate clocks. The
-  receiver delay variation, receiver-output skew and IF-CLK period-jitter
-  sequences are still to be combined with it, and the turnaround is to be
+  receiver delay and skew are swept by the receiver-output skew bench; IF-CLK
+  period-jitter sequences are still to be combined with it, and the turnaround is to be
   repeated at the pads and connector.
 - **Numbers the specification does not give.** BUS-RESET names no release
   latency after the 2.5 µs detection, and FS-FRAME gives no gap between a
@@ -186,9 +186,13 @@ checker with `--siblings-root`, and update the commit in this page.
   packet; both are proposals of [issue #31](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/31)
   awaiting review, not specification rows.
 - **Receiver skew.** The qualification is combinational ahead of the
-  synchronizers. Short single-ended-to-differential skew shows up as a
-  one-cycle transient state at class changes; the seam check with skewed
-  receiver outputs belongs to the analog integration.
+  synchronizers. The
+  [receiver-output skew bench](../verification/README.md#receiver-output-skew-bench)
+  records the largest skew that decodes. It falls short of the estimated range
+  at the clock and jitter extremes
+  ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)), and `rx_diff` rising after `rx_dp` can
+  lose the EOP
+  ([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)).
 - **Attach port.** IF-CTRL conditions `rpu_en` on an integrator request that
   the pin table does not list; `attach_req` is the provisional name and an
   open interface question of issue #31.
