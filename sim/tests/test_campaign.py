@@ -682,6 +682,37 @@ class SharedFixtureTests(unittest.TestCase):
         self.assertEqual(load(campaign.SIM_DIR / "tx-mismatch").netlist_sha256,
                          load(campaign.SIM_DIR / "tx-line-drive").netlist_sha256)
 
+    def test_mismatch_manifests_extend_their_source_benches(self):
+        # A twin states only what differs from its source: the fragment by
+        # the symlink above, and the stimulus, measures, parameters and
+        # limits by ``extends``, so they are edited once, in the source.
+        for twin, source in (("rx-mismatch", "rx-diff"), ("tx-mismatch", "tx-line-drive")):
+            with self.subTest(twin=twin):
+                declared = json.loads((campaign.SIM_DIR / twin / "testbench" / "tb.json").read_text())
+                self.assertEqual((campaign.SIM_DIR / twin / "testbench" / declared["extends"]).resolve(),
+                                 (campaign.SIM_DIR / source / "testbench" / "tb.json").resolve())
+                self.assertLessEqual(set(declared), {"extends", "name", "description", "claim", "evidence"})
+                derived, base = load(campaign.SIM_DIR / twin), load(campaign.SIM_DIR / source)
+                self.assertEqual(derived.name, twin)
+                for key in ("analyses", "measure", "params", "checks", "corners",
+                            "netlist_provenance", "netlist_sha256"):
+                    self.assertEqual(getattr(derived, key), getattr(base, key), key)
+
+    def test_mismatch_decks_are_the_source_decks_under_another_name(self):
+        for twin, source in (("rx-mismatch", "rx-diff"), ("tx-mismatch", "tx-line-drive")):
+            with self.subTest(twin=twin), TemporaryDirectory() as tmp:
+                decks = []
+                for bench in (twin, source):
+                    tb = load(campaign.SIM_DIR / bench)
+                    point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+                    directory = Path(tmp) / bench
+                    campaign.write_decks(tb, self.PDK, [point], directory, style="klt",
+                                         seeds={point.corner_id: 10001})
+                    decks.append((directory / f"{point.corner_id}.spice").read_text())
+                header = f"* {twin} @ {point.corner_id} -- GENERATED"
+                self.assertTrue(decks[0].startswith(header), decks[0].splitlines()[0])
+                self.assertEqual(decks[0].replace(header, f"* {source} @ {point.corner_id} -- GENERATED", 1), decks[1])
+
     def test_shared_fragment_freezes_and_stages_as_a_regular_file(self):
         tb = load(campaign.SIM_DIR / "tx-mismatch")
         self.assertEqual(tb.netlist.name, self.FRAGMENT)
@@ -694,9 +725,14 @@ class SharedFixtureTests(unittest.TestCase):
             for path in (frozen / self.FRAGMENT, root / "decks" / self.FRAGMENT):
                 self.assertTrue(path.is_file() and not path.is_symlink(), path)
                 self.assertEqual(path.read_bytes(), tb.captured_netlist())
+            # The frozen manifest is the merged one, so it needs no source.
+            frozen_manifest = json.loads((frozen / "tb.json").read_bytes())
+            self.assertNotIn("extends", frozen_manifest)
+            self.assertEqual(frozen_manifest["checks"], tb.checks)
             reloaded = load(frozen)
             self.assertEqual((reloaded.manifest_sha256, reloaded.netlist_sha256),
                              (tb.manifest_sha256, tb.netlist_sha256))
+            self.assertEqual(reloaded.checks, load(campaign.SIM_DIR / "tx-line-drive").checks)
             deck = (root / "decks" / f"{point.corner_id}.spice").read_text()
             self.assertIn(f'.include "{self.FRAGMENT}"', deck)
             self.assertIn("setseed 10001", deck)
