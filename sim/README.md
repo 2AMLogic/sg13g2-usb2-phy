@@ -69,7 +69,7 @@ stress record that says so:
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
-| `res-centring/` | "Mismatch": resistor draws centred on the corner (DR-0006) | every design resistor geometry standalone at 0.1 V, plain against mismatch sections |
+| `res-centring/` | "Mismatch": resistor draws centred on the corner (DR-0006) | one deck: every design resistor geometry at 0.1 V on `res_typ_mismatch`, against the plain model (`sw_mman = 0`) |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
 | `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-se/` | RX-SE, IF-RX, the single-ended part of IF-CTRL / BUS-SUSP / PWR-SUSP | each pad ramped up and down with the other low and high, SE0, resume K and reset SE0, idle rail current, power-up and partial-rail output state (`design/usb2_fs_rx_se.spice`) |
