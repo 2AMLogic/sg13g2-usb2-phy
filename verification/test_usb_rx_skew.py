@@ -403,28 +403,19 @@ async def test_known_failure_required_range_at_extremes(dut):
 
 
 @cocotb.test()
-async def test_known_failure_eop_when_diff_rise_lags(dut):
-    """Recorded failure (issue #56): with `rx_diff` low (or held) during SE0, `rx_diff`
-    rising after `rx_dp` puts a K between the EOP's SE0 and J, the EOP is
-    missed and the packet ends in RxError. Exactly the corners with
-    `diff_rise > dp_rise` fail: all of them for diff_se0 = 0, and for "hold"
-    those whose last cell before the EOP is K. One step (1 ns) is enough.
-    Every other corner passes."""
+async def test_eop_when_diff_rise_lags(dut):
+    """EOP with `rx_diff` 0, 1 or held during SE0 (issue #56). Where
+    `rx_diff` rises after `rx_dp`, a K can separate the EOP's SE0 from its J.
+    All 64 corners of one step and of the required range receive both
+    payloads at all eight start phases, at the nominal clock."""
     clock = await use_clock(dut, 48_000_000)
     for skew in (STEP_PS, REQUIRED_SKEW_PS):
-        for diff_se0 in (0, "hold"):
-            for delays in corners(skew):
-                exposed = delays[0] > delays[2]
-                for p, payload in enumerate(PAYLOADS):
-                    must_fail = exposed and (diff_se0 == 0 or p == 0)
-                    reasons = set()
-                    for phase in range(8):
-                        reasons.add(await rx_case(dut, clock, delays, phase, payload, diff_se0))
-                        if must_fail and reasons != {"ok"}:
-                            break
-                    expected = reasons != {"ok"} if must_fail else reasons == {"ok"}
-                    assert expected, (skew, diff_se0, describe(delays), p, reasons)
-            _say(dut, f"diff_se0={diff_se0}, corners of {skew / 1000:g} ns: fail exactly where rx_diff rises after rx_dp")
+        for diff_se0 in DIFF_SE0:
+            cases, failures = await run_grid(
+                dut, corners(skew), [NOMINAL_CELL], nominal_pairs(range(8)), diff_se0
+            )
+            assert not failures, (skew, diff_se0, failures)
+            _say(dut, f"diff_se0={diff_se0}, corners of {skew / 1000:g} ns: {cases}/{cases} pass")
 
 
 @cocotb.test()
@@ -526,8 +517,7 @@ async def test_resume(dut):
     period = Fraction(PS_PER_SECOND, 12_000_000)
     skew = REQUIRED_SKEW_PS
     for delays in corners(skew):
-        # diff_se0 = 0 only where the recorded EOP failure does not apply.
-        for diff_se0 in (1,) if delays[0] > delays[2] else (0, 1):
+        for diff_se0 in (0, 1):
             what = (describe(delays), diff_se0)
             watch = Watch(dut, clock)
             anchor = await start_line(dut)
