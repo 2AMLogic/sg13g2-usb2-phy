@@ -211,6 +211,18 @@ def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, t
     )
 
 
+def lost_units(units: list[dict]) -> list[str]:
+    """``id: code`` of the units the fleet lost (a refused, interrupted or
+    killed job), as opposed to units whose simulation ran and failed."""
+    lost = []
+    for unit in units:
+        codes = [str(d.get("code")) for d in unit.get("diagnostics") or []]
+        code = next((c for c in codes if c.startswith("batch_") or c == "lost_shard"), None)
+        if code and unit.get("status") != "pass":
+            lost.append(f"{unit.get('id')}: {code}")
+    return lost
+
+
 def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
             derived: tuple[str, ...] = ()) -> list[PointResult]:
     """Turn klt units into harness point results, deriving waveform metrics."""
@@ -408,6 +420,7 @@ def execute(
     annotate=None,
     bundle_hook=None,
     prelude: tuple[str, ...] = (),
+    require_fleet_results: bool = False,
 ) -> tuple[int, dict | None, list[PointResult]]:
     """Run one experiment's points and return ``(exit status, record, results)``.
 
@@ -420,6 +433,8 @@ def execute(
     jobs; ``annotate(results)`` adds the ``derived`` metrics that need more
     than one unit; ``bundle_hook(bundle, results)`` writes extra evidence.
     ``prelude`` are control lines every deck runs before its analyses.
+    ``require_fleet_results`` writes no record when the fleet lost any unit,
+    so a population never counts an infrastructure loss as a failed seed.
     """
     tb = load(SIM_DIR / experiment)
     if tb.experiment not in EXTRACTORS:
@@ -485,7 +500,12 @@ def execute(
     print(f"submitting {len(entries)} deck(s) to {backend}; decks in {deck_dir}", flush=True)
     with transcript_path.open("w") as transcript:
         report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write, pdk=pdk)
-    results = collect(tb, points, report.get("units") or [], outdir, bundle, derived)
+    units = report.get("units") or []
+    lost = lost_units(units) if require_fleet_results else []
+    if lost:
+        raise CampaignError(f"the fleet returned no result for {len(lost)} of {len(points)} unit(s) "
+                            f"({lost[0]}); no record written, run again")
+    results = collect(tb, points, units, outdir, bundle, derived)
     if annotate is not None:
         annotate(results)
     if bundle is not None and bundle_hook is not None:

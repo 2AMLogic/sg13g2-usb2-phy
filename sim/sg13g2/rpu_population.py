@@ -312,7 +312,7 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
             seeds=deck_seeds, subset_reason=(f"ATTACH mismatch calibration, population {tag}: {count} seeds at the "
                                              "declared calibration condition"),
             notes=notes, extra=record_extra, result_notes=None, allow_toolchain_drift=allow_toolchain_drift,
-            max_units_per_job=UNITS_PER_JOB, prelude=prelude,
+            max_units_per_job=UNITS_PER_JOB, prelude=prelude, require_fleet_results=True,
         )
         cal = calibrations(results)
         cal_id = record["record_id"] if record else ""
@@ -346,7 +346,7 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
         notes=[*notes, "Points named *_x are the opposing rail extremes (VDD33, VDD) = (3 V, 1.32 V) and "
                        "(3.6 V, 1.08 V); the others pair VDD with VDD33"],
         extra=record_extra, result_notes=lambda _: summary_notes(rows, control=control),
-        allow_toolchain_drift=allow_toolchain_drift, max_units_per_job=UNITS_PER_JOB, derived=DERIVED,
+        allow_toolchain_drift=allow_toolchain_drift, max_units_per_job=UNITS_PER_JOB, derived=DERIVED, require_fleet_results=True,
         prelude=prelude, annotate=post, bundle_hook=lambda bundle, _: write_seeds(bundle, rows),
     )
     for line in summary_notes(rows, control=control):

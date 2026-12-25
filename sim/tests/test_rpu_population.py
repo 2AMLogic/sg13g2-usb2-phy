@@ -172,6 +172,15 @@ class FlowTests(unittest.TestCase):
         self.assertEqual({(p.temp_c, p.vdd) for p in cal["points"]}, {(25.0, 3.3)})
 
 
+class FleetLossTests(unittest.TestCase):
+    def test_fleet_losses_are_told_apart_from_failed_simulations(self):
+        units = [{"id": "a", "status": "pass"},
+                 {"id": "b", "status": "error", "diagnostics": [{"code": "lost_shard"}]},
+                 {"id": "c", "status": "error", "diagnostics": [{"code": "batch_job_interrupted"}]},
+                 {"id": "d", "status": "error", "diagnostics": [{"code": "ngspice_error"}]}]
+        self.assertEqual(campaign.lost_units(units), ["b: lost_shard", "c: batch_job_interrupted"])
+
+
 class FixtureTests(unittest.TestCase):
     def test_graded_fixture_is_the_grid_fixture(self):
         grid, mm = load(SIM_DIR / "rpu-attach"), load(SIM_DIR / "rpu-mismatch")
