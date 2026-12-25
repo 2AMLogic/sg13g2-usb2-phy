@@ -10,6 +10,13 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #59**: verification: sweep receiver-output skew on the digital RX path
+- **PR #57**: sim: remove the unused generic harness CLI and its ngspice runner path
+- **Issue #53** (closed): Test the digital receiver path with skewed rx_diff, rx_dp and rx_dm
+- **Issue #33** (closed): Remove the unused generic sim/harness CLI and its ngspice runner path (it cannot simulate this repo's benches)
+
 ### 2026-12-24
 
 - **PR #50**: rpu: run the no-single-code control on the production die gate
