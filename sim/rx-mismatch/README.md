@@ -1,7 +1,11 @@
 # rx-mismatch — "Mismatch" for RX-DIFF
 
 The `rx-diff` fixture (its fragment is a symlink, as in `tx-mismatch`) on the
-corner-matched `*_mismatch` sections, one deck per seed. `campaign.json`
+corner-matched `*_mismatch` sections, one deck per seed. The manifest is
+shared the same way: `testbench/tb.json` `extends`
+`../../rx-diff/testbench/tb.json` and states only this bench's own name and
+description, so the analyses, measures, limits and fixture notes are the
+`rx-diff` manifest's own, edited once there. `campaign.json`
 lists the populations:
 
 | Label | Corner | Point | Seeds | `mm_en` | Purpose |

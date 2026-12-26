@@ -222,18 +222,22 @@ value):
 
 **Against the 26 ns range:** met at the nominal clock and not met at the
 extremes ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
-Separately, `rx_diff` rising after `rx_dp` with `rx_diff` low or held during
-SE0 loses the EOP at any swept skew
-([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)): the
-largest passing value for that pairing is below 1 ns.
+
+**`rx_diff` during SE0.** With `rx_diff` 0, 1 or held during SE0, all 64
+corners of 1 ns and of 26 ns receive both payloads at all eight start phases
+at the nominal clock. This includes `rx_diff` rising after `rx_dp`, which
+puts a K between the EOP's SE0 and J
+([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)). The
+framer accepts J up to four samples (one bit time) after the SE0 run
+([DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md)).
 
 #### What else runs
 
 - Back-to-back packets two bit times apart; bus reset (SE0 bracketing
   2.5 µs by the skew, and a reset in the middle of a packet) and resume (K,
-  low-speed EOP, packet), over the 64 corners of 26 ns at the nominal clock,
-  with `rx_diff` 1 during SE0 wherever a packet's EOP is exposed to issue
-  #56. Suspend is entered by advancing the idle counter.
+  low-speed EOP, packet), over the 64 corners of 26 ns at the nominal clock.
+  Back-to-back packets use `rx_diff` 1 during SE0; bus reset and resume use 0
+  and 1. Suspend is entered by advancing the idle counter.
 - The `rx_dp`/`rx_dm` corners put an SE0 or SE1 of the full skew on J/K
   transitions: no false reset, end of packet or error up to the limits above.
 - Negative control: `rx_dp` against `rx_dm` by 100 ns (over one 83.3 ns bit)
@@ -373,3 +377,23 @@ separate processes: the extreme corner sweep was split at 6 ns
 (`USB_SKEW_FROM_NS`), and the shapes in two batches. With `rx_diff` 0 during
 SE0, the corners where `rx_diff` rises after `rx_dp` fail at 1 ns and at
 26 ns and all others pass at both (nominal clock, 8 phases).
+
+**2026-12-25, issue #56: EOP with a late `rx_diff`.** Icarus 13.0 and cocotb
+2.0.1 on the builder host, with the `usb_rx_framer` change of the issue #56
+pull request. This supersedes the statement in the issue #53 record above that
+the corners where `rx_diff` rises after `rx_dp` fail with `rx_diff` 0 during
+SE0.
+
+| Check | Result |
+|---|---|
+| `make -C verification` | smoke bench and all four cocotb modules pass |
+| `test_eop_when_diff_rise_lags`: `rx_diff` 0, 1 and held, 64 corners of 1 ns and 26 ns, 2 payloads, 8 phases, nominal clock | all 6,144 cases pass. On the previous framer the first case with `diff_se0` 0 and `diff_rise` 1 ns fails with `rx_error_asserted` |
+| `USB_SKEW_GRID=full`, nominal corners | largest passing 31 ns, unchanged |
+| `USB_SKEW_GRID=full`, extreme corners | largest passing 9 ns, unchanged; same first failure at 10 ns. Run as two processes: 1–7 ns in one, 8–10 ns in another (`USB_SKEW_FROM_NS=8`) |
+| `USB_SKEW_GRID=full`, 18 shapes | every largest passing value unchanged |
+| One-off run, not part of the bench: `rx_diff` 0 and held, 64 corners of 9 ns over the reduced set of 16 extreme cells | 2,048/2,048 cases pass for each |
+
+The extremes with `rx_diff` 0 or held were not swept beyond that last row. The
+place-and-route record under [`flow/`](../flow/README.md) predates this RTL
+change and has not been repeated on it.
+

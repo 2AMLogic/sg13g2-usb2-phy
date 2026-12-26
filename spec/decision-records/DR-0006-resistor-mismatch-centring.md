@@ -1,8 +1,8 @@
 # DR-0006 — Centring of the PDK resistor mismatch draws
 
-Status: proposed
+Status: RATIFIED
 
-**Decision requested.** On every `*_mismatch` section, re-centre the local-mismatch counts of `rsil`, `rhigh` and `rppd` in the campaign's decks (drawn value minus 1) instead of running the PDK subcircuits as shipped. This record changes no specification row or bound and does not touch the installed PDK. It decides how the campaigns meet the "Mismatch" paragraph of [the target specification](../target-spec.md) ([issue #60](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/60)).
+**Decision.** On every `*_mismatch` section, re-centre the local-mismatch counts of `rsil`, `rhigh` and `rppd` in the campaign's decks (drawn value minus 1) instead of running the PDK subcircuits as shipped. This record changes no specification row or bound and does not touch the installed PDK. It decides how the campaigns meet the "Mismatch" paragraph of [the target specification](../target-spec.md) ([issue #60](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/60)).
 
 **Ratification.** This process record requires an independent EE review of the carrying pull request's head, followed by operator ratification and a green `2am/ratification` check on that head. The decision takes effect when that pull request merges. [Repository ratification procedure](../../CLAUDE.md)
 

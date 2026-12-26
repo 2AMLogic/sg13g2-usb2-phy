@@ -21,7 +21,7 @@ re-derive it.
 | `pdk.py` | PDK discovery: env var / `PDK_ROOT` / `sim/pdk.local.json` / `sim/pdk.json` / built-in search-root resolution order. PDK name, variant scheme, and model-file paths come from `sim/pdk.json` (block-authored config, not part of this package) rather than being hardcoded. |
 | `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`) |
 | `toolchain.py` | Toolchain pin/drift checking against `sim/toolchain.json` (PDK version, ngspice floor, Python floor). Fully generic already — no block-specific content. |
-| `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
+| `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics, and `extends` inheritance between manifests. Fully generic already. |
 | `runner.py` | `PointResult`, `parse_measurements()`, `ngspice_version()` and `absolute_path()`. Deck composition and execution are the block's (`sim/sg13g2/`). |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
@@ -142,6 +142,20 @@ record even when it fails.
   block (`evidence.from_manifest`); a block that deliberately reads extra
   top-level keys passes `testbench.load(dir, extra_keys=("my_key",))`.
 
+  A manifest that differs from another bench's in a few keys states only
+  those keys and names the other in `extends`, as a path relative to its own
+  directory (`"extends": "../../rx-diff/testbench/tb.json"`). `load` reads
+  the source (which may itself extend another; a cycle is refused), merges
+  the declaring manifest over it — object by object, the declaring value
+  winning; an array or scalar replaces the whole inherited value — and
+  validates the result as one manifest. Each file in the chain is decoded
+  and key-checked where it is written, so a misspelt field is reported in
+  the file that carries it. The captured manifest bytes are the merged JSON,
+  serialized deterministically and without `extends`, so a frozen copy
+  reloads without the source and its `manifest_sha256` is that of the merged
+  bytes; the declaring bench cannot drift from the stimulus, measures and
+  limits it does not state.
+
   The netlist fragment keeps its own `.param` support under a **scope
   rule** (product#287): a *top-level* assignment to one of the three
   harness-owned names (`vdd_val` / `vdd_nom` / `temp_c` — any letter case,
@@ -220,9 +234,10 @@ anything is created.
 
 `testbench.load()` reads `tb.json` and the netlist fragment once; parsing,
 validation and the recorded hashes all derive from those captured bytes.
-`testbench.freeze()` writes them to a run-owned `frozen/` directory, so
-editing `testbench/` mid-run cannot mix circuit revisions into a grid or make
-a record hash later bytes.
+A manifest that `extends` another is captured as the merged JSON, so its
+frozen copy needs no source beside it. `testbench.freeze()` writes them to a
+run-owned `frozen/` directory, so editing `testbench/` mid-run cannot mix
+circuit revisions into a grid or make a record hash later bytes.
 
 `harness/` needs no third-party dependencies — everything above is Python
 standard library, so it runs the same way in a fresh agent container as on a
@@ -231,6 +246,13 @@ developer box, once `sim/pdk.json` points it at an installed PDK and
 
 ## Edits this block made in place (SG13G2, issue #4)
 
+- `testbench.py`: issue #63 added the `extends` manifest key, the generic
+  loader addition the mismatch twins use. `rx-mismatch` and `tx-mismatch`
+  each state only what differs from the bench whose fixture they share
+  (their own name and description; for `tx-mismatch` also its claim and
+  seeding note) and `extend` the `rx-diff` / `tx-line-drive` manifest, so
+  their stimulus, measures, limits and parameters are the source bench's
+  own, edited once (`tests/test_testbench.py`).
 - `corners.py`: `FAMILIES = ("moslv", "moshv", "res")` and the five built-in
   corners carry one IHP-Open-PDK section per family (`mos_tt` … `mos_sf` with
   `res_typ`), the one PDK-specific edit the scaffold asks for. Block-specific

@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.benches import EXTRACTORS, LIMITS, OUTPUTS
+from sg13g2.benches import EXTRACTORS, OUTPUTS
 from sg13g2.deck import strip_resistor_centring
 from sg13g2.parameter_check import perturbation, spice_lines, verify_outputs
 

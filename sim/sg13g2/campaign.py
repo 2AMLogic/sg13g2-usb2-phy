@@ -47,7 +47,6 @@ from harness.corners import (
     select_corner_names,
     supply_points,
 )
-from harness.evidence import BaseExtensions
 from harness.pdk import PdkNotFound
 from harness.report import (
     EVIDENCE_DIR,
@@ -55,7 +54,6 @@ from harness.report import (
     build_record,
     finalize_bundle,
     git_provenance,
-    mark_incomplete,
     matrix_conformance,
     reserve_record_id,
     write_netlist_snapshot,
