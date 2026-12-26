@@ -117,7 +117,7 @@ What happens, from single-unit probes at `ss_125c_3.30v` on the local backend
 - `itl4=200` leaves the failure at the same time and node, so the iteration
   limit is not the cause.
 - With the cap at 2 ns the same point completes: the error control takes
-  0.07–0.3 ns steps through the flip (`a` falls from 1.83 V to 0.23 V in
+  0.07–0.6 ns steps through the flip (`a` falls from 1.83 V to 0.23 V in
   0.6 ns), and at FF / −40 °C it takes steps down to 0.02 ns.
 
 So a step at or below the flip's own time scale moves the solution a fraction
@@ -132,6 +132,21 @@ zero, so the second instance is unpowered in every other analysis), and the
 waveform is resampled at 1 ns. No limit, spec row or receiver device changed,
 and at `tt_25c_3.30v` the new deck's 68 measurements equal the earlier
 grid's.
+
+That removes every collapse of the earlier records: the grid, the opposing
+rails and the nominal population complete, and the power-up transient
+completes in all 800 seeds of the two populations. The wake transient keeps
+its 2 ns cap, and it is not immune: at the binding corner, SF / 125 °C /
+3.6 V, six of 400 mismatch seeds stop it the same way at the J-to-K and
+K-to-J edges, so the binding population reads `error`. The same step
+argument applies there: a cap at or below the flip's time scale over the
+whole 4.4 µs wake transient is 88,000 steps per unit, about four times the
+current deck, which is a fleet-cost decision rather than a bench detail.
+It is the right lever: run on the local backend (ngspice 47p1, one thread)
+with only the wake cap changed to 0.05 ns, the six seeds' own decks from the
+binding bundle complete the wake transient at 88,030 rows and derive all 68
+measurements inside every limit. That is a probe, not a record.
+Until that is settled the binding population is the remainder of #73.
 
 ## Recorded results
 
@@ -298,6 +313,19 @@ SF / −40 °C / 3.6 V (0.125).
   first-stage transfer curve by 1.535 V: seed 20001 lifts the D+ rising trip
   to 1.81 V and seed 20002 the D− rising trip to 1.81 V, against 1.79 V for
   both pads at the grid point.
+- [Binding population, 20261226-110700-a44f251](records/20261226-110700-a44f251.md):
+  400 seeds 20001–20400 at SF / 125 °C / 3.6 V / 1.32 V on the `sf` corner's
+  mismatch sections: **error**, 394 of 400 seeds complete inside every limit
+  (rising trip 1.75–1.81 V, falling trip 1.61–1.67 V, hysteresis 0.14–0.16 V,
+  receiver current at most 68 nA) and 6 seeds stop in the simulator, so the
+  400 of 400 gate is not met. Seeds 20030, 20133, 20220 and 20329 stop the
+  wake transient at the J-to-K edge (2.0 µs), with 1013 rows of `wake.txt`,
+  and seeds 20141 and 20356 at the K-to-J edge (2.6 µs), with 1345 rows. In
+  all six the eight ramps and the power-up transient complete, and the
+  harness fails the seed on the missing wake measurements. This is the
+  remainder of #73: the wake transient keeps its 2 ns cap, and at this corner
+  six seeds meet the same non-convergence there (see
+  [Timestep collapses](#timestep-collapses-73)).
 
 **Superseded: "not recorded, the fleet refused every launch".** On
 2026-12-24 every launch came back `batch_no_capacity` (0 vCPU in use against
