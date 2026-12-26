@@ -19,6 +19,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -92,8 +93,15 @@ def verify_outputs(unit: Path, record: dict, names) -> None:
             raise ValueError(f"{unit}: output SHA-256 mismatch for {name}")
 
 
-def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
-    """Bind the replay to the successful unit's deck and included netlists."""
+def recorded_deck(unit: Path, frozen: Path,
+                  names: Callable[[list[str]], tuple[str, str]]) -> tuple[dict, str, list[str], bytes, dict[str, str]]:
+    """Bind the replay to the successful unit's deck and included netlists.
+
+    Returns the record, the decoded deck, the ``.include`` names in deck
+    order, the frozen fixture's bytes and the digests of both includes.
+    ``names`` applies the caller's filename policy to the include names and
+    returns the DUT and the fixture; it runs before either file is read.
+    """
     record = json.loads((unit / "unit.json").read_text())
     key = record["key"]
     deck_file = unit.parent / (unit.name + ".spice")
@@ -103,15 +111,26 @@ def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
         raise ValueError(f"{unit}: expected a successful unit with its recorded deck")
     deck = deck_bytes.decode()
     includes = re.findall(r'^\.include "([^"]+)"$', deck, re.MULTILINE)
-    if includes != [DUT_NETLIST, fixture_name] or Path(fixture_name).name != fixture_name:
-        raise ValueError(f"{unit}: generated deck and frozen inputs disagree")
+    dut_name, fixture_name = names(includes)
     fixture_bytes = (frozen / fixture_name).read_bytes()
     hashes = {fixture_name: hashlib.sha256(fixture_bytes).hexdigest(),
-              DUT_NETLIST: hashlib.sha256((unit.parent / DUT_NETLIST).read_bytes()).hexdigest()}
+              dut_name: hashlib.sha256((unit.parent / dut_name).read_bytes()).hexdigest()}
     if hashes != key["includes"]:
         raise ValueError(f"{unit}: frozen DUT or stimulus differs from the recorded include")
+    return record, deck, includes, fixture_bytes, hashes
+
+
+def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
+    """Bind the TX replay to the successful unit's deck, DUT, frozen stimulus and outputs."""
+
+    def tx_names(includes):
+        if includes != [DUT_NETLIST, fixture_name] or Path(fixture_name).name != fixture_name:
+            raise ValueError(f"{unit}: generated deck and frozen inputs disagree")
+        return DUT_NETLIST, fixture_name
+
+    record, deck, _, fixture_bytes, hashes = recorded_deck(unit, frozen, tx_names)
     verify_outputs(unit, record, outputs)
-    return deck, spice_lines(fixture_bytes.decode()), hashes, (key["engine"], key["engine_version"])
+    return deck, spice_lines(fixture_bytes.decode()), hashes, (record["key"]["engine"], record["key"]["engine_version"])
 
 
 def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):

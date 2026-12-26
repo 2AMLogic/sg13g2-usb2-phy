@@ -250,6 +250,7 @@ def compose_deck(
     seed: int | None = None,
     design_path=None,
     num_threads: int = 0,
+    prelude: tuple[str, ...] = (),
 ) -> str:
     """One complete ngspice deck for ``point``.
 
@@ -261,6 +262,7 @@ def compose_deck(
     beside the deck) or the file an ``absolute``-style deck includes by
     path; it defaults to the manifest's design. On a ``*_mismatch`` section
     every resistor's draws are re-centred (:func:`resistor_centring_lines`).
+    The ``prelude`` commands run after re-centring and before the first analysis.
     """
     for key in reserved_param_collisions(tb.params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
@@ -301,6 +303,6 @@ def compose_deck(
     if any(section.endswith("_mismatch") for section in point.corner.sections):
         netlists = (Path(design).read_text(), tb.captured_netlist().decode())
         lines.extend(resistor_centring_lines(*netlists))
-    lines.extend(f"  {command}" for command in _analysis_commands(tb))
+    lines.extend(f"  {command}" for command in (*prelude, *_analysis_commands(tb)))
     lines += [".endc", ".end", ""]
     return "\n".join(lines)

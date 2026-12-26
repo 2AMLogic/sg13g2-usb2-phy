@@ -112,6 +112,9 @@ KLT = "klt"
 UNIT_TIMEOUT_S = 900
 MAX_WORKERS = 8
 CAPACITY_WAIT_S = 600
+MAX_CONCURRENT_JOBS = 5
+#: Points above which a bundle keeps ``report.json`` gzipped.
+MAX_REPORT_POINTS = 1000
 
 
 class CampaignError(RuntimeError):
@@ -166,7 +169,7 @@ def build_points(
 
 def write_decks(
     tb, pdk, points, deck_dir: Path, *, style: str, point_params=None, seeds=None, num_threads: int = 1,
-    design=None,
+    design=None, prelude: tuple[str, ...] = (),
 ) -> list[dict]:
     """Compose every deck and return the request's ``decks[]`` entries.
 
@@ -185,7 +188,7 @@ def write_decks(
         cid = point.corner_id
         deck = compose_deck(
             tb, pdk, point, style=style, point_params=point_params.get(cid),
-            seed=seeds.get(cid), design_path=staged_dut, num_threads=num_threads,
+            seed=seeds.get(cid), design_path=staged_dut, num_threads=num_threads, prelude=prelude,
         )
         (deck_dir / f"{cid}.spice").write_text(deck)
         entries.append({
@@ -217,7 +220,20 @@ def run_klt(request_path: Path, backend: str, outdir: Path, report_path: Path, t
     )
 
 
-def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) -> list[PointResult]:
+def lost_units(units: list[dict]) -> list[str]:
+    """``id: code`` of the units the fleet lost (a refused, interrupted or
+    killed job), as opposed to units whose simulation ran and failed."""
+    lost = []
+    for unit in units:
+        codes = [str(d.get("code")) for d in unit.get("diagnostics") or []]
+        code = next((c for c in codes if c.startswith("batch_") or c == "lost_shard"), None)
+        if code and unit.get("status") != "pass":
+            lost.append(f"{unit.get('id')}: {code}")
+    return lost
+
+
+def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
+            derived: tuple[str, ...] = ()) -> list[PointResult]:
     """Turn klt units into harness point results, deriving waveform metrics."""
     experiment = tb.experiment
     extractor = EXTRACTORS[experiment]
@@ -228,6 +244,9 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) ->
         tokens = command.lower().split()
         if tokens[:1] == ["print"]:
             required.update(name[2:] for name in tokens[1:] if name.startswith("m_") and name.isidentifier())
+    # ``derived`` metrics are not read from one unit: the caller's ``annotate``
+    # adds them once every unit is in.
+    required -= set(derived)
     requested = {point.corner_id for point in points}
     counts = Counter(unit["id"] for unit in units)
     unexpected = [f'{cid} ({counts[cid]} entries)' if counts[cid] > 1 else cid
@@ -299,13 +318,15 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None) ->
     return results
 
 
-def export_metrics(bundle: Path, experiment: str, results) -> Path:
+def export_metrics(bundle: Path, tb, results) -> Path:
     """Write every point's metrics to ``metrics.csv`` beside the record's
     bundle, so a large population's per-trial values survive without its
-    waveforms."""
-    from sg13g2.benches import LIMITS
+    waveforms.
 
-    tb = load(SIM_DIR / experiment)
+    The columns come from ``tb``, the testbench the run froze: a manifest
+    edited while its decks ran cannot drop or add one here.
+    """
+    experiment = tb.experiment
     # The graded metrics first, then every other measurement of the bench:
     # a report-only value (leakage, stress, capacitance) must survive here
     # too when the bundle drops its per-point files.
@@ -349,6 +370,23 @@ def archive_points(bundle: Path, points) -> Path | None:
     return archive
 
 
+def gzip_report(path: Path) -> None:
+    """Keep a very large ``klt sim`` report compressed."""
+    if path.is_file():
+        path.with_name(path.name + ".gz").write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+        path.unlink()
+
+
+def _fleet_summary(remote: dict) -> str:
+    """The record's ``Fleet`` line. A split run has one block per job; the
+    record keeps each job's identity and the report keeps the rest."""
+    jobs = remote.get("fleet")
+    if not jobs:
+        return json.dumps(remote, sort_keys=True)
+    keep = ("job_id", "instance_type", "state", "exit_code", "elapsed_seconds", "runner_klt_version")
+    return json.dumps({"jobs": [{key: job.get(key) for key in keep} for job in jobs]}, sort_keys=True)
+
+
 def report_disposable(tb, points, results) -> int:
     """Grade a no-write run with the harness analysis used by build_record."""
     analysis = analyze_results(tb, points, results)
@@ -388,6 +426,12 @@ def execute(
     notes=None,
     allow_toolchain_drift: bool = False,
     result_notes=None,
+    max_units_per_job: int | None = None,
+    derived: tuple[str, ...] = (),
+    annotate=None,
+    bundle_hook=None,
+    prelude: tuple[str, ...] = (),
+    require_fleet_results: bool = False,
 ) -> tuple[int, dict | None, list[PointResult]]:
     """Run one experiment's points and return ``(exit status, record, results)``.
 
@@ -396,7 +440,12 @@ def execute(
     per-point results, so a caller such as the ATTACH calibration can read a
     measurement back before it composes the next run. ``result_notes``, when
     given, turns the results into extra record notes (the per-die ATTACH
-    verdict).
+    verdict). ``max_units_per_job`` splits a large batch request into several
+    jobs; ``annotate(results)`` adds the ``derived`` metrics that need more
+    than one unit; ``bundle_hook(bundle, results)`` writes extra evidence.
+    ``prelude`` are control lines every deck runs before its analyses.
+    ``require_fleet_results`` writes no record when the fleet lost any unit,
+    so a population never counts an infrastructure loss as a failed seed.
     """
     tb = load(SIM_DIR / experiment)
     if tb.experiment not in EXTRACTORS:
@@ -449,13 +498,16 @@ def execute(
     freeze(tb, work_root / "frozen")
     deck_dir = work_root / "decks"
     outdir = work_root / "units"
-    entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds)
+    entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds,
+                          prelude=prelude)
     request = {
         "backend": backend,
         "models": {"pdk": pdk.variant},
         "decks": entries,
         "options": {"max_workers": MAX_WORKERS, "timeout_s": UNIT_TIMEOUT_S, "threads_per_worker": 1},
-        "batch": {"capacity_wait_s": CAPACITY_WAIT_S},
+        "batch": {"capacity_wait_s": CAPACITY_WAIT_S,
+                  **({"max_units_per_job": max_units_per_job, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}
+                     if max_units_per_job and len(entries) > max_units_per_job else {})},
     }
     request_path = work_root / "request.json"
     request_path.write_text(json.dumps(request, indent=2))
@@ -463,9 +515,18 @@ def execute(
     print(f"submitting {len(entries)} deck(s) to {backend}; decks in {deck_dir}", flush=True)
     with transcript_path.open("w") as transcript:
         report = run_klt(request_path, backend, outdir, work_root / "report.json", transcript.write, pdk=pdk)
-    results = collect(tb, points, report.get("units") or [], outdir, bundle)
+    units = report.get("units") or []
+    lost = lost_units(units) if require_fleet_results else []
+    if lost:
+        raise CampaignError(f"the fleet returned no result for {len(lost)} of {len(points)} unit(s) "
+                            f"({lost[0]}); no record written, run again")
+    results = collect(tb, points, units, outdir, bundle, derived)
+    if annotate is not None:
+        annotate(results)
+    if bundle is not None and bundle_hook is not None:
+        bundle_hook(bundle, results)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
-        export_metrics(bundle, tb.experiment, results)
+        export_metrics(bundle, tb, results)
     if record_id is None:
         return report_disposable(tb, points, results), None, results
 
@@ -477,7 +538,7 @@ def execute(
     extra = {
         **tb.evidence.extra,
         "klt sim status": report.get("status"),
-        "Fleet": json.dumps(remote.get("remote") or {}, sort_keys=True),
+        "Fleet": _fleet_summary(remote.get("remote") or {}),
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
         "Resistor model": resistor_model_note(pdk),
@@ -507,6 +568,8 @@ def execute(
     write_netlist_snapshot(tb, tb.experiment_dir, record_id)
     if len(points) > MAX_INLINE_POINTS:
         archive_points(bundle, points)
+    if len(points) > MAX_REPORT_POINTS:
+        gzip_report(work_root / "report.json")
     path = write_record(record, tb.experiment_dir)
     finalize_bundle(bundle)
     print(record["status"].upper(), path)

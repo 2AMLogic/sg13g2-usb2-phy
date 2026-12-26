@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import re
 import sys
@@ -30,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import EXTRACTORS, OUTPUTS
 from sg13g2.deck import strip_resistor_centring
-from sg13g2.parameter_check import perturbation, spice_lines, verify_outputs
+from sg13g2.parameter_check import perturbation, recorded_deck, spice_lines, verify_outputs
 
 #: Largest difference accepted between the PVT unit and the mismatch-disabled
 #: unit: trip voltages and hysteresis in volts, output levels as a fraction
@@ -42,7 +41,6 @@ LEVEL_TOLERANCE = 0.02
 #: that shows the model moved the intended devices.
 PERTURBATION_FLOOR_V = 0.1
 _COMPARED = ("vt_", "hyst_", "rxlo_", "rxhi_", "rxse0_", "rxse1_", "wake_", "seq_partial_", "seq_p_final", "seq_m_final")
-_INCLUDE = re.compile(r'^\.include "([^"]+)"$', re.MULTILINE)
 _PARAM = re.compile(r"^\.param (\w+)=(.+)$", re.MULTILINE)
 _LIB = re.compile(r'^\.lib "([^"]+)" (\w+)$', re.MULTILINE)
 _SEED = re.compile(r"^setseed (\d+)$", re.MULTILINE)
@@ -75,24 +73,15 @@ def unit_setup(unit: Path, role: str) -> dict:
     seed; ``mm_en`` then says whether the draw was enabled).
     """
     unit = Path(unit)
-    record = json.loads((unit / "unit.json").read_text())
-    key = record["key"]
-    deck_file = unit.parent / (unit.name + ".spice")
-    deck_bytes = deck_file.read_bytes()
-    if (record["result"]["id"] != unit.name or record["result"]["status"] != "pass"
-            or key["deck"] != deck_file.name or key["deck_sha256"] != hashlib.sha256(deck_bytes).hexdigest()):
-        raise ValueError(f"{unit}: expected a successful unit with its recorded deck")
-    deck = deck_bytes.decode()
-    includes = _INCLUDE.findall(deck)
-    if len(includes) != 2 or any(Path(name).name != name for name in includes):
-        raise ValueError(f"{unit}: generated deck must include exactly the DUT and the fixture")
-    dut_name, fixture_name = includes
+
+    def rx_names(includes):
+        if len(includes) != 2 or any(Path(name).name != name for name in includes):
+            raise ValueError(f"{unit}: generated deck must include exactly the DUT and the fixture")
+        return includes
+
     frozen = unit.parent / "_batch/frozen"
-    fixture_bytes = (frozen / fixture_name).read_bytes()
-    hashes = {fixture_name: hashlib.sha256(fixture_bytes).hexdigest(),
-              dut_name: hashlib.sha256((unit.parent / dut_name).read_bytes()).hexdigest()}
-    if hashes != key["includes"]:
-        raise ValueError(f"{unit}: frozen DUT or stimulus differs from the recorded include")
+    record, deck, includes, fixture_bytes, hashes = recorded_deck(unit, frozen, rx_names)
+    dut_name, fixture_name = includes
     manifest = json.loads((frozen / "tb.json").read_text())
     verify_outputs(unit, record, OUTPUTS[manifest["name"]])
     params = dict(_PARAM.findall(deck))
@@ -119,7 +108,6 @@ def unit_setup(unit: Path, role: str) -> dict:
         i = controls.index(f"setseed {seeds[0]}")
         if controls[i + 1:i + 2] != ["reset"]:
             raise ValueError(f"{unit}: missing reset after setseed")
-        del controls[i:i + 2]
     return {
         "experiment": manifest["name"], "unit": unit, "dut": dut_name, "fixture": fixture_name,
         "fixture_lines": spice_lines(fixture_bytes.decode()), "hashes": hashes,
@@ -128,6 +116,7 @@ def unit_setup(unit: Path, role: str) -> dict:
         "seed": int(seeds[0]) if seeds else None, "mm_en": int(mm_en),
         "sections": [section.removesuffix("_mismatch") for _, section in _LIB.findall(deck)],
         "limits": list(manifest["checks"]),
+        "commands": [line for line in controls if not line.startswith(("setseed ", "reset"))],
     }
 
 
@@ -139,10 +128,7 @@ def validate_inputs(pvt: Path, check: Path) -> tuple[dict, dict, dict]:
     differences = [name for name in shared if disabled[name] != reference[name]]
     if differences:
         raise ValueError(f"{check}: {', '.join(differences)} differ from the PVT unit")
-    controls = [line for line in strip_resistor_centring(spice_lines((check.parent / (check.name + ".spice")).read_text()))
-                if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]
-    if controls != [line for line in spice_lines((pvt.parent / (pvt.name + ".spice")).read_text())
-                    if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]:
+    if strip_resistor_centring(disabled["commands"]) != reference["commands"]:
         raise ValueError(f"{check}: analysis commands differ from the PVT unit")
     return reference, disabled, EXTRACTORS[reference["experiment"]]
 

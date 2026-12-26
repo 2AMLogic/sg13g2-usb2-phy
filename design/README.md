@@ -195,16 +195,42 @@ by `a`, whose swing is `vdd33`.
 The single-ended receivers are recorded under `sim/rx-se/` and
 `sim/rx-se-stress/`; the line driver under `sim/tx-*/`.
 
-At TT / 25 °C / 3.3 V the single-ended receivers pass the RX-SE bench on
-both pads: rising and falling trip voltages of 1.55 V and 1.37 V (hysteresis
-0.18 V), valid levels at 0.8 V and 2.0 V, both outputs low at SE0, resume K
-and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
-J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-162205-9059168.md)
-The mismatch-disabled unit reproduces that point and two enabled seeds move
-its transfer curve. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
-The 45-point grid, the opposing-rail record and the 400-seed populations are
-not recorded: the fleet refused every launch on 2026-12-24.
-[Pending records](../sim/rx-se/README.md#recorded-results)
+At TT / 25 °C / 3.3 V the single-ended receivers pass on the revised wake
+fixture. Both pads trip at 1.55 V rising and 1.37 V falling, give valid
+levels at 0.8 V and 2.0 V, and read low at SE0. The six wake delays are
+0.978–1.491 ns and settled receiver current is at most 0.264 nA on either
+rail. [Nominal record](../sim/rx-se/records/20261226-130217-917ce04.md)
+The earlier nominal fixture also has a mismatch-disabled comparison and
+two enabled draws. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
+
+On the revised wake fixture, recorded on the fleet from `73ac5cf`, the
+receivers complete all 45 grid points inside every RX-SE limit: trip
+voltages 1.15–1.79 V over the grid, the least clearance being the rising
+trip at SF / 125 °C / 3.6 V, 0.21 V under the 2.0 V ceiling, and at most
+92 nA of rail current. At the opposing rail extremes, (3.0 V, 1.32 V) and
+(3.6 V, 1.08 V), all 30 points complete inside every limit with trips of
+1.13–1.79 V and no smaller RX-SE margin than the grid's least. All 400
+nominal mismatch seeds complete inside every limit, and the negative control
+fails as required: rising trips of 2.01–2.03 V above the 2.0 V limit on D+
+at all eight seeds and on D− at six. The binding corner, SF / 125 °C / 3.6 V,
+is derived from the grid; there the mismatch-disabled unit reproduces the
+grid point and two enabled draws move its first-stage transfer curve. Its
+400-seed population completes inside every limit at all 400 seeds, and the
+six that stopped the earlier fixture in the wake transient are among them.
+[Grid record](../sim/rx-se/records/20261226-135218-73ac5cf.md),
+[opposing rail extremes](../sim/rx-se/records/20261226-135432-73ac5cf.md),
+[nominal population](../sim/rx-se/records/20261226-135434-73ac5cf.md),
+[binding population](../sim/rx-se/records/20261226-141342-73ac5cf.md),
+[parameter check](../sim/rx-se/records/20261226-143402-73ac5cf.parameter-check.txt),
+[negative control](../sim/rx-se/records/20261226-145118-73ac5cf.md) and
+[all records](../sim/rx-se/README.md#recorded-results)
+
+The `a44f251` fleet records took the same grid, opposing-rail and nominal
+results on the earlier wake timing. Their binding population completed 394
+of 400 seeds because six stopped in the wake transient, which the 50 ps
+solver breakpoints around the four wake transitions fixed (#73).
+[Earlier binding population](../sim/rx-se/records/20261226-110700-a44f251.md)
+and [replay results](../sim/rx-se/README.md#timestep-collapses-73)
 
 The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
 input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
@@ -455,6 +481,12 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   LV-to-HV shifter once the TX and RX slices are integrated.
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
+- RX-SE wake-transient cost. The revised fixture, qualified on the fleet
+  (#73), takes 50 ps steps around each pad slew and returns to 2 ns during
+  idle; at the nominal point it retains 7,015 rows and a fleet unit takes
+  14.9–17.1 s. Once the fleet includes ngspice commit `8c9d6cb7a6`, coarser
+  steps can be evaluated with the solver retrying from the last accepted
+  solution.
 
 ## SG13G2 USB 2.0 Full-Speed switched D+ pull-up — `usb2_fs_rpu.spice`
 
@@ -693,7 +725,10 @@ into the 15 kΩ host pull-down.
 
 - The mismatch populations of the "Mismatch" paragraph (400 seeds at TT /
   25 °C / nominal and 400 at the binding corner, with calibration per seed)
-  are not run yet; row ATTACH stays unmet until they are. The `rppd`
+  are not run yet; row ATTACH stays unmet until they are (#52). The flow is
+  in place ([`sim/rpu-mismatch`](../sim/rpu-mismatch/README.md)); the fleet
+  had no capacity to run it. The PDK's `rppd` mismatch draws are centred one
+  standard deviation high (#60). The `rppd`
   mismatch model draws `rsh` independently per instance (`smm_rsh` 1.5 %),
   so the binary ratios of the trim branches move by about ±1 % per die;
   monotonicity needs the MSB branch within 3.2 % of the sum of the lower

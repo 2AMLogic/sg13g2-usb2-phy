@@ -1,7 +1,7 @@
 """ATTACH verdict mechanics for the switched D+ pull-up (row ATTACH).
 
 Pure functions over sample lists, shared by the bench extractor, the
-calibration step and the hermetic tests. Three ideas:
+calibration step and the hermetic tests.
 
 - The row is graded on the *branch current including the switch* at every
   point of a D+ sweep from 0 V toward the termination rail, against the
@@ -13,11 +13,10 @@ calibration step and the hermetic tests. Three ideas:
   supply, temperature and D+ voltage point; a die passes only if every one
   of its points passes (:func:`die_verdict`). A die whose best code differs
   per temperature but has no single passing code fails.
-- The row is graded on the setting actually reached. The benches decode the
-  code with a piecewise-linear table that is exact at every integer
-  (:func:`trim_bit_table`) and read the trim switches' gate drives back
-  (:func:`reached_code`); a point whose reached code differs from the
-  intended one is refused, never graded.
+- The ``rpu-attach`` and ``rpu-cal`` SPICE fixtures drive the trim pins with a
+  piecewise-linear table per bit. The extractor reads the trim switches'
+  gate drives back (:func:`reached_code`) and refuses a point whose reached
+  code differs from its intended setting.
 - Codes must be monotonic: the branch current may never fall as the code
   rises (:func:`min_code_step`).
 
@@ -104,37 +103,6 @@ def sweep_resistance_ohms(dp_v, i_branch, rail_v: float) -> float:
         raise MeasurementError("sweep does not move the branch current")
     s_iv = sum((i_branch[k] - mean_i) * (x[k] - mean_v) for k in range(count))
     return s_iv / s_ii
-
-
-def trim_bit_table(bit: int) -> tuple[tuple[int, int], ...]:
-    """``(code, value)`` breakpoints of a linear decode of trim bit ``bit``.
-
-    The line through them equals the bit at every integer code 0..31 and
-    each ramp lies strictly between two adjacent codes, so it is flat at
-    every code. A ``floor(v(code) / 2**k)`` decode is not: it is a step in
-    a solved node voltage, and ngspice's operating-point homotopy can settle
-    with the source a hair under its value (16 - 1.6e-11 V), which read as
-    the next code down at 24 of the 135 points of the first ATTACH grid.
-    """
-    high = 1 << bit
-    edges = {0, CODE_MAX} | {n for k in range(1, CODE_MAX + 2) for n in (k * high - 1, k * high) if 0 <= n <= CODE_MAX}
-    return tuple(sorted((code, (code >> bit) & 1) for code in edges))
-
-
-def trim_bit_expression(bit: int) -> str:
-    """The bench's behavioural source for trim bit ``bit`` of node ``code``."""
-    table = ", ".join(f"{code}, {value}" for code, value in trim_bit_table(bit))
-    return f"vdd_lv*pwl(v(code), {table})"
-
-
-def table_value(table, code: float) -> float:
-    """Linear interpolation of ``table`` with constant ends (ngspice ``pwl``)."""
-    if code <= table[0][0]:
-        return float(table[0][1])
-    for (x0, y0), (x1, y1) in zip(table, table[1:]):
-        if code <= x1:
-            return y0 if x1 == x0 else y0 + (y1 - y0) * (code - x0) / (x1 - x0)
-    return float(table[-1][1])
 
 
 def reached_code(vgs, rail_v: float) -> int:

@@ -1,0 +1,6 @@
+{
+  "populations": [
+    {"label": "nominal", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 400, "first_seed": 30001},
+    {"label": "binding", "binding_record": "20261224-172951-e8c7630", "count": 400, "first_seed": 40001}
+  ]
+}

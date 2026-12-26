@@ -1,0 +1,33 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "sf_mm_s20001_125c_3.60v",
+      "deck": "decks/sf_mm_s20001_125c_3.60v.spice",
+      "outputs": [
+        "p_up_o0.txt",
+        "p_dn_o0.txt",
+        "p_up_o1.txt",
+        "p_dn_o1.txt",
+        "m_up_o0.txt",
+        "m_dn_o0.txt",
+        "m_up_o1.txt",
+        "m_dn_o1.txt",
+        "wake.txt",
+        "seq.txt"
+      ],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900,
+    "threads_per_worker": 1
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}
