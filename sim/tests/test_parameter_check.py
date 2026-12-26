@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_LIMITS
+from sg13g2.deck import DUT_NETLIST
 from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
 from tests.test_rx import unit
 
@@ -60,11 +61,36 @@ class RecordedReplayTests(unittest.TestCase):
     second = param / "20261220-034939-1c2a9a2/ss_mm_s20002_125c_3.00v"
     negative = sim / "tx-mismatch/corners/20261220-035148-1c2a9a2/tt_mm_s30001_25c_3.30v"
 
-    def replay(self, pvt, second, *options):
-        args = [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
+    def argv(self, pvt, second, *options):
+        return [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
                 "--draws", str(self.first), str(second), *options]
+
+    def replay(self, pvt, second, *options):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            return main(args)
+            return main(self.argv(pvt, second, *options))
+
+    def refusal(self, pvt, second, message: str) -> None:
+        """``second`` must be refused with exit code 2 and ``message`` on stderr."""
+        stderr = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            main(self.argv(pvt, second))
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn(message, stderr.getvalue())
+
+    def draw_copy(self, tmp: str) -> Path:
+        """A copy of ``second``'s bundle under ``tmp``: returns the copied unit."""
+        root = Path(tmp) / "draw"
+        shutil.copytree(self.second.parent, root)
+        return root / self.second.name
+
+    @staticmethod
+    def edit_deck(unit: Path, old: str, new: str) -> None:
+        """Replace ``old`` by ``new`` in ``unit``'s deck and record the new digest."""
+        deck = unit.parent / (unit.name + ".spice")
+        deck.write_text(deck.read_text().replace(old, new))
+        meta = json.loads((unit / "unit.json").read_text())
+        meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+        (unit / "unit.json").write_text(json.dumps(meta))
 
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
@@ -93,18 +119,47 @@ class RecordedReplayTests(unittest.TestCase):
 
     def test_same_corner_draw_with_a_different_termination_is_rejected(self):
         with TemporaryDirectory() as tmp:
-            root = Path(tmp) / "draw"
-            shutil.copytree(self.second.parent, root)
-            unit = root / self.second.name
-            deck = root / (unit.name + ".spice")
-            deck.write_text(deck.read_text().replace("rser_scale=1.0", "rser_scale=1.6"))
-            meta = json.loads((unit / "unit.json").read_text())
-            meta["key"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
-            meta["result"]["deck_sha256"] = meta["key"]["deck_sha256"]
-            (unit / "unit.json").write_text(json.dumps(meta))
+            unit = self.draw_copy(tmp)
+            self.edit_deck(unit, "rser_scale=1.0", "rser_scale=1.6")
             with self.assertRaises(SystemExit) as error:
                 self.replay(self.pvt, unit)
             self.assertEqual(error.exception.code, 2)
+
+    def test_changed_frozen_input_is_rejected(self):
+        for name in ("_batch/frozen/tb_param_check.spice", DUT_NETLIST):
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                unit = self.draw_copy(tmp)
+                frozen = unit.parent / name
+                frozen.write_bytes(frozen.read_bytes() + b"* edited\n")
+                self.refusal(self.pvt, unit, "frozen DUT or stimulus differs")
+
+    def test_substituted_dut_name_is_rejected_even_with_matching_metadata(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            shutil.copyfile(unit.parent / DUT_NETLIST, unit.parent / "usb2_fs_rx.spice")
+            self.edit_deck(unit, f'.include "{DUT_NETLIST}"', '.include "usb2_fs_rx.spice"')
+            meta = json.loads((unit / "unit.json").read_text())
+            meta["key"]["includes"]["usb2_fs_rx.spice"] = meta["key"]["includes"].pop(DUT_NETLIST)
+            (unit / "unit.json").write_text(json.dumps(meta))
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
+
+    def test_fixture_before_the_dut_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            dut, fixture = (f'.include "{name}"' for name in (DUT_NETLIST, "tb_param_check.spice"))
+            self.edit_deck(unit, f"{dut}\n{fixture}", f"{fixture}\n{dut}")
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
+
+    def test_fixture_path_is_rejected_even_when_the_file_is_there(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            frozen = unit.parent / "_batch/frozen"
+            (frozen / "tb_param_check.spice").rename(frozen.parent / "tb_param_check.spice")
+            self.edit_deck(unit, '.include "tb_param_check.spice"', '.include "../tb_param_check.spice"')
+            manifest = json.loads((frozen / "tb.json").read_text())
+            manifest["netlist"] = "../tb_param_check.spice"
+            (frozen / "tb.json").write_text(json.dumps(manifest))
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
 
     def test_substituted_waveform_is_rejected(self):
         with TemporaryDirectory() as tmp:

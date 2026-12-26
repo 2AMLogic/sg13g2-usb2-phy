@@ -503,6 +503,16 @@ class RxParameterCheckTests(unittest.TestCase):
         (target / "unit.json").write_text(json.dumps(meta))
         return target
 
+    @staticmethod
+    def edit_deck(unit: Path, old: str, new: str) -> None:
+        """Replace ``old`` by ``new`` in ``unit``'s deck and record the new digest."""
+        deck = unit.parent / (unit.name + ".spice")
+        text = deck.read_text().replace(old, new)
+        deck.write_text(text)
+        meta = json.loads((unit / "unit.json").read_text())
+        meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        (unit / "unit.json").write_text(json.dumps(meta))
+
     def check(self, pvt, disabled, *draws):
         argv = [str(pvt), str(disabled)]
         if draws:
@@ -510,11 +520,55 @@ class RxParameterCheckTests(unittest.TestCase):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             return rx_parameter_check.main(argv)
 
+    def refusal(self, pvt, disabled, message: str) -> None:
+        """``disabled`` must be refused with exit code 2 and ``message`` on stderr."""
+        stderr = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            rx_parameter_check.main([str(pvt), str(disabled)])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn(message, stderr.getvalue())
+
+    def disabled_copy(self, tmp: str, name: str) -> Path:
+        """A renamed mismatch-disabled copy of the nominal unit, under ``tmp/name``."""
+        return self.rename(self.copy(Path(tmp), name, 1, 0), "tt_mm_s1_25c_3.30v")
+
     def test_disabled_mismatch_unit_reproduces_the_pvt_unit(self):
         pvt = self.nominal / "tt_25c_3.30v"
         with TemporaryDirectory() as tmp:
-            disabled = self.rename(self.copy(Path(tmp), "disabled", 1, 0), "tt_mm_s1_25c_3.30v")
+            disabled = self.disabled_copy(tmp, "disabled")
             self.assertEqual(self.check(pvt, disabled), 0)
+
+    def test_changed_frozen_input_is_rejected(self):
+        pvt = self.nominal / "tt_25c_3.30v"
+        for name in ("_batch/frozen/tb_rx_se.spice", "usb2_fs_rx_se.spice"):
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                disabled = self.disabled_copy(tmp, "edited")
+                frozen = disabled.parent / name
+                frozen.write_text(frozen.read_text() + "* edited\n")
+                self.refusal(pvt, disabled, "frozen DUT or stimulus differs")
+
+    def test_include_paths_are_refused_before_either_file_is_read(self):
+        pvt = self.nominal / "tt_25c_3.30v"
+        for old, new in (('"usb2_fs_rx_se.spice"', '"/nonexistent/usb2_fs_rx_se.spice"'),
+                         ('"tb_rx_se.spice"', '"/nonexistent/tb_rx_se.spice"')):
+            with self.subTest(include=new), TemporaryDirectory() as tmp:
+                disabled = self.disabled_copy(tmp, "paths")
+                self.edit_deck(disabled, old, new)
+                self.refusal(pvt, disabled, "generated deck must include exactly the DUT and the fixture")
+
+    def test_include_names_come_from_the_deck(self):
+        with TemporaryDirectory() as tmp:
+            disabled = self.disabled_copy(tmp, "renamed")
+            for old, path in (("usb2_fs_rx_se.spice", disabled.parent / "usb2_fs_rx_se.spice"),
+                              ("tb_rx_se.spice", disabled.parent / "_batch/frozen/tb_rx_se.spice")):
+                path.rename(path.with_name("renamed_" + old))
+                self.edit_deck(disabled, f'"{old}"', f'"renamed_{old}"')
+            meta = json.loads((disabled / "unit.json").read_text())
+            meta["key"]["includes"] = {"renamed_" + name: digest for name, digest in meta["key"]["includes"].items()}
+            (disabled / "unit.json").write_text(json.dumps(meta))
+            setup = rx_parameter_check.unit_setup(disabled, "check")
+            self.assertEqual((setup["dut"], setup["fixture"]),
+                             ("renamed_usb2_fs_rx_se.spice", "renamed_tb_rx_se.spice"))
 
     def test_any_other_difference_is_rejected(self):
         pvt = self.nominal / "tt_25c_3.30v"
@@ -525,12 +579,7 @@ class RxParameterCheckTests(unittest.TestCase):
             # section in the mismatch unit is refused
             for edit in ((".param n_scale=1", ".param n_scale=0.5"), ("mos_tt_mismatch", "mos_tt"), ("temp_c=25.0", "temp_c=27.0")):
                 unit = self.rename(self.copy(Path(tmp), f"edit{edit[1]}", 1, 0), "b")
-                deck = unit.with_name("b.spice")
-                text = deck.read_text().replace(*edit)
-                deck.write_text(text)
-                meta = json.loads((unit / "unit.json").read_text())
-                meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(text.encode()).hexdigest()
-                (unit / "unit.json").write_text(json.dumps(meta))
+                self.edit_deck(unit, *edit)
                 with self.subTest(edit=edit), self.assertRaises(SystemExit):
                     self.check(pvt, unit)
 
