@@ -1,0 +1,72 @@
+* usb2_fs_rx_se -- SG13G2 USB 2.0 Full-Speed single-ended receivers
+* (D+ and D-, issue #6).
+*
+* Transistor-level source for every RX-SE record under sim/. Pin map (spec
+* IF-RX / IF-PAD): rx_dp follows the D+ pad and rx_dm follows the D- pad as
+* non-inverting 1.2 V logic referenced to vss. A pad at or below 0.8 V is a
+* valid low, a pad at or above 2.0 V a valid high (row RX-SE); both low is
+* SE0.
+*
+* Structure (see design/README.md for sizing, the operating states and the
+* stress argument):
+*   XCH_P / XCH_M  one receiver channel each (identical, so the D+ / D-
+*                  threshold offset is mismatch only)
+*   channel       HV Schmitt trigger on vdd33, then an HV-device inverter on
+*                 the 1.2 V rail that translates the result down
+*
+* Every path through the cell is complementary, so no state draws static
+* bias current: the receivers need nothing turned off in suspend and keep
+* sensing resume K and reset SE0 (IF-CTRL, BUS-SUSP, PWR-SUSP).
+*
+* mm_en        1 draws mismatch (monte_carlo sections), 0 forces every
+*              instance to its nominal point (parameter check)
+* n_scale      multiplies the input NMOS width of the Schmitt trigger
+*              (negative control: shifts both trip voltages)
+
+.subckt usb2_fs_rx_se dp dm rx_dp rx_dm vdd33 vdd vss
++ mm_en=1 n_scale=1
+
+XCH_P dp rx_dp vdd33 vdd vss usb2_fs_rx_se_chan mm_en={mm_en} n_scale={n_scale}
+XCH_M dm rx_dm vdd33 vdd vss usb2_fs_rx_se_chan mm_en={mm_en} n_scale={n_scale}
+
+.ends
+
+* usb2_fs_rx_se_chan: one single-ended receiver channel.
+*
+* Stage 1 is an inverter (XN1 / XP1) whose output node a is also pulled by
+* two feedback devices (XNF / XPF) gated by the output phase st. With st low
+* XPF is on, so the pad must rise past the point where XN1 overcomes XP1 and
+* XPF together before a falls: that sets the rising trip voltage. With st high
+* XNF is on and the pad must fall until XP1 overcomes XN1 and XNF: the falling
+* trip voltage. The difference is the hysteresis. XN2 / XP2 restore st.
+*
+* The translator XSN / XSP is an inverter built from sg13_hv devices on the
+* 1.2 V rail: its gates take the 3.3 V swing of a, its drain al never leaves
+* the 1.2 V rail. XSP sees only |vgs| = vdd, so XKN / XK latch al once it has
+* crossed XKN's threshold and complete the rise. XON / XOP drive the output.
+*
+* Pad-facing devices: XN1 and XP1, gates only. The pad never drives a drain.
+.subckt usb2_fs_rx_se_chan pad out vdd33 vdd vss mm_en=1 n_scale=1
+
+* ---- stage 1: input inverter and output-state feedback -----------------
+XN1  a   pad vss   vss   sg13_hv_nmos w={1.0u*n_scale} l=0.45u ng=1 m=1 mm_ok={mm_en}
+XP1  a   pad vdd33 vdd33 sg13_hv_pmos w=2.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNF  a   st  vss   vss   sg13_hv_nmos w=0.3u l=1.35u ng=1 m=1 mm_ok={mm_en}
+XPF  a   st  vdd33 vdd33 sg13_hv_pmos w=0.45u l=1.35u ng=1 m=1 mm_ok={mm_en}
+
+* ---- st = restored non-inverting phase of the pad ----------------------
+XN2  st  a   vss   vss   sg13_hv_nmos w=1.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XP2  st  a   vdd33 vdd33 sg13_hv_pmos w=2.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+
+* ---- HV-to-LV translation: HV-device inverter on the 1.2 V rail --------
+XSN  al  a   vss   vss   sg13_hv_nmos w=2.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XSP  al  a   vdd   vdd   sg13_hv_pmos w=10.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+
+* ---- latch and output buffer (1.2 V sg13_lv) --------------------------
+XKN  k   al  vss   vss   sg13_lv_nmos w=0.5u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XKP  k   al  vdd   vdd   sg13_lv_pmos w=1.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XK   al  k   vdd   vdd   sg13_lv_pmos w=0.5u l=0.50u ng=1 m=1 mm_ok={mm_en}
+XON  out k   vss   vss   sg13_lv_nmos w=1.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+XOP  out k   vdd   vdd   sg13_lv_pmos w=2.0u l=0.13u ng=1 m=1 mm_ok={mm_en}
+
+.ends

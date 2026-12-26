@@ -227,6 +227,24 @@ class RxSeExtractorTests(unittest.TestCase):
                 metrics = extract_rx_se(write_rx_se_unit(Path(tmp), **options))
                 self.assertEqual(failures(metrics), expected)
 
+    def test_missing_power_up_trace_with_complete_wake_trace(self):
+        with TemporaryDirectory() as tmp:
+            unit = write_rx_se_unit(Path(tmp))
+            seq = unit / "seq.txt"
+            seq.unlink()
+            with self.assertRaises(FileNotFoundError) as caught:
+                extract_rx_se(unit)
+            self.assertEqual(Path(caught.exception.filename), seq)
+
+    def test_partial_power_up_trace_needs_settled_samples(self):
+        with TemporaryDirectory() as tmp:
+            unit = write_rx_se_unit(Path(tmp))
+            seq = unit / "seq.txt"
+            rows = seq.read_text().splitlines(keepends=True)
+            seq.write_text("".join(row for row in rows if float(row.split()[0]) <= 10.706e-6))
+            with self.assertRaisesRegex(MeasurementError, "no settled samples between 11300 and 11400 ns"):
+                extract_rx_se(unit)
+
     def test_a_failed_measurement_fails_the_record(self):
         tb = load(campaign.SIM_DIR / "rx-se")
         with TemporaryDirectory() as tmp:

@@ -202,9 +202,27 @@ and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
 J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-162205-9059168.md)
 The mismatch-disabled unit reproduces that point and two enabled seeds move
 its transfer curve. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
-The 45-point grid, the opposing-rail record and the 400-seed populations are
-not recorded: the fleet refused every launch on 2026-12-24.
-[Pending records](../sim/rx-se/README.md#recorded-results)
+On the fleet the receivers complete 44 of the 45 grid points inside every
+RX-SE limit: trip voltages 1.15–1.79 V over the grid, the least clearance
+being the rising trip at SF / 125 °C / 3.6 V, 0.21 V under the 2.0 V ceiling,
+and at most 92 nA of rail current. At `ss_125c_3.30v`, ngspice completes the
+standalone wake transient and stops during the power-up transient. At the
+opposing rail extremes, (3.0 V, 1.32 V) and (3.6 V, 1.08 V), 29 of 30
+points complete inside every limit with trips of
+1.13–1.79 V and no smaller RX-SE margin than the grid's least.
+`tt_125c_3.60v` also stops during the power-up transient. Both timestep
+collapses reproduce on the local backend. Of 400 nominal mismatch seeds,
+397 complete inside every limit and three stop during the power-up transient.
+The incomplete runs leave the row **open** over the grid and the population.
+The binding corner needs a complete grid before its parameter check and
+population can run (#73). The negative control's rising trips span
+1.99–2.03 V across both pads, with D+ above the 2.0 V limit in all eight
+seeds.
+[Grid record](../sim/rx-se/records/20261226-070932-65b451c.md),
+[opposing rail extremes](../sim/rx-se/records/20261226-075741-65b451c.md),
+[nominal population](../sim/rx-se/records/20261226-072227-65b451c.md),
+[negative control](../sim/rx-se/records/20261226-074443-65b451c.md) and
+[all records](../sim/rx-se/README.md#recorded-results)
 
 The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
 input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
@@ -455,6 +473,11 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   LV-to-HV shifter once the TX and RX slices are integrated.
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
+- Simulation robustness of the receivers' regenerative nodes (#73). ngspice
+  aborts the power-up transient with a timestep collapse at SS / 125 °C /
+  3.3 V, at TT / 125 °C with opposing rails and at 3 of 400 nominal mismatch
+  seeds. The RX-SE grid, the opposing-rail record and the nominal population
+  read `error`, and binding-corner selection requires a complete grid.
 
 ## SG13G2 USB 2.0 Full-Speed switched D+ pull-up — `usb2_fs_rpu.spice`
 
