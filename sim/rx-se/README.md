@@ -171,13 +171,19 @@ in the copied model paths, and place the archived DUT and current bench
 fragment beside it. Run `ngspice -b` on that deck and read its outputs with
 `sg13g2.benches.extract_rx_se` and `evaluate("rx-se", metrics)`.
 
-**Fleet evidence pending (#73).** The new 45-point request stopped before
-upload because this session lacked the fleet submit configuration. The
-eight records from `a44f251` below remain the fleet results of record.
-A batch-capable host must supersede the grid, opposing rails, nominal
-population and negative control, then use the new grid to select the binding
-corner for the parameter check, two draws and 400-seed population. The
-900 s per-unit timeout still needs checking on that host.
+**Fleet evidence on the revised fixture (#73).** The eight `a44f251` records
+under [Recorded results](#recorded-results) are superseded by eight records
+taken from `73ac5cf`, the merged fixture, on the same fleet. All 45 grid
+points, all 30 opposing-rail points and all 400 nominal and 400 binding
+seeds complete inside every limit; the negative control fails as required;
+the parameter check passes at the binding corner the new grid selects,
+SF / 125 °C / 3.6 V again. The six seeds above complete in the fleet's
+binding population, and their 408 measurements agree with the local
+replays to within a relative difference of 4 × 10⁻⁸. A fleet unit took
+14.9–17.1 s against the 900 s timeout, so the longer wake trace costs about
+2 s per unit. Seven launches were refused by the fleet's shared vCPU
+budget (`batch_no_capacity`, after the 600 s wait) before being admitted
+on a later attempt; no grid was run locally.
 
 ## Recorded results
 
@@ -370,8 +376,100 @@ SF / −40 °C / 3.6 V (0.125).
   all six the eight ramps and the power-up transient complete, and the
   harness fails the seed on the missing wake measurements. This record
   used a 2 ns wake cap through the transitions. For the revised fixture's
-  six diagnostic replays and outstanding fleet runs, see
-  [Timestep collapses](#timestep-collapses-73).
+  six diagnostic replays and the fleet records that supersede this one,
+  see [Timestep collapses](#timestep-collapses-73).
+
+The eight fleet records above are **superseded** by the next eight, taken on
+the revised wake fixture: its four pad slews carry 50 ps solver breakpoints,
+so no unit stops in the wake transient. The graded readings are unchanged.
+Over the 45 grid points every measurement outside the six wake delays equals
+the earlier grid's exactly (2272 of 2790) or differs by at most 9.3 × 10⁻¹⁷;
+over the 400 nominal seeds that bound is 1.5 × 10⁻¹⁶ and over the 394 seeds
+the earlier binding population completed, 7.6 × 10⁻¹⁶. The wake delays are
+the only readings that moved, because the breakpoints sample the output
+crossing where the 2 ns cap interpolated it: on the grid they now span
+0.58–2.10 ns (earlier 0.38–2.06 ns), and the D+ fall into SE0 at
+SF / 125 °C / 3.6 V, which read −0.02 ns in the earlier opposing-rail
+record, reads 0.61 ns.
+
+Recorded on the batch fleet on 2026-12-26 from `73ac5cf` (IHP-Open-PDK
+0.3.0; ngspice 47 and klt 0.10.0 on an `m6i.4xlarge` Spot runner; the
+commands above with `--wait-for-capacity 600`, each record superseding the
+`a44f251` record of its kind). Seven launches, the negative control five
+times and the binding population and parameter check once each, were
+refused by the fleet's shared vCPU budget (`batch_no_capacity`, after the
+600 s wait) before being admitted on a later attempt; no grid was run
+locally:
+
+- [45-point grid, 20261226-135218-73ac5cf](records/20261226-135218-73ac5cf.md):
+  **pass**. All 45 points complete inside every RX-SE, wake, SE0 and current
+  limit. The rising trip voltage is 1.35–1.79 V and the falling trip voltage
+  1.15–1.65 V (both lowest at FS / −40 °C / 3.0 V and highest at SF / 125 °C /
+  3.6 V), hysteresis is 0.14–0.26 V, the output is a valid low at 0.8 V (at
+  most 2.1 × 10⁻⁵ of VDD) and a valid high at 2.0 V (at least 0.999994),
+  the wake-sequence edges reach `rx_dp` / `rx_dm` 0.58–2.10 ns after the pad
+  mid-swing, and both rails settled in idle J give (1, 0). The largest
+  receiver current is 92 nA on VDD33 and 64 nA on VDD (FF / 125 °C / 3.6 V)
+  against the 50 µA budget. The smallest clearance to an RX-SE limit is
+  again the rising trip at SF / 125 °C / 3.6 V: 1.79 V, 0.21 V under the
+  2.0 V ceiling (then SF / 25 °C / 3.6 V at 0.23 V and SF / −40 °C / 3.6 V
+  at 0.25 V). Each unit took 14.9–17.1 s.
+- [Opposing rail extremes, 20261226-135432-73ac5cf](records/20261226-135432-73ac5cf.md):
+  (3.0 V, 1.32 V) and (3.6 V, 1.08 V) at every corner and temperature, 30
+  points listed separately from the grid: **pass**, 30 of 30. The rising
+  trip is 1.35–1.79 V and the falling trip 1.13–1.65 V, hysteresis
+  0.10–0.24 V, the outputs are valid at 0.8 V and 2.0 V, the delays are
+  0.59–1.99 ns, and the receiver current is at most 92 nA on VDD33 and
+  64 nA on VDD. The least RX-SE clearance is again the rising trip at
+  SF / 125 °C / 3.6 V, 0.21 V under the ceiling, and the lowest falling
+  trip is 1.13 V at FS / −40 °C / 3.0 V, 0.33 V above the 0.8 V floor: no
+  opposing-rail point has a smaller RX-SE margin than the grid's least.
+  `tt_125c_3.60v` completes with trips of 1.73 V and 1.59 V. Each unit took
+  15.0–15.8 s.
+- [Negative control, 20261226-145118-73ac5cf](records/20261226-145118-73ac5cf.md):
+  8 seeds 30001–30008 at TT / 25 °C / 3.3 V with `n_scale` 0.25: **fail**, as
+  required, 8 of 8 seeds complete. Rising trips above the 2.0 V ceiling span
+  2.01–2.03 V and occur on D+ at all eight seeds and on D− at six; at each
+  failing pad the output on the rising ramp at 2.0 V is 4.5 × 10⁻⁸ to
+  6.3 × 10⁻⁸ of VDD against the 0.7 floor. Those two limit groups account
+  for all 56 violations, the same list as the `a44f251` control. Each unit
+  took 15.2–15.8 s.
+- [Nominal population, 20261226-135434-73ac5cf](records/20261226-135434-73ac5cf.md):
+  400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V on the `mos_tt_mismatch`
+  and `res_typ_mismatch` sections: **pass**, 400 of 400 seeds complete inside
+  every limit. Rising trip 1.53–1.59 V, falling trip 1.35–1.41 V, hysteresis
+  0.16–0.20 V, D+ / D− trip offset at most 0.04 V, delays 0.90–1.58 ns and
+  receiver current at most 0.32 nA. The job ran 805 s for its 400 units,
+  14.9–16.2 s each.
+
+**Binding corner: SF / 125 °C / 3.6 V** (VDD 1.32 V), derived by
+`resolve_bindings` from the new grid over the RX-SE limits: the D− rising
+trip with the other pad low, 1.79 V against the 2.0 V ceiling, a relative
+margin of 0.105. The next two points are SF / 25 °C / 3.6 V (0.115) and
+SF / −40 °C / 3.6 V (0.125): the corner the earlier grid selected.
+
+- [Parameter check, 20261226-143402-73ac5cf](records/20261226-143402-73ac5cf.md)
+  with [its comparison](records/20261226-143402-73ac5cf.parameter-check.txt):
+  the `sf` corner's mismatch sections with mismatch disabled reproduce the
+  grid point's every compared metric, **pass**. The comparison text is
+  identical to the `a44f251` one, and the disabled unit's four ramp
+  waveforms differ from the grid point's by 0 V. The enabled draws
+  [20001](records/20261226-135833-73ac5cf.md) and
+  [20002](records/20261226-135834-73ac5cf.md) (both **pass**) depart from
+  the disabled unit's waveforms by 1.535 V on the D+ ramp and 1.792 V on
+  the D− ramp: seed 20001 lifts the D+ rising trip to 1.81 V and seed
+  20002 the D− rising trip to 1.81 V, against 1.79 V for both pads at the
+  grid point. Each unit took 15.6–16.6 s.
+- [Binding population, 20261226-141342-73ac5cf](records/20261226-141342-73ac5cf.md):
+  400 seeds 20001–20400 at SF / 125 °C / 3.6 V / 1.32 V on the `sf` corner's
+  mismatch sections: **pass**, 400 of 400 seeds complete inside every limit,
+  so the 400 of 400 gate is met. Rising trip 1.75–1.81 V, falling trip
+  1.61–1.67 V, hysteresis 0.14–0.16 V, delays 0.58–1.89 ns and receiver
+  current at most 68 nA. Seeds 20030, 20133, 20220, 20329, 20141 and 20356,
+  which stopped the earlier deck at the J-to-K and K-to-J edges, complete:
+  seeds 20030 and 20133 lift the D+ rising trip to 1.81 V and seed 20141
+  lowers the D− rising trip to 1.77 V, all inside the window. The job ran
+  829 s for its 400 units, 15.0–16.4 s each.
 
 **Superseded: "not recorded, the fleet refused every launch".** On
 2026-12-24 every launch came back `batch_no_capacity` (0 vCPU in use against

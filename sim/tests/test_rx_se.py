@@ -9,6 +9,7 @@ output at SE0, and fail the wake, idle-current and power-up checks.
 
 from __future__ import annotations
 
+import csv
 import gzip
 import hashlib
 import json
@@ -642,6 +643,89 @@ class RxParameterCheckTests(unittest.TestCase):
             meta["output_sha256"]["p_up_o0.txt"] = hashlib.sha256(gzip.decompress(ramp.read_bytes())).hexdigest()
             (second / "unit.json").write_text(json.dumps(meta))
             self.assertEqual(self.check(pvt, disabled, first, second), 0)
+
+
+#: The RX-SE fleet records on the revised wake fixture (#73): record id ->
+#: (units, verdict). Every unit completes; only the negative control fails.
+GRID, OPPOSING = "20261226-135218-73ac5cf", "20261226-135432-73ac5cf"
+NOMINAL, BINDING = "20261226-135434-73ac5cf", "20261226-141342-73ac5cf"
+NEGATIVE = "20261226-145118-73ac5cf"
+CHECK, DRAWS = "20261226-143402-73ac5cf", ("20261226-135833-73ac5cf", "20261226-135834-73ac5cf")
+FLEET_RECORDS = {GRID: (45, "pass"), OPPOSING: (30, "pass"), NOMINAL: (400, "pass"),
+                 BINDING: (400, "pass"), NEGATIVE: (8, "fail")}
+
+
+class RxFleetRecordTests(unittest.TestCase):
+    """The fleet records behind the README's RX-SE claims, read back from the
+    committed evidence of the revised wake fixture."""
+
+    ROOT = campaign.SIM_DIR / "rx-se"
+    UNIT = re.compile(r"^- `(\S+)` (ok|failed): ", re.MULTILINE)
+
+    @classmethod
+    def record(cls, record_id):
+        return (cls.ROOT / "records" / f"{record_id}.md").read_text()
+
+    @classmethod
+    def rows(cls, record_id):
+        """The per-unit rows a grid or population record keeps in ``metrics.csv``."""
+        with (cls.ROOT / "corners" / record_id / "metrics.csv").open(newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    def test_every_record_holds_its_units_and_reads_as_recorded(self):
+        for record_id, (count, verdict) in FLEET_RECORDS.items():
+            with self.subTest(record=record_id):
+                text = self.record(record_id)
+                self.assertIn(f"**Status**: {verdict}\n", text)
+                units = self.UNIT.findall(text)
+                self.assertEqual(len(units), count)
+                self.assertEqual({status for _, status in units}, {"ok"})
+
+    def test_every_retained_row_carries_its_record_s_verdict(self):
+        for record_id, (count, verdict) in FLEET_RECORDS.items():
+            if (self.ROOT / "corners" / record_id / "metrics.csv").is_file():
+                with self.subTest(record=record_id):
+                    rows = self.rows(record_id)
+                    self.assertEqual(len(rows), count)
+                    self.assertEqual({(row["status"], row["verdict"]) for row in rows}, {("ok", verdict)})
+
+    def test_no_fleet_unit_approached_the_timeout(self):
+        for record_id in FLEET_RECORDS:
+            report = json.loads((self.ROOT / "corners" / record_id / "_batch/report.json").read_text())
+            with self.subTest(record=record_id):
+                self.assertLess(max(unit["duration_s"] for unit in report["units"]), campaign.UNIT_TIMEOUT_S)
+
+    def test_binding_population_sits_at_the_grid_point_of_least_margin(self):
+        def margin(row):
+            metrics = {name: float(row[name]) for name in RX_SE_LIMITS if row.get(name)}
+            return campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)[0]
+
+        corner, condition = min(self.rows(GRID), key=margin)["corner_id"].split("_", 1)
+        for row in self.rows(BINDING):
+            self.assertRegex(row["corner_id"], rf"^{corner}_mm_s\d+_{re.escape(condition)}$")
+
+    def test_the_former_wake_failures_complete_at_the_binding_corner(self):
+        population = {row["corner_id"]: row for row in self.rows(BINDING)}
+        for seed in (20030, 20133, 20141, 20220, 20329, 20356):
+            self.assertEqual(population[f"sf_mm_s{seed}_125c_3.60v"]["verdict"], "pass")
+
+    def test_negative_control_fails_on_the_rising_trip_alone(self):
+        result = self.record(NEGATIVE).split("## Result")[1].split("\n## ")[0]
+        violations = re.findall(r"^- (\w+) (?:min|max)=\S+ \(got \S+\)$", result, re.MULTILINE)
+        self.assertEqual(len(violations), 56)
+        self.assertTrue(all("_rise_" in name for name in violations))
+
+    def test_committed_parameter_check_passes_against_its_units(self):
+        def unit(record_id, name):
+            return str(self.ROOT / "corners" / record_id / name)
+
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            status = rx_parameter_check.main([
+                unit(GRID, "sf_125c_3.60v"), unit(CHECK, "sf_mm_s1_125c_3.60v"), "--draws",
+                unit(DRAWS[0], "sf_mm_s20001_125c_3.60v"), unit(DRAWS[1], "sf_mm_s20002_125c_3.60v")])
+        self.assertEqual(status, 0)
+        self.assertEqual(out.getvalue(), (self.ROOT / "records" / f"{CHECK}.parameter-check.txt").read_text())
 
 
 if __name__ == "__main__":
