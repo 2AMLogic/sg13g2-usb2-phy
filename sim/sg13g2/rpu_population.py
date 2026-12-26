@@ -15,8 +15,10 @@ The draws of a deck follow from its seed (``setseed`` + ``reset``). The two
 runs use different testbench fragments, so every seed is checked: the branch
 current at the held code, 25 C / 3.3 V / D+ 0 V, must be the same in both.
 
-A seed whose calibration fails or is not monotonic, or that lacks a graded
-point, is a fail: it stays in the population and nothing is aborted.
+A seed whose calibration fails or is not monotonic, that lacks a graded
+point of the required set, or that reaches another code than its own, is a
+fail: it stays in the population and nothing is aborted. The verdict is put on
+every point of the seed (``seed_ok``), so the record fails with it.
 """
 
 from __future__ import annotations
@@ -41,17 +43,29 @@ from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
 EXPERIMENT = "rpu-mismatch"
 #: Metrics added after collection, from the calibration and across points.
-DERIVED = ("cal_code", "cal_min_step_a", "cal_ok", "draw_delta_rel")
+DERIVED = ("cal_code", "cal_min_step_a", "cal_ok", "draw_delta_rel", "seed_ok")
 #: A code that no switch setting reaches: the extractor refuses every point of
 #: a seed that has no calibrated code, so it is counted and never graded.
 NO_CODE = -1
 #: Smallest step between adjacent codes for a monotonic seed (rpu-cal limit).
 MIN_STEP_A = 1e-9
 UNITS_PER_JOB = 600
+#: The temperatures a seed is graded at. With the mandated and opposing rail
+#: pairs they are the coverage a seed needs, whatever points were submitted.
+TEMPS_C = (-40.0, 25.0, 125.0)
+#: ``(temp, VDD33, forced VDD or None)`` of every point a seed needs.
+REQUIRED_POINTS = frozenset(
+    (temp, vdd33, override)
+    for temp in TEMPS_C
+    for vdd33, override in [*((v33, None) for v33, _ in sg_corners.RAIL_PAIRS_V), *sg_corners.OPPOSING_RAILS_V]
+)
+#: Parameter check: largest difference (fraction of nominal current) between
+#: the margin at the named condition and the recorded grid's, at the same code.
+GRID_MARGIN_TOLERANCE = 1e-4
 SEED_FIELDS = (
     "seed", "pass", "reason", "code", "code_reached", "cal_i_sel_a", "cal_min_step_a", "monotonic",
-    "draw_delta_rel", "points", "points_ok", "points_failed", "worst_margin", "worst_point",
-    "named_margin", "t_attach_us_max",
+    "draw_delta_rel", "i_anchor_a", "points", "points_ok", "points_failed", "points_refused", "worst_margin",
+    "worst_point", "named_margin", "t_attach_us_max",
 )
 
 
@@ -66,6 +80,17 @@ def binding_point(record_id: str) -> tuple[str, float, float, float]:
     row = min(rows, key=lambda r: float(r["env_margin_min"]))
     die, temp, vdd33 = row["corner_id"].rsplit("_", 2)
     return die, float(temp.rstrip("c")), float(vdd33.rstrip("v")), float(row["env_margin_min"])
+
+
+def grid_point(record_id: str, die: str, temp: float, vdd33: float) -> tuple[float, int]:
+    """``(envelope margin, code)`` of one point of a recorded ``rpu-attach`` grid."""
+    path = campaign.SIM_DIR / campaign.ATTACH_GRID_EXPERIMENT / campaign.EVIDENCE_DIR / record_id / "metrics.csv"
+    wanted = f"{die}_{temp:g}c_{vdd33:.2f}v"
+    with path.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            if row["corner_id"] == wanted and row["status"] == "ok":
+                return float(row["env_margin_min"]), int(float(row["code_reached"]))
+    raise campaign.CampaignError(f"{record_id}: no completed grid point {wanted}")
 
 
 def resistor_nominal_prelude(netlist: str, subckt: str = "usb2_fs_rpu") -> tuple[str, ...]:
@@ -151,21 +176,31 @@ def annotate(results, meta, cal: dict[int, dict]) -> None:
 
 
 def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float], seeds,
-                  *, control: bool = False) -> list[dict]:
+                  *, control: bool = False, reference: tuple[float, int] | None = None,
+                  require_variation: bool = False) -> list[dict]:
     """One row per seed of the population, in ``seeds`` order.
 
-    ``expected`` points come from ``meta``, so a seed with a missing result is
-    a fail, never a smaller population. ``control`` (a fixed code, no
-    calibration) grades the envelope and attach time alone.
+    Every seed needs :data:`REQUIRED_POINTS`, so a point that was never
+    submitted or has no result is a fail, never a smaller population.
+    ``control`` (a fixed code, no calibration) grades the envelope and attach
+    time alone. The parameter check passes ``reference``, the recorded grid's
+    ``(margin, code)`` at the named condition, and ``require_variation``: the
+    seeds' branch currents at the calibration condition must differ.
     """
-    expected = Counter(seed for seed, _, _ in meta.values())
     by_seed: dict[int, dict] = {}
     for result in results:
-        by_seed.setdefault(meta[result.point.corner_id][0], {})[result.point.corner_id] = result
+        seed, paired, override = meta[result.point.corner_id]
+        key = (float(result.point.temp_c), float(result.point.vdd), None if paired else override)
+        by_seed.setdefault(seed, {})[key] = result
+    anchors = {}
+    for seed in seeds:
+        anchor = by_seed.get(seed, {}).get((CAL_TEMP_C, CAL_VDD33_V, None))
+        anchors[seed] = (anchor.measurements.get("i_anchor_a", math.nan)
+                         if anchor is not None and anchor.status == "ok" else math.nan)
     rows = []
     for seed in seeds:
         found = cal[seed]
-        points = list(by_seed.get(seed, {}).values())
+        points = [result for key, result in by_seed.get(seed, {}).items() if key in REQUIRED_POINTS]
         ok = [r for r in points if r.status == "ok"]
         margins = [(r.measurements["env_margin_min"], r.point.corner_id) for r in ok
                    if math.isfinite(r.measurements.get("env_margin_min", math.nan))]
@@ -175,27 +210,45 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
         delta = next((r.measurements["draw_delta_rel"] for r in ok if "draw_delta_rel" in r.measurements), math.nan)
         times = [r.measurements["t_attach_us"] for r in ok if "t_attach_us" in r.measurements]
         reached = sorted({int(r.measurements["code_reached"]) for r in ok if "code_reached" in r.measurements})
+        held = [r for r in ok if r.measurements.get("code_reached") == found["code"]]
+        limited = [r for r in ok if evaluate(campaign.ATTACH_GRID_EXPERIMENT, r.measurements)]
+        passing = [r for r in held if r not in limited]
+        refused = len(REQUIRED_POINTS) - len(ok)
         reasons = []
         if not control:
             if found["code"] == NO_CODE:
                 reasons.append("calibration failed")
             elif not found["ok"]:
                 reasons.append("calibration not monotonic")
-        if len(margins) != expected[seed]:
-            reasons.append(f"{expected[seed] - len(margins)} graded point(s) missing or refused")
+        if refused:
+            reasons.append(f"{refused} graded point(s) missing or refused")
+        if len(held) != len(ok):
+            reasons.append(f"{len(ok) - len(held)} point(s) at another code than the held one")
         if any(value < 0 for value, _ in margins):
             reasons.append("outside the envelope")
-        if any(evaluate(campaign.ATTACH_GRID_EXPERIMENT, r.measurements) for r in ok) and not reasons:
+        elif limited:
             reasons.append("attach limit")
         if not control and found["code"] != NO_CODE and not delta <= RPU_DRAW_TOLERANCE:
             reasons.append("same-draw check failed")
+        if reference is not None:
+            margin, code = reference
+            if found["code"] != code:
+                reasons.append(f"code {found['code']} differs from the grid's {code}")
+            if not abs(named_margin - margin) <= GRID_MARGIN_TOLERANCE:
+                reasons.append(f"named-condition margin {named_margin:.6g} differs from the grid's {margin:.6g}")
+        if require_variation:
+            others = [anchors[other] for other in seeds if other != seed]
+            if not others or not all(abs(anchors[seed] - value) > RPU_DRAW_TOLERANCE * abs(value)
+                                     for value in others):
+                reasons.append("no measurable variation between the enabled seeds")
         rows.append({
             "seed": seed, "pass": not reasons, "reason": "; ".join(reasons), "code": found["code"],
             "code_reached": " ".join(map(str, reached)), "cal_i_sel_a": found["i_sel"],
             "cal_min_step_a": found["min_step"],
             "monotonic": "" if control or found["code"] == NO_CODE else found["ok"],
-            "draw_delta_rel": delta, "points": expected[seed], "points_ok": len(ok),
-            "points_failed": expected[seed] - len(ok), "worst_margin": worst, "worst_point": worst_id,
+            "draw_delta_rel": delta, "i_anchor_a": anchors[seed], "points": len(REQUIRED_POINTS),
+            "points_ok": len(passing), "points_failed": len(REQUIRED_POINTS) - len(passing),
+            "points_refused": refused, "worst_margin": worst, "worst_point": worst_id,
             "named_margin": named_margin, "t_attach_us_max": max(times) if times else math.nan,
         })
     return rows
@@ -219,7 +272,8 @@ def summary_notes(rows, *, control: bool = False) -> list[str]:
         "(a seed passes only if every one of its points is graded and inside the limits)",
         "Trim code by seed: " + ", ".join(f"code {code}: {count}" for code, count in sorted(codes.items())),
         "Failed or refused points: " + f"{sum(row['points_failed'] for row in rows)} of "
-        f"{sum(row['points'] for row in rows)}",
+        f"{sum(row['points'] for row in rows)}, of which refused or missing "
+        f"{sum(row['points_refused'] for row in rows)} and the rest outside a limit or the held code",
         "Worst envelope margin per seed over all its points, % of nominal current: "
         + _span([row["worst_margin"] for row in rows], 100),
         "Envelope margin at the named condition, % of nominal current: "
@@ -269,7 +323,14 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
     count, first = int(population["count"]), int(population["first_seed"])
     seeds = list(range(first, first + count))
     tb = load(campaign.SIM_DIR / EXPERIMENT)
-    temps = population.get("temps_c") or list(tb.temperatures_c)
+    if "temps_c" in population:
+        raise campaign.CampaignError(f"population {tag}: temps_c cannot be overridden; a seed needs all of "
+                                     + ", ".join(f"{t:g}" for t in TEMPS_C) + " C")
+    temps = list(TEMPS_C)
+    reference = None
+    if "match_grid" in population:
+        reference = grid_point(population["match_grid"], die, temp, rail)
+    vary = bool(population.get("require_variation"))
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
     control = fixed_code is not None
     if control and not 0 <= fixed_code <= CODE_MAX:
@@ -291,6 +352,13 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
     elif not mm_en:
         notes.append("mm_en 0 with the PDK resistor subcircuit as shipped: its nsmm_* stay at 1, one standard "
                      "deviation from the plain resistor section")
+    if reference is not None:
+        notes.append(f"Parameter check against grid {population['match_grid']}: at the named condition every seed "
+                     f"needs code {reference[1]} and envelope margin {reference[0]:.6g} within "
+                     f"{GRID_MARGIN_TOLERANCE:g} of nominal current")
+    if vary:
+        notes.append("Parameter check of the draws: the branch current at the held code, 25 C / 3.3 V / D+ 0 V, "
+                     f"must differ between every two seeds by more than {RPU_DRAW_TOLERANCE:g} relative")
     record_extra = {**extra, "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
                     "Sample count": str(count), "mm_en": str(mm_en)}
 
@@ -316,8 +384,6 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
         )
         cal = calibrations(results)
         cal_id = record["record_id"] if record else ""
-        if all(found["code"] == NO_CODE for found in cal.values()):
-            raise campaign.CampaignError(f"population {tag}: no seed was calibrated; see the rpu-cal run")
         notes.append(f"Codes selected once per seed by rpu-cal at {CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V, "
                      "D+ 0 V and held through every point"
                      + (f"; calibration record {cal_id}" if cal_id else ""))
@@ -332,7 +398,12 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
     rows: list[dict] = []
 
     def grade(results):
-        rows.extend(seed_verdicts(results, meta, cal, (temp, rail), seeds, control=control))
+        rows.extend(seed_verdicts(results, meta, cal, (temp, rail), seeds, control=control,
+                                  reference=reference, require_variation=vary))
+        passed = {row["seed"]: row["pass"] for row in rows}
+        for result in results:
+            if result.status == "ok":
+                result.measurements["seed_ok"] = 1.0 if passed[meta[result.point.corner_id][0]] else 0.0
 
     def post(results):
         if not control:

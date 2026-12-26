@@ -119,7 +119,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_fixed_code_control_fails_on_the_envelope_alone(self):
         self.cal = {s: {"code": 16, "i_sel": math.nan, "min_step": math.nan, "ok": False} for s in (1, 2)}
-        results = [result(p, env_margin_min=-0.1, t_attach_us=0.5) for p in self.points]
+        results = [result(p, env_margin_min=-0.1, t_attach_us=0.5, code_reached=16.0) for p in self.points]
         rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True)
         self.assertEqual([r["reason"] for r in rows], ["outside the envelope"] * 2)
 
@@ -127,7 +127,7 @@ class VerdictTests(unittest.TestCase):
 class FlowTests(unittest.TestCase):
     """The calibration's code is what the graded run holds, per seed."""
 
-    def run_flow(self, population):
+    def run_flow(self, population, lost=(12,)):
         calls = []
 
         def execute(experiment, **kwargs):
@@ -136,13 +136,17 @@ class FlowTests(unittest.TestCase):
                 results = []
                 for point in kwargs["points"]:
                     seed = kwargs["seeds"][point.corner_id]
-                    ok = seed != 12
+                    ok = seed not in lost
                     results.append(result(point, "ok" if ok else "failed",
                                           **({"cal_code": float(seed), "cal_i_sel": 2.2e-3,
                                               "cal_min_step_a": 2e-5} if ok else {})))
                 return 0, None, results
-            results = [result(p, env_margin_min=0.02, t_attach_us=0.5, i_anchor_a=2.2e-3) for p in kwargs["points"]]
+            results = [result(p, env_margin_min=0.02, t_attach_us=0.5, i_anchor_a=2.2e-3,
+                              code_reached=float(kwargs["point_params"][p.corner_id]["rpu_code"]))
+                       for p in kwargs["points"]]
             kwargs["annotate"](results)
+            calls.append(("seed_ok", {kwargs["seeds"][r.point.corner_id]: r.measurements["seed_ok"]
+                                      for r in results}))
             with TemporaryDirectory() as tmp:
                 kwargs["bundle_hook"](Path(tmp), results)
                 with (Path(tmp) / "seeds.csv").open(newline="") as handle:
@@ -170,6 +174,61 @@ class FlowTests(unittest.TestCase):
         cal = calls["rpu-cal"]
         self.assertEqual(sorted(cal["seeds"].values()), [11, 12, 13])
         self.assertEqual({(p.temp_c, p.vdd) for p in cal["points"]}, {(25.0, 3.3)})
+        self.assertEqual(calls["seed_ok"], {11: 1.0, 12: 0.0, 13: 1.0})
+
+    def test_a_population_with_no_calibration_is_still_graded(self):
+        rc, calls = self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
+                                   "count": 2, "first_seed": 11}, lost=(11, 12))
+        self.assertEqual(rc, 1)
+        self.assertEqual([(row["seed"], row["pass"]) for row in calls["seeds.csv"]],
+                         [("11", "False"), ("12", "False")])
+
+    def test_temperatures_cannot_be_narrowed(self):
+        with self.assertRaises(campaign.CampaignError):
+            self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 1,
+                           "first_seed": 11, "temps_c": [25]})
+
+
+class GradingGuardTests(unittest.TestCase):
+    setUp = VerdictTests.setUp
+    run_rows = VerdictTests.run_rows
+    of = VerdictTests.of
+
+    def test_a_changed_code_fails_the_seed(self):
+        rows = self.run_rows(lambda rs: self.of(rs, 1, 125.0, 3.0).measurements.update(code_reached=26.0))
+        self.assertEqual([r["pass"] for r in rows], [False, True])
+        self.assertIn("another code", rows[0]["reason"])
+        self.assertEqual((rows[0]["points_failed"], rows[0]["points_refused"]), (1, 0))
+
+    def test_points_never_submitted_fail(self):
+        self.points = [p for p in self.points if p.temp_c == 25.0]
+        rows = self.run_rows()
+        self.assertEqual([(r["pass"], r["points"], r["points_refused"]) for r in rows], [(False, 15, 10)] * 2)
+
+    def test_electrical_failures_are_counted(self):
+        def change(results):
+            for r in results:
+                r.measurements["env_margin_min"] = -0.1
+        rows = self.run_rows(change)
+        self.assertEqual([(r["points_failed"], r["points_refused"]) for r in rows], [(15, 0)] * 2)
+
+    def check_rows(self, currents, margin=0.02, code=25):
+        results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0,
+                          i_anchor_a=currents[self.meta[p.corner_id][0]]) for p in self.points]
+        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True,
+                                 reference=(margin, code), require_variation=True)
+
+    def test_parameter_check_compares_grid_and_requires_variation(self):
+        distinct, same = {1: 2.2e-3, 2: 2.21e-3}, {1: 2.2e-3, 2: 2.2e-3}
+        self.assertEqual([r["pass"] for r in self.check_rows(distinct)], [True, True])
+        for rows in (self.check_rows(same), self.check_rows(distinct, margin=0.04762),
+                     self.check_rows(distinct, code=26)):
+            self.assertEqual([r["pass"] for r in rows], [False, False])
+
+    def test_grid_reference_is_the_recorded_point(self):
+        margin, code = pop.grid_point("20261224-172951-e8c7630", "ss_res_wcs", 125.0, 3.0)
+        self.assertEqual(code, 25)
+        self.assertAlmostEqual(margin, 0.02381, places=5)
 
 
 class FleetLossTests(unittest.TestCase):

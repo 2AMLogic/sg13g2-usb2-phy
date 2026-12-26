@@ -197,6 +197,7 @@ RPU_ATTACH_LIMITS: dict[str, dict] = {
 RPU_DRAW_TOLERANCE = 1e-4
 RPU_POPULATION_LIMITS: dict[str, dict] = {
     **RPU_ATTACH_LIMITS, "cal_ok": {"min": 1.0}, "draw_delta_rel": {"max": RPU_DRAW_TOLERANCE},
+    "seed_ok": {"min": 1.0},
 }
 RPU_CAL_LIMITS: dict[str, dict] = {
     "cal_min_step_a": {"min": 1e-9},

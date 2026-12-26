@@ -33,6 +33,7 @@
     "cal_min_step_a": "python:cal_min_step_a",
     "cal_ok": "python:cal_ok",
     "draw_delta_rel": "python:draw_delta_rel",
+    "seed_ok": "python:seed_ok",
     "i_anchor_a": "-i(vsense2)"
   },
   "params": {
@@ -56,6 +57,10 @@
     "draw_delta_rel": {
       "max": 0.0001,
       "description": "relative difference of the branch current at the held code, 25 C / 3.3 V / D+ 0 V, between the calibration run and the graded run of the seed (same device draws); the graded run's current is taken from an operating point at reltol 1e-6 after the graded sweeps"
+    },
+    "seed_ok": {
+      "min": 1.0,
+      "description": "the seed's verdict over all of its points: full coverage, the held code reached everywhere, and for the parameter check the grid and variation comparisons"
     }
   },
   "evidence": {

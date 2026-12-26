@@ -8,8 +8,16 @@ D+ = 0 V. That code, the die and the device draws are then held over three
 temperatures and five rail pairs (the three mandated pairs plus (3.0, 1.32)
 and (3.6, 1.08) V): 15 points per seed. A seed passes only if every point is
 graded and inside the envelope with the attach time met. A failed or
-non-monotonic calibration, or a missing or refused point, fails the seed and
-it stays in the population.
+non-monotonic calibration, a missing or refused point, or a point at another
+code than the seed's, fails the seed and it stays in the population, also when
+no seed calibrates. The required 15 points are fixed in the code, not taken
+from the config. A failed seed sets `seed_ok` to 0 on its points, which fails
+the record.
+
+The parameter check also compares the nominal and binding runs with grid
+`20261224-172951-e8c7630` at the named condition (same code, margin within
+1e-4 of nominal current), and requires the two enabled seeds' branch currents
+to differ by more than 1e-4.
 
 The fixture is a byte-identical copy of the `rpu-attach` fragment. Only the
 enabled D+ sweep and the attach transient run, followed by one operating point
