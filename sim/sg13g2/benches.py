@@ -192,25 +192,20 @@ RPU_ATTACH_LEVEL_V = 2.0
 RPU_ATTACH_LIMITS: dict[str, dict] = {
     "env_margin_min": {"min": 0.0}, "t_attach_us": {"max": 2.5},
 }
+#: A mismatch point also needs its seed's calibration to have succeeded with
+#: monotonic codes, and to have simulated the same device draws.
+RPU_DRAW_TOLERANCE = 1e-4
+RPU_POPULATION_LIMITS: dict[str, dict] = {
+    **RPU_ATTACH_LIMITS, "cal_ok": {"min": 1.0}, "draw_delta_rel": {"max": RPU_DRAW_TOLERANCE},
+    "seed_ok": {"min": 1.0},
+}
 RPU_CAL_LIMITS: dict[str, dict] = {
     "cal_min_step_a": {"min": 1e-9},
 }
 
 
-def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
-    """ATTACH metrics from one rpu-attach unit.
-
-    ``on.txt`` is the enabled sweep (D+, rail, code, the trim switches'
-    gate drives, branch and rail currents), ``off.txt`` the disabled sweep
-    (D+, pad current, rail currents) and ``j.txt`` the attach transient in
-    nanoseconds (D+, rpu_en, load current, rail currents, VDD33, VDD,
-    pad-forcing source current). Terminal-stress and capacitance metrics are
-    printed by the deck and parsed by the runner.
-
-    The row is graded on the setting actually reached: the trim switches'
-    gate drives over the enabled sweep must decode to ``rpu_code``, or the
-    point is refused.
-    """
+def _rpu_on_sweep(unit_dir: Path) -> tuple[dict[str, float], dict]:
+    """The graded enabled sweep (``on.txt``) and what the other states need of it."""
     unit_dir = Path(unit_dir)
     out: dict[str, float] = {}
     # Every current is read at VSENSE2, the 0 V source in the DUT's D+ pin, so
@@ -230,6 +225,37 @@ def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
     out["i_branch_0v"] = i_branch[0]
     out["r_0v_ohms"] = rail / i_branch[0]
     out["rail_v"] = rail
+    return out, {"rail": rail, "dp_v": dp_v, "i_pin_raw": i_pin_raw, "i_rail": i_rail, "i_vdd": i_vdd}
+
+
+def extract_rpu_population(unit_dir: Path) -> dict[str, float]:
+    """The graded metrics of one mismatch-population point: the enabled sweep
+    and the attach time, derived exactly as :func:`extract_rpu_attach` does."""
+    unit_dir = Path(unit_dir)
+    out, _ = _rpu_on_sweep(unit_dir)
+    t, (dp, *_) = read_wrdata(unit_dir / "j.txt", 1e9)
+    out["t_attach_us"] = attach_time_us(t, dp, RPU_T_EN_NS, RPU_ATTACH_LEVEL_V)
+    return out
+
+
+def extract_rpu_attach(unit_dir: Path) -> dict[str, float]:
+    """ATTACH metrics from one rpu-attach unit.
+
+    ``on.txt`` is the enabled sweep (D+, rail, code, the trim switches'
+    gate drives, branch and rail currents), ``off.txt`` the disabled sweep
+    (D+, pad current, rail currents) and ``j.txt`` the attach transient in
+    nanoseconds (D+, rpu_en, load current, rail currents, VDD33, VDD,
+    pad-forcing source current). Terminal-stress and capacitance metrics are
+    printed by the deck and parsed by the runner.
+
+    The row is graded on the setting actually reached: the trim switches'
+    gate drives over the enabled sweep must decode to ``rpu_code``, or the
+    point is refused.
+    """
+    unit_dir = Path(unit_dir)
+    out, sweep = _rpu_on_sweep(unit_dir)
+    rail, dp_v = sweep["rail"], sweep["dp_v"]
+    i_pin_raw, i_rail, i_vdd = sweep["i_pin_raw"], sweep["i_rail"], sweep["i_vdd"]
     # Control current with attach enabled, from the DC sweep: the current
     # each rail delivers that is not the pull-up branch, at D+ = rail - 0.3 V
     # (idle J sits at 0.91 of the rail into the 15 kOhm host pull-down).
@@ -505,6 +531,7 @@ EXTRACTORS: dict[str, object] = {
     "rx-mismatch": extract_rx_diff,
     "rpu-attach": extract_rpu_attach,
     "rpu-cal": extract_rpu_cal,
+    "rpu-mismatch": extract_rpu_population,
 }
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-line-drive": LINE_DRIVE_OUTPUTS,
@@ -517,6 +544,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "rx-mismatch": RX_DIFF_OUTPUTS,
     "rpu-attach": RPU_ATTACH_OUTPUTS,
     "rpu-cal": RPU_CAL_OUTPUTS,
+    "rpu-mismatch": ("on.txt", "j.txt"),
 }
 LIMITS: dict[str, dict] = {
     "tx-line-drive": LINE_DRIVE_LIMITS,
@@ -529,6 +557,7 @@ LIMITS: dict[str, dict] = {
     "rx-mismatch": RX_DIFF_LIMITS,
     "rpu-attach": RPU_ATTACH_LIMITS,
     "rpu-cal": RPU_CAL_LIMITS,
+    "rpu-mismatch": RPU_POPULATION_LIMITS,
 }
 
 
