@@ -19,13 +19,15 @@ mid-code, which must fail at the resistor corners.
 ## Fixture and stimulus
 
 `rpu_en`, the trim pins and the rails are the DUT's only inputs. The trim
-pins come from five behavioural sources that decode `rpu_code`, so a code
-is a parameter of the deck, never an edit. The decode is a piecewise-linear
-table per bit (`rpu.trim_bit_table`): exact at every integer code and flat
-there. The first grid decoded with `floor(v(code) / 2**k)`, a step in a
-solved node voltage; ngspice's operating-point homotopy settles that node a
-hair under its value (16 − 1.6e-11 V), and 24 of that grid's 135 points
-were simulated one code low. The bench now writes the trim switches'
+pins come from five behavioural sources that decode the deck parameter
+`rpu_code`. Each bit has a piecewise-linear table in the
+[ATTACH fixture](testbench/tb_rpu_attach.spice) and the
+[calibration fixture](../rpu-cal/testbench/tb_rpu_cal.spice). The tables
+give the exact bit value at each integer code and tolerate the small voltage
+error observed in ngspice. On the first grid, the code node sometimes settled
+just below its integer value (16 − 1.6e-11 V). The original
+`floor(v(code) / 2**k)` decode then drove the switches one code low at 24
+of the 135 points. The bench now writes the trim switches'
 gate-source drives with the enabled sweep (`vgs4..vgs0`), the extractor
 reads back the setting actually reached (`code_reached`), and a point
 whose reached code is not `rpu_code` is refused.
