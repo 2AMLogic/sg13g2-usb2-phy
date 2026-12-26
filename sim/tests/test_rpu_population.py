@@ -15,7 +15,8 @@ from harness.corners import CORNERS, Corner, PvtPoint
 from harness.runner import PointResult
 from sg13g2 import campaign, rpu_population as pop
 from sg13g2.corners import register_corners
-from sg13g2.deck import RPU_DUT, load
+from sg13g2.deck import compose_deck, load
+from tests.test_deck import PDK
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 TEMPS, SUPPLIES = [-40, 25, 125], [3.0, 3.3, 3.6]
@@ -161,6 +162,30 @@ class FlowTests(unittest.TestCase):
             rc = pop.run_population(population, backend="batch", no_write=True)
         return rc, dict(calls)
 
+    def test_resistor_settings_in_calibration_and_grading_decks(self):
+        for enabled, nominal in ((1, False), (0, True), (0, False)):
+            population = {"label": "test", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
+                          "count": 1, "first_seed": 11, "mm_en": enabled, "res_nominal_point": nominal}
+            _, calls = self.run_flow(population)
+            for experiment in ("rpu-cal", "rpu-mismatch"):
+                with self.subTest(enabled=enabled, nominal=nominal, experiment=experiment):
+                    call = calls[experiment]
+                    point = call["points"][0]
+                    tb = load(SIM_DIR / experiment)
+                    deck = compose_deck(tb, PDK, point, seed=11, point_params=call["point_params"][point.corner_id],
+                                        prelude=call["prelude"])
+                    commands = [line.strip() for line in deck.splitlines()]
+                    settings = commands[commands.index("reset") + 1:commands.index(tb.analyses[0])]
+                    shifts, overrides = [], []
+                    for resistor in ("xrb", "xr0t", "xr1", "xr2", "xr3", "xr4"):
+                        device = f"n.xdut.{resistor}.nr1"
+                        for param in ("nsmm_rsh", "nsmm_w", "nsmm_l"):
+                            shifts.append(f"alter {device} {param} = @{device}[{param}] - 1")
+                            if not enabled:
+                                overrides.append(f"alter {device} {param}={0 if nominal else 1}")
+                    self.assertCountEqual(settings[:len(shifts)], shifts)
+                    self.assertCountEqual(settings[len(shifts):], overrides)
+
     def test_code_is_held_per_seed_and_a_lost_calibration_stays_in(self):
         rc, calls = self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
                                    "count": 3, "first_seed": 11})
@@ -256,11 +281,6 @@ class FixtureTests(unittest.TestCase):
                              {k: grid.checks[name].get(k) for k in ("min", "max")})
         for command in ("dc VDP 0 3.6 0.05", "tran 0.5n 5.3u 0 0.5n"):
             self.assertIn(command, mm.analyses)
-
-    def test_nominal_point_covers_every_dut_resistor(self):
-        lines = pop.resistor_nominal_prelude(RPU_DUT.read_text())
-        self.assertEqual(len(lines), 6 * 3)
-        self.assertIn("alter n.xdut.xr0t.nr1 nsmm_rsh=0", lines)
 
 
 if __name__ == "__main__":

@@ -90,3 +90,9 @@ Replay: `python3 -m sg13g2.campaign attach` (fleet; `--codes-from
 --backend local --no-write --corners tt --temps 25 --supplies 3.0
 --codes-from <cal-record>` (two decks, this host: the paired and the
 opposing rail at 3.0 V). Records: `records/`.
+
+## Resistor centring
+
+The records here ran on the plain resistor sections, where the PDK's
+mismatch counts are ignored. A run on a `*_mismatch` section re-centres
+them ([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)).

@@ -480,3 +480,8 @@ and the 30 opposing-rail points behind it, and the earlier `error` records
 are superseded. The earlier trapezoidal-rule runs on one seed collapsed the
 timestep at the resume edge (`gear` carries the nominal unit), which is why
 the bench integrates with gear.
+
+## Resistor centring
+
+`design/usb2_fs_rx_se.spice` contains no resistor, so the PDK resistor
+mismatch centring ([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)) does not apply and the records here stand.

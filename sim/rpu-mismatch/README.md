@@ -45,13 +45,14 @@ code reached, margins, smallest trim step, same-draw difference, verdict);
 ## Resistor nominal point
 
 The PDK's `resistors_mod_mismatch.lib` draws
-`nsmm_{rsh,w,l} = gauss(1, 1, ...)`, centred on one standard deviation rather
-than zero, and with `mm_ok=0` leaves them at exactly 1. So `mm_en=0` on
-`res_wcs_mismatch` is not the `res_wcs` resistor. The parameter check alters
-the three counts to 0 on every `rppd` instance, which is the model's nominal
-point, and records the as-shipped `mm_en=0` run beside it. The populations run
-the PDK model unmodified, so their resistors are centred one standard
-deviation high; the per-seed calibration absorbs part of that shift.
+`nsmm_{rsh,w,l} = gauss(1, 1, ...)` with a mean of 1. With `mm_ok=0`
+all three counts equal 1. The campaign subtracts 1 from each draw after
+`reset`, so enabled populations are centred on their named corner
+([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)).
+For the disabled parameter checks the calibration and grading decks both
+pin the three counts to 0 at the nominal and binding points. The
+`check-as-shipped` control restores them to 1 before analysis to reproduce
+the PDK's disabled value.
 
 ## Recorded results
 

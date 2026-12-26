@@ -1,0 +1,83 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 1,
+  "passed": 1,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ss_mm_s1_125c_3.00v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 5.662,
+      "engine_version": "47",
+      "deck": "ss_mm_s1_125c_3.00v.spice",
+      "deck_sha256": "d94a76d996777f59a933a31012ea4963586fc388e35664e986aba885ceb37f43",
+      "stdout": "ss_mm_s1_125c_3.00v/stdout.bin",
+      "stderr": "ss_mm_s1_125c_3.00v/stderr.bin",
+      "stdout_sha256": "5599b6afba8f280b9ec3c05036b41b57d3d0023dc908c79d7c097b0185582a31",
+      "stderr_sha256": "09d1ef1c74c34de83db8817039feebd3c37892b9a60517ba7f9a024110308105",
+      "outputs": [
+        "wave_main.txt",
+        "dc_j.txt",
+        "dc_k.txt",
+        "dc_j_note.txt",
+        "dc_k_note.txt",
+        "z_hi_p.txt",
+        "z_hi_m.txt",
+        "z_lo_p.txt",
+        "z_lo_m.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOShv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerRES.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "dc_j.txt": "3bf22bbe8b469985dadc12701a210c88b1d06d87f9abfdab7c2b6b733742e048",
+        "dc_j_note.txt": "4361a8f1735f6717b4e6a3a4aee180017324a14a8ee374771a34323fa843f7fb",
+        "dc_k.txt": "44b39ced38ab2958072e185bd8160d5983d3ad726325c72a746940a48b6472be",
+        "dc_k_note.txt": "f05b467764558540481623e4d872c01a3060219df78a7b32f36a0b91fed9693f",
+        "wave_main.txt": "01a97e2f098cfa43cec483a012a7818cbb3deed77d06437cda10495b02d11ed1",
+        "z_hi_m.txt": "18e91546fc7a7136c6de1d6c8775b89a3ea969c19e3040dd841d35b9772ac5c9",
+        "z_hi_p.txt": "18e91546fc7a7136c6de1d6c8775b89a3ea969c19e3040dd841d35b9772ac5c9",
+        "z_lo_m.txt": "27d396d0c344fa1b67290cd73d424e2e098810cd40a31c0864051f602fb87049",
+        "z_lo_p.txt": "44fe1176299ab2220bb34d0777e6c306835d4a18ed758dea5f49bcd7cad41835"
+      },
+      "input_sha256": {},
+      "include_sha256": {
+        "usb2_fs_tx.spice": "20927fb62854869c3d18543ae73b8ff245d3ab4d8ef10b88d6a0a96d1bc4eb8a",
+        "tb_param_check.spice": "1ba62dc31aa58183ed14e56bf5e98c5375dbcbd0dc9869018d5fe9bbfba927ce"
+      }
+    }
+  ],
+  "outdir": {
+    "path": "sim/tx-param-check/corners/20261225-142722-1ec245c/_batch/units",
+    "scope": "repo"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "max_workers": 1,
+    "threads_per_worker": 1,
+    "ngspice_init": {
+      "source": "thread_pin",
+      "lines": [
+        "set num_threads=1"
+      ],
+      "sha256": "sha256:2ef8c1ce0b4d65b62053c99e75b2bad1d1158582c6ca6cfc19b1e255c84ecfbc"
+    },
+    "engine_host": "local"
+  }
+}

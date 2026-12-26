@@ -27,7 +27,6 @@ import argparse
 import csv
 import json
 import math
-import re
 import statistics
 import sys
 from collections import Counter
@@ -38,7 +37,7 @@ from harness.pdk import PdkNotFound
 from sg13g2 import campaign
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import RPU_DRAW_TOLERANCE, evaluate
-from sg13g2.deck import RPU_DUT, load
+from sg13g2.deck import RPU_DUT, load, resistor_instances
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
 EXPERIMENT = "rpu-mismatch"
@@ -91,23 +90,6 @@ def grid_point(record_id: str, die: str, temp: float, vdd33: float) -> tuple[flo
             if row["corner_id"] == wanted and row["status"] == "ok":
                 return float(row["env_margin_min"]), int(float(row["code_reached"]))
     raise campaign.CampaignError(f"{record_id}: no completed grid point {wanted}")
-
-
-def resistor_nominal_prelude(netlist: str, subckt: str = "usb2_fs_rpu") -> tuple[str, ...]:
-    """Control lines that put every ``rppd`` of the DUT at its nominal point.
-
-    The PDK's mismatch subcircuit draws ``nsmm_* = gauss(1, 1, ...)``, centred
-    on one standard deviation, and with ``mm_ok=0`` returns exactly 1 while the
-    r3_cmc mismatch switch stays on. So ``mm_en=0`` on a ``*_mismatch`` section
-    is *not* the resistor of the plain section; zeroing the three deviation
-    counts is. The parameter check uses this; the populations run the model as
-    the PDK ships it.
-    """
-    body = re.search(rf"^\.subckt\s+{subckt}\s.*?^\.ends", netlist, re.M | re.S | re.I)
-    names = re.findall(r"^(X\w+)\s[^\n]*?\srppd\s", body.group(0), re.M | re.I) if body else []
-    if not names:
-        raise campaign.CampaignError(f"no rppd instance found in subcircuit {subckt}")
-    return tuple(f"alter n.xdut.{name.lower()}.nr1 nsmm_{what}=0" for name in names for what in ("rsh", "w", "l"))
 
 
 def seed_points(die: str, seeds, temps, supplies, *, opposing: bool = True):
@@ -340,7 +322,16 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
     pinned = bool(population.get("res_nominal_point"))
     if pinned and mm_en:
         raise campaign.CampaignError(f"population {tag}: res_nominal_point needs mm_en 0")
-    prelude = resistor_nominal_prelude(RPU_DUT.read_text()) if pinned else ()
+    prelude = ()
+    if not mm_en:
+        devices = resistor_instances(RPU_DUT.read_text(), tb.captured_netlist().decode())
+        if not devices:
+            raise campaign.CampaignError(f"{tag}: no pull-up resistors in the parameter check")
+        # Both fixtures instantiate XDUT. Apply the check setting after the
+        # shared deck generator re-centres the counts drawn by reset.
+        count_value = 0 if pinned else 1
+        prelude = tuple(f"alter {device} nsmm_{axis}={count_value}"
+                        for device, _ in devices for axis in ("rsh", "w", "l"))
     notes = [
         f"Population {tag}: die {die}, named condition {temp:g} C / VDD33 {rail:g} V, seeds "
         f"{first}..{first + count - 1}, mm_en {mm_en}",
@@ -350,8 +341,8 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
         notes.append("Parameter check at the nominal point: every rppd instance has nsmm_rsh, nsmm_w and nsmm_l "
                      "altered to 0 (the PDK mismatch subcircuit centres them on 1, also with mm_ok=0)")
     elif not mm_en:
-        notes.append("mm_en 0 with the PDK resistor subcircuit as shipped: its nsmm_* stay at 1, one standard "
-                     "deviation from the plain resistor section")
+        extra["Resistor centring"] = "as-shipped control: re-centred counts restored to 1 on every pull-up resistor"
+        notes.append("With mm_en 0 the prelude restores the three nsmm_* counts to the PDK as-shipped value of 1.")
     if reference is not None:
         notes.append(f"Parameter check against grid {population['match_grid']}: at the named condition every seed "
                      f"needs code {reference[1]} and envelope margin {reference[0]:.6g} within "

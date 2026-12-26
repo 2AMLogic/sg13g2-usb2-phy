@@ -130,6 +130,68 @@ def dut_params(tb: Testbench) -> dict[str, str | float]:
     return RX_DUT_PARAMS if design == RX_DIFF_DUT else {}
 
 
+#: IHP resistor subcircuits whose ``*_mismatch`` form draws its deviation
+#: counts around 1 (DR-0006); each holds one r3_cmc device, ``nr1``.
+RESISTOR_SUBCKTS: tuple[str, ...] = ("rsil", "rhigh", "rppd")
+#: One re-centring control line, as :func:`resistor_centring_lines` writes it.
+_CENTRING_LINE = re.compile(r"alter (n\.\S+) (nsmm_(?:rsh|w|l)) = @\1\[\2\] - 1")
+
+
+def resistor_instances(*netlists: str) -> list[tuple[str, str]]:
+    """``(ngspice device, instance card)`` of every PDK resistor the netlists
+    instantiate, through any depth of their own subcircuits."""
+    subckts: dict[str, list[str]] = {}
+    top: list[str] = []
+    for text in netlists:
+        cards: list[str] = []
+        for raw in text.splitlines():
+            line = re.split(r";|\s\$\s", raw.strip())[0].strip()
+            if line.startswith("+") and cards:
+                cards[-1] += " " + line[1:].strip()
+            elif line and not line.startswith("*"):
+                cards.append(line)
+        scope = top
+        for card in cards:
+            head = card.split()[0].lower()
+            if head == ".subckt":
+                scope = subckts.setdefault(card.split()[1].lower(), [])
+            elif head == ".ends":
+                scope = top
+            elif head.startswith("x"):
+                scope.append(card)
+
+    def walk(cards: list[str], prefix: str) -> Iterator[tuple[str, str]]:
+        for card in cards:
+            tokens = card.split()
+            end = next((i for i, token in enumerate(tokens) if "=" in token), len(tokens))
+            name, cell = tokens[0].lower(), tokens[end - 1].lower()
+            if cell in RESISTOR_SUBCKTS:
+                yield f"n.{prefix}{name}.nr1", card
+            elif cell in subckts:
+                yield from walk(subckts[cell], f"{prefix}{name}.")
+
+    return list(walk(top, ""))
+
+
+def resistor_centring_lines(*netlists: str) -> list[str]:
+    """Control lines that move every resistor's mismatch counts to zero mean.
+
+    The PDK's mismatch subcircuits set ``nsmm_* = gauss(1, 1, ...)``: one
+    standard deviation high, and exactly 1 with ``mm_ok=0``. Subtracting 1
+    from the value each instance drew leaves a standard normal count when
+    mismatch is enabled and 0, the plain section's resistor, when it is
+    disabled. They belong after ``reset``, which draws again.
+    """
+    return [f"alter {device} nsmm_{what} = @{device}[nsmm_{what}] - 1"
+            for device, _ in resistor_instances(*netlists) for what in ("rsh", "w", "l")]
+
+
+def strip_resistor_centring(lines: list[str]) -> list[str]:
+    """``lines`` without the re-centring commands, for the parameter checks
+    that compare a mismatch deck with a plain one."""
+    return [line for line in lines if not _CENTRING_LINE.fullmatch(line.strip())]
+
+
 #: Prefix of a ``measure`` expression that ngspice does not evaluate: the
 #: bench extractor derives that metric from the unit's waveform files.
 PYTHON_METRIC = "python:"
@@ -198,8 +260,9 @@ def compose_deck(
     reproducible. ``design_path`` is the staged copy of the DUT netlist a
     ``klt``-style deck includes by name (the manifest's ``dut``, staged
     beside the deck) or the file an ``absolute``-style deck includes by
-    path; it defaults to the manifest's design. ``prelude`` are control lines
-    run after the models and seed are set and before the first analysis.
+    path; it defaults to the manifest's design. On a ``*_mismatch`` section
+    every resistor's draws are re-centred (:func:`resistor_centring_lines`).
+    The ``prelude`` commands run after re-centring and before the first analysis.
     """
     for key in reserved_param_collisions(tb.params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
@@ -237,6 +300,9 @@ def compose_deck(
     lines += osdi_lines(style, variant=pdk.variant)
     if seed is not None:
         lines += [f"setseed {seed}", "reset"]
+    if any(section.endswith("_mismatch") for section in point.corner.sections):
+        netlists = (Path(design).read_text(), tb.captured_netlist().decode())
+        lines.extend(resistor_centring_lines(*netlists))
     lines.extend(f"  {command}" for command in (*prelude, *_analysis_commands(tb)))
     lines += [".endc", ".end", ""]
     return "\n".join(lines)

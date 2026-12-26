@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import EXTRACTORS, OUTPUTS
+from sg13g2.deck import strip_resistor_centring
 from sg13g2.parameter_check import perturbation, recorded_deck, spice_lines, verify_outputs
 
 #: Largest difference accepted between the PVT unit and the mismatch-disabled
@@ -127,7 +128,7 @@ def validate_inputs(pvt: Path, check: Path) -> tuple[dict, dict, dict]:
     differences = [name for name in shared if disabled[name] != reference[name]]
     if differences:
         raise ValueError(f"{check}: {', '.join(differences)} differ from the PVT unit")
-    if disabled["commands"] != reference["commands"]:
+    if strip_resistor_centring(disabled["commands"]) != reference["commands"]:
         raise ValueError(f"{check}: analysis commands differ from the PVT unit")
     return reference, disabled, EXTRACTORS[reference["experiment"]]
 

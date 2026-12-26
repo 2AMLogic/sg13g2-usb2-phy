@@ -12,7 +12,7 @@ lists the populations:
 |---|---|---|---|---|---|
 | `nominal` | `tt` | 25 °C, 3.3 V | 400 from 10001 | 1 | the spec's first condition |
 | `binding` | worst point of the `rx-diff` grid | as selected | 400 from 20001 | 1 | the RX-DIFF binding corner (`--binding-grid`) |
-| `parameter-check` | binding | binding | 2 from 1 | 0 | mismatch sections at every instance's nominal point, to compare against the PVT unit |
+| `parameter-check` | binding | binding | 1 (seed 1) | 0 | mismatch sections at every instance's nominal point, to compare against the PVT unit |
 | `draws` (`campaign.draws.json`) | binding | binding | 2 from 20001 | 1 | the population's first two seeds kept inline with waveforms, for the perturbation half of the parameter check (400-seed bundles keep decks and logs only) |
 
 `campaign.negative-control.json` runs 8 nominal seeds with `--offset-mv 220`:
@@ -68,7 +68,25 @@ takes a fleet launch reservation.
 | [20261224-174235-1e53a21](records/20261224-174235-1e53a21.md) | `negative-control`, 8 seeds 30001–30008, `vos_mv` 220 | **error** (superseded): every point failed on the absent `tpd_fall_ns` and `tpd_rise_ns`; no limit was evaluated |
 | [20261224-180727-c101b4a](records/20261224-180727-c101b4a.md) | `negative-control`, the same 8 seeds and offset, graded by the corrected gate; supersedes 20261224-174235-1e53a21 | **fail on the RX-DIFF limits**: `trip_hi_mv_max` 209.5–220.5 mV against 200 mV, `v_hi_frac_min`, `ep_08_dp_hi` and `ep_25_dp_hi` about 5 × 10⁻⁸ against 0.7, at 8 of 8 seeds (32 violations; no other limit fails). No delay is derived, and the record's summary says so for both `tpd_*` |
 
-## Parameter check at the binding point
+## Resistor centring
+
+The PDK's mismatch resistors draw their counts around one standard
+deviation. [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)
+re-centres them. Of the records above, **all ran the model as shipped** (bias
+resistors one standard deviation high). The populations `-142716` and
+`-171643` need a re-run before they are cited as populations on their
+corner; the negative control `-180727` stands, since the 220 mV offset
+decides it.
+
+[20261225-161742-9ef6e94](records/20261225-161742-9ef6e94.md) re-takes the
+parameter check with re-centred resistors (one unit, seed 1, this host) and
+supersedes `20261224-142715-72c51e3`. Its
+[comparison](records/20261225-161742-9ef6e94.parameter-check.txt) equals the
+PVT unit on every compared metric to the printed digits. The record reads
+FAIL on `st_pad_max_v` only (3.6 V rail), as before. Enabled draws were not
+re-taken: the resistor draws are covered by `../res-centring/`.
+
+## Parameter check at the binding point (superseded, resistors as shipped)
 
 [20261224-142715-72c51e3.parameter-check.txt](records/20261224-142715-72c51e3.parameter-check.txt):
 against the grid's `ss_-40c_3.60v` unit, the `mos_ss_mismatch` /
