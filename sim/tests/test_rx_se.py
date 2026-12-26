@@ -14,6 +14,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -330,6 +331,42 @@ class TripVoltageTests(unittest.TestCase):
 
 
 class ReceiverCampaignTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is needed to check transient steps")
+    def test_wake_steps_resolve_the_pad_edges_and_relax_on_the_plateaus(self):
+        tb = load(campaign.SIM_DIR / "rx-se")
+        write_wake = next(i for i, line in enumerate(tb.analyses) if line.startswith("wrdata wake.txt "))
+        wake_tran = next(line for line in reversed(tb.analyses[:write_wake]) if line.startswith("tran "))
+        # Run the actual fixture with unloaded inputs. Only its stimulus and
+        # integration schedule are under test, so this needs no PDK models.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "schedule.spice").write_text(f"""RX-SE wake step check
+.param vdd_val=3.3 vdd_nom=3.3 vdd_lv_ovr=-1 mm_en=1 n_scale=1
+.subckt usb2_fs_rx_se p m rp rm hv lv g params: mm_en=1 n_scale=1
+Rp rp g 1k
+Rm rm g 1k
+.ends
+.include "{tb.include_path}"
+.control
+set numdgt=10
+{wake_tran}
+wrdata wake.txt v(padp)
+quit
+.endc
+.end
+""")
+            subprocess.run(["ngspice", "-b", "schedule.spice"], cwd=root, check=True, capture_output=True)
+            times, (pad,) = read_wrdata(root / "wake.txt", 1e9)
+        # Use the pad waveform itself to find all four slews, including the
+        # return to J which starts 10 ns after the nominal 3.8 us boundary.
+        moving = [t1 - t0 for t0, t1, v0, v1 in zip(times, times[1:], pad, pad[1:]) if abs(v1 - v0) > 1e-8]
+        self.assertAlmostEqual(sum(moving), 40.0, places=3)
+        self.assertLessEqual(max(moving), 0.05001)
+        self.assertAlmostEqual(times[-1], 4400.0)
+        for start in (1000, 2300, 2900, 3500, 4100):
+            plateau_steps = [b - a for a, b in zip(times, times[1:]) if start <= a < start + 100]
+            self.assertAlmostEqual(max(plateau_steps), 2.0)
+
     def test_manifest_names_the_receiver_and_its_parameters(self):
         for experiment in ("rx-se", "rx-se-stress"):
             tb = load(campaign.SIM_DIR / experiment)

@@ -45,6 +45,15 @@ Edm padm_d 0 vdd33 0 0
 Vdp padp padp_d PWL(0 0 2000n 0 2010n {-g_j*vdd_val} 2600n {-g_j*vdd_val} 2610n 0 3200n 0 3210n {-g_j*vdd_val} 3810n {-g_j*vdd_val} 3820n 0 4400n 0)
 Vdm padm padm_d PWL(0 0 2000n 0 2010n {vdd_val} 2600n {vdd_val} 2610n 0 4400n 0)
 
+* ngspice places a timestep breakpoint at each corner of a PULSE, even
+* for zero current. Space them 50 ps apart over each 10 ns pad slew and
+* the following 2 ns (60 periods of 200 ps). Between these intervals
+* the wake transient can return to its 2 ns cap.
+Istep_jk  0 0 PULSE(0 0 2000n 50p 50p 50p 200p 60)
+Istep_kj  0 0 PULSE(0 0 2600n 50p 50p 50p 200p 60)
+Istep_se0 0 0 PULSE(0 0 3200n 50p 50p 50p 200p 60)
+Istep_j2  0 0 PULSE(0 0 3810n 50p 50p 50p 200p 60)
+
 * XDUTS rails: a unit-less PWL shape times the rail value, so the power-up
 * transient alone installs the schedule (two alter lines, no parameter
 * expression) while every ramp, conditioning and wake analysis finds both
