@@ -182,14 +182,6 @@ def reserve_record_id(
         return record_id, bundle
 
 
-def mark_incomplete(bundle_dir: Path, reason: str) -> None:
-    """Record why a reserved bundle never became a finished record. Keeps
-    every diagnostic already in the bundle; only appends to the marker."""
-    marker = bundle_dir / INCOMPLETE_MARKER
-    with marker.open("a") as fh:
-        fh.write(f"{_dt.datetime.now(_dt.timezone.utc).isoformat()}: {reason}\n")
-
-
 def finalize_bundle(bundle_dir: Path) -> None:
     """Drop the :data:`INCOMPLETE_MARKER` once the record has been written."""
     (bundle_dir / INCOMPLETE_MARKER).unlink(missing_ok=True)
