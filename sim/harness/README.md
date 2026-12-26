@@ -24,7 +24,7 @@ re-derive it.
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics, and `extends` inheritance between manifests. Fully generic already. |
 | `runner.py` | `PointResult`, `parse_measurements()`, `ngspice_version()` and `absolute_path()`. Deck composition and execution are the block's (`sim/sg13g2/`). |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
-| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
+| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is
@@ -64,11 +64,11 @@ This core deliberately does not know:
   `sg13g2.campaign`.
 - **A rendered Markdown record layout beyond the plain one in
   `report.render_markdown()`.** `report.build_record()` already returns
-  everything a richer renderer needs (grid, summary, sensitivity,
-  evidence, environment, and a `reconciliation` block comparing the
+  everything a richer renderer needs (grid, summary, evidence,
+  environment, and a `reconciliation` block comparing the
   requested PVT points with the supplied results); replace only the rendering function once a
   block's evidence convention wants a specific layout (a toolchain-drift
-  banner, a rendered per-axis sensitivity table, etc.).
+  banner, etc.).
 
 ## Result reconciliation
 
@@ -118,15 +118,15 @@ record even when it fails.
   Numeric fields are validated when the manifest loads, with errors naming
   the field: `nominal_supply_v` must be a finite number > 0;
   `supply_tolerance` a finite fraction with 0 <= tol < 1; `temperatures_c` a
-  non-empty array of finite numbers; every `checks` limit (`min`, `max`,
-  `*_spread_pct`, `*_spread_pct_by_axis` values) a finite number. Booleans,
-  strings, `NaN` and `Infinity` are rejected. A measurement that parses to a
-  nonfinite value (e.g. `1e999`) fails its simulation point; the log is kept.
-  A `tb.json` that declares the same key twice — at the top level, in a
-  `checks` entry or inside a `*_by_axis` map, even when both values are
-  identical — is rejected when the manifest is parsed, naming the file and
-  the duplicate key (see `strict_json.py`); the decoder would otherwise
-  silently keep only the last value.
+  non-empty array of finite numbers; every `checks` limit (`min`, `max`) a
+  finite number. Booleans, strings, `NaN` and `Infinity` are rejected. A
+  measurement that parses to a nonfinite value (e.g. `1e999`) fails its
+  simulation point; the log is kept.
+  A `tb.json` that declares the same key twice — at the top level or in a
+  `checks` entry, even when both values are identical — is rejected when
+  the manifest is parsed, naming the file and the duplicate key (see
+  `strict_json.py`); the decoder would otherwise silently keep only the last
+  value.
 
   `analyses` (default `["op"]` when omitted) must be a non-empty array and
   `options` (default none) an array, each of non-blank strings; a bare
@@ -272,6 +272,15 @@ developer box, once `sim/pdk.json` points it at an installed PDK and
   could not simulate this block's benches. `sg13g2.campaign` is the one entry
   point, and calls `corners.check_unique_artifact_ids` itself. A future
   scaffold update must not reintroduce these.
+- Issue #66: removed the scaffold's relative-spread checks and per-axis
+  sensitivity. No manifest used the `max_spread_pct`, `min_spread_pct`,
+  `min_spread_pct_by_axis` or `max_spread_pct_by_axis` check keys, so the
+  harness no longer carries them: a manifest that names one is rejected
+  at load as an unknown check key, and `report.build_record()` no longer
+  returns a `sensitivity` table. `summarize()` keeps its overall
+  `spread_pct`, which the Markdown record renders. A future scaffold
+  update must not reintroduce these; a bench that must assert a
+  measurement moves with one axis restores the feature from git history.
 
 ## Why extend in place rather than fork this package per block
 

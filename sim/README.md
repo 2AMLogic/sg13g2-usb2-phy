@@ -16,7 +16,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep, the fixed-trim calibration and the per-die gate. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
 | `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. The single-ended receivers use `sg13g2/rx_parameter_check.py`. |
-| `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
+| `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, the harness check schema and limit evaluator, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
 
 ## Configuration this slice owns
 

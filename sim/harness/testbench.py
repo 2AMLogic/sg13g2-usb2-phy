@@ -72,13 +72,13 @@ offending value:
                        deliberately no ngspice expression parser here)
     checks             a JSON object when present; explicit null is invalid,
                        omitted means {}
-    checks.*           every limit (min, max, *_spread_pct, and the values of
-                       *_spread_pct_by_axis) is a finite number
+    checks.*           every limit (``min``, ``max``) is a finite number;
+                       ``description`` is prose
     checks             a corner-matrix manifest must carry at least one
-                       executable limit (a ``description`` or an empty
-                       ``*_by_axis`` object is not one); measurement-only
-                       experiments declare ``evidence.record_kind =
-                       "characterization"`` with ``data_provenance``
+                       executable limit (a ``description`` alone is not
+                       one); measurement-only experiments declare
+                       ``evidence.record_kind = "characterization"`` with
+                       ``data_provenance``
 
 TOP-LEVEL KEYS are closed (:data:`MANIFEST_KEYS`): an unknown key such as
 ``temperaturs_c`` is rejected at load with the manifest path, the unknown
@@ -103,10 +103,9 @@ written; the remaining validation runs on the merged result.
 
 Booleans, strings, null, NaN and +/-Infinity are rejected; JSON ``NaN`` /
 ``Infinity`` constants are refused when the manifest is parsed. So is an
-object that declares the same key twice -- at the top level, in a
-measurement's ``checks`` or inside a ``*_by_axis`` map, even when both
-values are identical: the decoder would otherwise silently keep only the
-last value (see :mod:`strict_json`).
+object that declares the same key twice -- at the top level or in a
+measurement's ``checks``, even when both values are identical: the decoder
+would otherwise silently keep only the last value (see :mod:`strict_json`).
 """
 
 from __future__ import annotations
@@ -210,10 +209,6 @@ def directive_kind(word: str) -> str | None:
 CHECK_KEYS = (
     "min",
     "max",
-    "max_spread_pct",
-    "min_spread_pct",
-    "min_spread_pct_by_axis",
-    "max_spread_pct_by_axis",
     "description",
 )
 
@@ -440,9 +435,6 @@ def _manifest_params(manifest: dict, path: Path) -> dict:
     return dict(params)
 
 
-#: Axis names accepted by the per-axis sensitivity checks.
-AXES = ("process", "temperature", "supply")
-
 PROVENANCE_RULE = (
     "netlist_provenance must be 'schematic', 'schematic (<detail>)' or start with "
     "'extracted' -- 'schematic' for a design/ netlist, 'extracted' for a post-layout "
@@ -630,20 +622,6 @@ def _validate_checks(checks: dict[str, dict], measure: dict[str, str], path: Pat
                 f"{path}: check {name!r} has unknown key(s) {', '.join(unknown)}; "
                 f"known: {', '.join(CHECK_KEYS)}"
             )
-        for axis_key in ("min_spread_pct_by_axis", "max_spread_pct_by_axis"):
-            axes = spec.get(axis_key)
-            if axes is None:
-                continue
-            if not isinstance(axes, dict):
-                raise ValueError(f"{path}: check {name!r}: {axis_key} must be an object")
-            unknown_axes = sorted(set(axes) - set(AXES))
-            if unknown_axes:
-                raise ValueError(
-                    f"{path}: check {name!r}: unknown axis/axes {', '.join(unknown_axes)} in "
-                    f"{axis_key}; known: {', '.join(AXES)}"
-                )
-            for axis, limit in axes.items():
-                _finite_number(limit, f"check {name!r}: {axis_key}[{axis!r}]", path)
         for key, limit in spec.items():
             if key == "description":
                 if not isinstance(limit, str):
@@ -651,7 +629,7 @@ def _validate_checks(checks: dict[str, dict], measure: dict[str, str], path: Pat
                         f"{path}: check {name!r}: 'description' must be a string, "
                         f"got {type(limit).__name__}"
                     )
-            elif key not in ("min_spread_pct_by_axis", "max_spread_pct_by_axis"):
+            else:
                 _finite_number(limit, f"check {name!r}: {key!r}", path)
 
 
@@ -660,14 +638,8 @@ LIMIT_KEYS = tuple(k for k in CHECK_KEYS if k != "description")
 
 
 def has_executable_limit(checks: dict) -> bool:
-    """Does any check carry a real limit? ``description`` and empty
-    ``*_by_axis`` objects do not count."""
-    for spec in checks.values():
-        for key in LIMIT_KEYS:
-            if key in spec and (spec[key] or key not in (
-                    "min_spread_pct_by_axis", "max_spread_pct_by_axis")):
-                return True
-    return False
+    """Does any check carry a real limit? ``description`` is prose."""
+    return any(key in spec for spec in checks.values() for key in LIMIT_KEYS)
 
 
 def _require_executable_limits(checks: dict, path: Path) -> None:

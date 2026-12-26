@@ -1,12 +1,10 @@
 """Summaries, spec checks, and append-only evidence records.
 
-GENERIC CORE: record-id minting, grid summaries, per-axis sensitivity (the
-guard against a corner sweep that silently pins one axis to typical),
-spec-check evaluation, and an append-only Markdown writer. None of this
-reads a block-specific field by name -- it works over ``tb.measure`` /
-``tb.checks`` (both generic, see testbench.py) and
-``evidence.BaseExtensions.render_lines()`` (block-extensible, see
-evidence.py).
+GENERIC CORE: record-id minting, grid summaries, spec-check evaluation, and
+an append-only Markdown writer. None of this reads a block-specific field
+by name -- it works over ``tb.measure`` / ``tb.checks`` (both generic, see
+testbench.py) and ``evidence.BaseExtensions.render_lines()``
+(block-extensible, see evidence.py).
 
 Record id shape: ``<YYYYMMDD>-<HHMMSS>-<short-git-sha>``. A block's own
 CLAUDE.md / evidence convention should state that sim/ results are
@@ -38,7 +36,6 @@ import re
 import socket
 import subprocess
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 from . import HARNESS_VERSION, UPSTREAM_PATTERN
@@ -53,7 +50,7 @@ from .corners import (
 from .evidence import BaseExtensions
 from .pdk import Pdk
 from .runner import PointResult
-from .testbench import AXES, Testbench
+from .testbench import Testbench
 
 #: Subdirectories of ``sim/<experiment-slug>/`` this module writes into.
 SNAPSHOT_DIR = "netlist-snapshots"
@@ -67,23 +64,6 @@ INCOMPLETE_MARKER = "INCOMPLETE"
 #: Maximum number of absent tuples listed in coverage metadata; the exact
 #: total is always reported separately.
 COVERAGE_SAMPLE_LIMIT = 5
-
-_AXIS_GROUP_KEY = {
-    "process": lambda p: (p["temp_c"], p["vdd"]),
-    "temperature": lambda p: (p["corner"], p["vdd"]),
-    "supply": lambda p: (p["corner"], p["temp_c"]),
-}
-#: Names of the fixed axes (in key order) for each swept axis's slices.
-_AXIS_FIXED = {
-    "process": ("temp_c", "vdd"),
-    "temperature": ("corner", "vdd"),
-    "supply": ("corner", "temp_c"),
-}
-_AXIS_LEVEL = {
-    "process": lambda p: p["corner"],
-    "temperature": lambda p: p["temp_c"],
-    "supply": lambda p: p["vdd"],
-}
 
 
 def _git(*args: str, cwd: Path) -> str:
@@ -213,83 +193,17 @@ def summarize(results: list[PointResult], measure_names: list[str]) -> dict:
     return summary
 
 
-def _spread_pct(values: list[float]) -> float | None:
-    if len(values) < 2:
-        return None
-    mean = sum(values) / len(values)
-    if not mean:
-        return None
-    return (max(values) - min(values)) / abs(mean) * 100.0
-
-
-def axis_sensitivity(results: list[PointResult], measure_names: list[str]) -> dict:
-    """Per-axis spread: does *each* PVT axis move each measurement?
-
-    For axis ``a``, the grid is sliced into groups in which the other two
-    axes are held fixed, so the only thing varying inside a group is ``a``.
-    ``min_pct`` is the weakest slice (what a ``min_spread_pct_by_axis`` floor
-    is checked against, so a single stuck slice cannot hide behind the
-    others); ``max_pct`` is the strongest. Swept slices whose relative spread
-    is undefined (zero mean) are listed in ``undefined_slices`` and make any
-    configured per-axis check fail -- they are never dropped or read as 0.
-    Fewer than two distinct levels
-    means the axis was never swept -- reported as unverifiable, not a pass.
-    """
-    ok = [r for r in results if r.status == "ok"]
-    points = [(r.point.as_dict(), r.measurements) for r in ok]
-
-    out: dict[str, dict] = {}
-    for name in measure_names:
-        per_axis: dict[str, dict] = {}
-        rows = [(p, m[name]) for p, m in points if name in m]
-        for axis in AXES:
-            levels = {_AXIS_LEVEL[axis](p) for p, _ in rows}
-            groups: dict[tuple, list[float]] = defaultdict(list)
-            for point, value in rows:
-                groups[_AXIS_GROUP_KEY[axis](point)].append(value)
-            spreads: list[float] = []
-            undefined: list[dict] = []
-            for key, values in groups.items():
-                spread = _spread_pct(values)
-                if spread is not None:
-                    spreads.append(spread)
-                elif len(values) >= 2:
-                    # Swept slice whose relative spread is undefined (zero
-                    # mean). Never drop it or call it 0: keep it so the
-                    # per-axis checks can fail on it by name.
-                    undefined.append(
-                        {
-                            "fixed": dict(zip(_AXIS_FIXED[axis], key)),
-                            "reason": "zero mean -- relative spread undefined",
-                            "values": list(values),
-                        }
-                    )
-            per_axis[axis] = {
-                "levels": len(levels),
-                "groups": len(groups),
-                "min_pct": min(spreads) if spreads else None,
-                "max_pct": max(spreads) if spreads else None,
-                "undefined_slices": undefined,
-            }
-        out[name] = per_axis
-    return out
-
-
 def evaluate_checks(
     checks: dict[str, dict],
     results: list[PointResult],
-    summary: dict,
-    sensitivity: dict | None = None,
-    allow_unswept_axes: bool = False,
 ) -> list[dict]:
     """Return a list of check failures (empty list == everything passed).
 
-    ``allow_unswept_axes`` downgrades "this axis was never swept, so its
-    sensitivity is unverifiable" from a failure to a silent skip -- only set
-    for runs already declared non-evidence (``--no-write``) or that carry a
-    written subset justification.
+    Each ``min`` / ``max`` limit of a check is compared against every
+    completed point's measurement. A point that did not complete, or that
+    lacks the measurement, raises no limit failure here: its own status and
+    the grid reconciliation report it.
     """
-    sensitivity = sensitivity or {}
     failures: list[dict] = []
 
     def _bad(x) -> bool:
@@ -298,9 +212,9 @@ def evaluate_checks(
             isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x)
         )
 
-    def _nonfinite(name, kind, limit, value, at, **extra):
+    def _nonfinite(name, limit, value, at):
         failures.append(
-            {"measurement": name, "kind": kind, **extra, "limit": limit, "value": value,
+            {"measurement": name, "kind": "min/max", "limit": limit, "value": value,
              "at": at, "note": "nonfinite limit or value -- cannot compare"}
         )
 
@@ -313,7 +227,7 @@ def evaluate_checks(
                     continue
                 value = result.measurements[name]
                 if _bad(value) or _bad(low) or _bad(high):
-                    _nonfinite(name, "min/max", {"min": low, "max": high}, value,
+                    _nonfinite(name, {"min": low, "max": high}, value,
                                result.point.corner_id)
                     continue
                 if low is not None and value < low:
@@ -325,64 +239,6 @@ def evaluate_checks(
                     failures.append(
                         {"measurement": name, "kind": "max", "limit": high, "value": value,
                          "at": result.point.corner_id}
-                    )
-        for kind, limit in (
-            ("max_spread_pct", spec.get("max_spread_pct")),
-            ("min_spread_pct", spec.get("min_spread_pct")),
-        ):
-            if limit is None:
-                continue
-            observed = (summary.get(name) or {}).get("spread_pct")
-            if _bad(limit) or _bad(observed):
-                _nonfinite(name, kind, limit, observed, "grid")
-                continue
-            violated = (
-                observed is None
-                or (kind == "max_spread_pct" and observed > limit)
-                or (kind == "min_spread_pct" and observed < limit)
-            )
-            if violated:
-                failures.append(
-                    {"measurement": name, "kind": kind, "limit": limit, "value": observed, "at": "grid"}
-                )
-        for kind, key, reduce_key in (
-            ("min_spread_pct_by_axis", "min_spread_pct_by_axis", "min_pct"),
-            ("max_spread_pct_by_axis", "max_spread_pct_by_axis", "max_pct"),
-        ):
-            for axis, limit in (spec.get(key) or {}).items():
-                stats = (sensitivity.get(name) or {}).get(axis) or {}
-                if stats.get("levels", 0) < 2:
-                    if allow_unswept_axes:
-                        continue
-                    failures.append(
-                        {"measurement": name, "kind": kind, "axis": axis, "limit": limit,
-                         "value": None, "at": f"axis:{axis}",
-                         "note": "axis was never swept — sensitivity unverifiable"}
-                    )
-                    continue
-                undefined = stats.get("undefined_slices") or []
-                if undefined and not _bad(limit):
-                    for sl in undefined:
-                        failures.append(
-                            {"measurement": name, "kind": kind, "axis": axis, "limit": limit,
-                             "value": None, "at": f"axis:{axis}", "fixed": sl["fixed"],
-                             "note": f"swept slice at fixed {sl['fixed']} has undefined "
-                                     f"relative spread ({sl['reason']}) -- cannot verify"}
-                        )
-                    continue
-                observed = stats.get(reduce_key)
-                if _bad(limit) or _bad(observed):
-                    _nonfinite(name, kind, limit, observed, f"axis:{axis}", axis=axis)
-                    continue
-                violated = (
-                    observed is None
-                    or (kind == "min_spread_pct_by_axis" and observed < limit)
-                    or (kind == "max_spread_pct_by_axis" and observed > limit)
-                )
-                if violated:
-                    failures.append(
-                        {"measurement": name, "kind": kind, "axis": axis, "limit": limit,
-                         "value": observed, "at": f"axis:{axis}"}
                     )
     return failures
 
@@ -576,33 +432,24 @@ def matrix_conformance(tb: Testbench, points) -> dict:
     return {"full": not missing, "missing": missing, "coverage": coverage}
 
 
-def analyze_results(
-    tb: Testbench,
-    points,
-    results: list[PointResult],
-    allow_unswept_axes: bool = False,
-) -> dict:
+def analyze_results(tb: Testbench, points, results: list[PointResult]) -> dict:
     """The one result analysis behind both a run's terminal diagnostics and
-    its saved record: summary, per-axis sensitivity, limit-check failures
-    and grid reconciliation, plus the ok-point count.
+    its saved record: summary, limit-check failures and grid reconciliation,
+    plus the ok-point count.
 
     ``build_record`` runs exactly this; a caller printing diagnostics calls
     it directly (disposable run) or reads the failures and reconciliation
     out of the record it produced (recorded run) instead of repeating the
-    four calls beside it.
+    three calls beside it.
     """
     measure_names = list(tb.measure)
     summary = summarize(results, measure_names)
-    sensitivity = axis_sensitivity(results, measure_names)
-    failures = evaluate_checks(
-        tb.checks, results, summary, sensitivity, allow_unswept_axes=allow_unswept_axes
-    )
+    failures = evaluate_checks(tb.checks, results)
     # Reconcile before any verdict: limit checks skip absent points, so a
     # short/duplicated/foreign result list would otherwise pass vacuously.
     reconciliation = reconcile_results(points, results)
     return {
         "summary": summary,
-        "sensitivity": sensitivity,
         "failures": failures,
         "reconciliation": reconciliation,
         "n_ok": sum(1 for r in results if r.status == "ok"),
@@ -625,7 +472,6 @@ def build_record(
     subset_reason: str = "",
     git: dict | None = None,
     extensions: BaseExtensions | None = None,
-    allow_unswept_axes: bool = False,
     toolchain: dict | None = None,
     evidence_dir: Path | None = None,
 ) -> dict:
@@ -635,7 +481,7 @@ def build_record(
     :func:`reserve_record_id`); when given, the record names it and every
     point's ``deck`` / ``log`` is an experiment-relative path into it.
     """
-    analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
+    analysis = analyze_results(tb, points, results)
     failures = analysis["failures"]
     n_ok = analysis["n_ok"]
     extensions = extensions if extensions is not None else tb.evidence
@@ -686,7 +532,6 @@ def build_record(
         "measure": dict(tb.measure),
         "checks": {"spec": tb.checks, "passed": not failures, "failures": failures},
         "summary": analysis["summary"],
-        "sensitivity": analysis["sensitivity"],
         "evidence_dir": (
             PointResult._ref("", evidence_dir, tb.experiment_dir) if evidence_dir else ""
         ),
@@ -706,13 +551,11 @@ def _fmt(value) -> str:
 
 
 def describe_failure(failure: dict) -> str:
-    axis = failure.get("axis")
-    where = f" on the {axis} axis" if axis else ""
     note = failure.get("note")
     if note:
-        return f"{failure['measurement']} {failure['kind']}{where}: {note}"
+        return f"{failure['measurement']} {failure['kind']}: {note}"
     return (
-        f"{failure['measurement']} {failure['kind']}{where}="
+        f"{failure['measurement']} {failure['kind']}="
         f"{_fmt(failure['limit'])} (got {_fmt(failure['value'])})"
     )
 
@@ -770,9 +613,9 @@ def render_markdown(record: dict) -> str:
 
     Deliberately plain: a block-specific evidence convention typically wants
     a more elaborate layout (see gf180-sar-adc's harness/report.py for one
-    example, with a toolchain-drift banner and a rendered sensitivity
-    table). Replace this function once that convention is ratified; the
-    dict :func:`build_record` returns already carries everything it needs.
+    example, with a toolchain-drift banner). Replace this function once that
+    convention is ratified; the dict :func:`build_record` returns already
+    carries everything it needs.
     """
     lines = [
         f"# {record['record_id']}",
