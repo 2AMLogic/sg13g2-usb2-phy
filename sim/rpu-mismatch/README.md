@@ -19,10 +19,16 @@ The parameter check also compares the nominal and binding runs with grid
 1e-4 of nominal current), and requires the two enabled seeds' branch currents
 to differ by more than 1e-4.
 
-The fixture is a byte-identical copy of the `rpu-attach` fragment. Only the
-enabled D+ sweep and the attach transient run, followed by one operating point
-at `reltol` 1e-6 for the same-draw check: the branch current at the held code,
-25 °C / 3.3 V / D+ = 0 V, must match the calibration run's within 1e-4.
+The fixture is one file: `testbench/tb_rpu_attach.spice` is a
+repository-relative symlink to `../../rpu-attach/testbench/tb_rpu_attach.spice`,
+so this bench cannot drift from the `rpu-attach` fragment; the manifest stays
+this bench's own, with its shorter analysis list and its grading limits. The
+harness reads the fragment's bytes, and a run's frozen copy and staged deck
+directory hold ordinary files, so nothing sent to the fleet depends on the
+link. Only the enabled D+ sweep and the attach transient run, followed by one
+operating point at `reltol` 1e-6 for the same-draw check: the branch current at
+the held code, 25 °C / 3.3 V / D+ = 0 V, must match the calibration run's
+within 1e-4.
 
 ```sh
 # from sim/
