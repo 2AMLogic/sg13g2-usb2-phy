@@ -122,7 +122,7 @@ def write_rx_se_unit(
                                [idle_current] * len(t), [idle_current] * len(t), [2e-4] * len(t)])
     ts = [SEQ_FINAL_NS[1] - 4.0 * index for index in range(int((SEQ_FINAL_NS[1] - SEQ_PARTIAL_NS[0]) / 4) + 1)]
     ts = ts[::-1]
-    rail33 = [vdd33 if time >= 11000 else 0.0 for time in ts]
+    rail33 = [vdd33 if time >= 1000 else 0.0 for time in ts]
     partial_level = vdd if partial is None else partial
     rp = [partial_level if time <= SEQ_PARTIAL_NS[1] else (high if final[0] is None else final[0]) for time in ts]
     rm = [partial_level if time <= SEQ_PARTIAL_NS[1] else (low if final[1] is None else final[1]) for time in ts]
@@ -241,8 +241,8 @@ class RxSeExtractorTests(unittest.TestCase):
             unit = write_rx_se_unit(Path(tmp))
             seq = unit / "seq.txt"
             rows = seq.read_text().splitlines(keepends=True)
-            seq.write_text("".join(row for row in rows if float(row.split()[0]) <= 10.706e-6))
-            with self.assertRaisesRegex(MeasurementError, "no settled samples between 11300 and 11400 ns"):
+            seq.write_text("".join(row for row in rows if float(row.split()[0]) <= 0.706e-6))
+            with self.assertRaisesRegex(MeasurementError, "no settled samples between 1300 and 1400 ns"):
                 extract_rx_se(unit)
 
     def test_a_failed_measurement_fails_the_record(self):
@@ -310,6 +310,37 @@ class ReceiverCampaignTests(unittest.TestCase):
         tx = load(campaign.SIM_DIR / "tx-line-drive")
         self.assertEqual(dut_path(tx).name, "usb2_fs_tx.spice")
         self.assertEqual(scale_param(tx), "rser_scale")
+
+    def test_power_up_transient_ends_before_the_wake_edges_and_steps_finely(self):
+        """#73: no wake edge is integrated twice and a first-stage flip through the VDD33 ramp is stepped at 0.05 ns."""
+        scale = {"n": 1.0, "u": 1e3}
+
+        def ns(value: str) -> float:
+            return float(value[:-1]) * scale[value[-1]]
+
+        tb = load(campaign.SIM_DIR / "rx-se")
+        analyses = tb.analyses
+        wake = analyses.index("tran 2n 4400n 0 2n")
+        tran = next(a for a in analyses[wake + 1:] if a.startswith("tran "))
+        shapes = [a for a in analyses[wake:] if a.startswith("alter @VSH")]
+        _, step, stop, _start, tmax = tran.split()
+        self.assertLess(analyses.index(shapes[0]), analyses.index(tran))
+        self.assertLess(ns(stop), WAKE_STATES[0][0])
+        self.assertLessEqual(ns(tmax), 0.05)
+        self.assertLessEqual(ns(step), SEQ_PARTIAL_NS[1] - SEQ_PARTIAL_NS[0])
+        schedule = {name: ([ns(v) for v in points.split()[0::2]], [float(v) for v in points.split()[1::2]])
+                    for name, points in (re.fullmatch(r"alter @(VSH\w+)\[pwl\] = \[ ([\d.nu ]+) \]", a).groups() for a in shapes)}
+        self.assertEqual(set(schedule), {"VSHLV", "VSH33"})
+        for times, levels in schedule.values():
+            self.assertEqual(levels, [0.0, 0.0, 1.0, 1.0])
+            self.assertEqual(times[-1], ns(stop))
+        vdd_rise, vdd33_rise = (schedule[name][0][-2] for name in ("VSHLV", "VSH33"))
+        self.assertLessEqual(vdd_rise, SEQ_PARTIAL_NS[0])
+        self.assertLessEqual(SEQ_PARTIAL_NS[1], vdd33_rise)
+        self.assertLess(vdd33_rise, SEQ_FINAL_NS[0])
+        self.assertLess(SEQ_FINAL_NS[1], ns(stop))
+        for shape in ("VSHLV shlv 0 PWL(0 0 1 0)", "VSH33 sh33 0 PWL(0 0 1 0)"):
+            self.assertIn(shape, tb.include_path.read_text())
 
     def test_receiver_decks_define_only_their_parameters_and_take_an_lv_override(self):
         tb = load(campaign.SIM_DIR / "rx-se")

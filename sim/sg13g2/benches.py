@@ -350,9 +350,10 @@ WAKE_STATES: tuple[tuple[float, float, float, str], ...] = (
 #: return to idle after reset SE0, measured separately from the first J.
 LINE_STATE_LEVELS: dict[str, tuple[int, int]] = {"j": (1, 0), "k": (0, 1), "se0": (0, 0), "j2": (1, 0)}
 #: Power-up windows (ns): VDD at its rail with VDD33 still at zero, and both
-#: rails settled.
-SEQ_PARTIAL_NS = (10520.0, 10580.0)
-SEQ_FINAL_NS = (11300.0, 11400.0)
+#: rails settled. The schedule is installed by the two ``alter @VSH*`` lines
+#: of the manifest, not by the netlist.
+SEQ_PARTIAL_NS = (520.0, 580.0)
+SEQ_FINAL_NS = (1300.0, 1400.0)
 RX_LOW_LIMIT = 0.8
 RX_HIGH_LIMIT = 2.0
 #: Valid translated output as a fraction of VDD (spec, "Electrical targets").

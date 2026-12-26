@@ -62,7 +62,10 @@
     "alter @Edm[gain] = 0",
     "tran 2n 4400n 0 2n",
     "wrdata wake.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd) v(vdd33) i(vs33) i(vslv) i(vspu)",
-    "tran 4n 11.4u 10u 4n",
+    "alter @VSHLV[pwl] = [ 0 0 100n 0 500n 1 1.4u 1 ]",
+    "alter @VSH33[pwl] = [ 0 0 600n 0 1000n 1 1.4u 1 ]",
+    "tran 1n 1.4u 0 0.05n",
+    "linearize v(vdd33s) v(vdds) v(padps) v(padms) v(rxps) v(rxms) i(vspus) i(vslvs)",
     "wrdata seq.txt v(vdd33s) v(vdds) v(padps) v(padms) v(rxps) v(rxms) i(vspus) i(vslvs)"
   ],
   "measure": {
@@ -333,11 +336,11 @@
     "record_kind": "corner-matrix",
     "extra": {
       "Fixture": "Receiver under ideal pad sources with the 15 kOhm host pull-downs and the 1.5 kOhm D+ pull-up on its own sense source; a second instance on ramped rails carries the same bus bias for the power-up record.",
-      "Stimulus": "Each pad 0 to 3.6 V and back in 0.02 V steps with the other pad at 0 V and at VDD33, each ramp preceded by a 500 ns transient at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up: VDD 10.1-10.5 us, VDD33 10.6-11 us.",
+      "Stimulus": "Each pad 0 to 3.6 V and back in 0.02 V steps with the other pad at 0 V and at VDD33, each ramp preceded by a 500 ns transient at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up, in its own transient that ends before the first wake edge: VDD 0.1-0.5 us, VDD33 0.6-1.0 us; the wake instance sits in idle J throughout. The power-up waveform is resampled at 1 ns (linearize) from a 0.05 ns maximum step.",
       "Trip definition": "Pad voltage where rx crosses half of VDD on a monotone ramp, linear interpolation; the output at 0.8 V and 2.0 V is read on both ramp directions. Each ramp also records the first-stage output of both channels, the analog node the mismatch seeds move.",
       "Current sign": "i33_* and ivdd_* are the magnitude of the median receiver current over the settled window of each state; ipu_* is the external pull-up branch current, excluded from the PWR-SUSP budget.",
       "PWR-SUSP": "The limit on i33_* and ivdd_* is the whole-PHY budget of 50 uA, not an allocated share: a leaf that alone consumed the whole budget would fail it. The 15 uA stretch figure is reported in the README.",
-      "Integration": "Gear integration in every analysis: the trapezoidal rule rings on the regenerative first-stage node at the resume edge and one mismatch seed collapses its timestep there."
+      "Integration": "Gear integration in every analysis: the trapezoidal rule rings on the regenerative first-stage node at the resume edge and one mismatch seed collapses its timestep there. Each wake edge is integrated once, by the wake transient (2 ns maximum step, LTE-limited to 0.15-0.3 ns through a flip). The power-up transient caps its step at 0.05 ns: ngspice 47 retries a rejected time point from the failed iterate (changed in ngspice master, commit 8c9d6cb7a6), so one non-convergence when a step lands across a first-stage flip leaves every retry failing, down to 'Timestep too small' (#73). Through the VDD33 ramp a seed's D+ first stage can rest in its pad-low state and flip back once the input NMOS overtakes the feedback PMOS, so that transient is stepped finely from its start."
     }
   }
 }
