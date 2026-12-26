@@ -195,14 +195,15 @@ by `a`, whose swing is `vdd33`.
 The single-ended receivers are recorded under `sim/rx-se/` and
 `sim/rx-se-stress/`; the line driver under `sim/tx-*/`.
 
-At TT / 25 °C / 3.3 V the single-ended receivers pass the RX-SE bench on
-both pads: rising and falling trip voltages of 1.55 V and 1.37 V (hysteresis
-0.18 V), valid levels at 0.8 V and 2.0 V, both outputs low at SE0, resume K
-and reset SE0 at the outputs within 1 ns, and 0.1–0.5 nA of rail current at
-J, K and SE0. [Nominal record](../sim/rx-se/records/20261224-162205-9059168.md)
-The mismatch-disabled unit reproduces that point and two enabled seeds move
-its transfer curve. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
-On the fleet the receivers complete all 45 grid points inside every RX-SE
+At TT / 25 °C / 3.3 V the single-ended receivers pass on the revised wake
+fixture. Both pads trip at 1.55 V rising and 1.37 V falling, give valid
+levels at 0.8 V and 2.0 V, and read low at SE0. The six wake delays are
+0.978–1.491 ns and settled receiver current is at most 0.264 nA on either
+rail. [Nominal record](../sim/rx-se/records/20261226-130217-917ce04.md)
+The earlier nominal fixture also has a mismatch-disabled comparison and
+two enabled draws. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
+
+In the `a44f251` fleet records the receivers complete all 45 grid points inside every RX-SE
 limit: trip voltages 1.15–1.79 V over the grid, the least clearance being
 the rising trip at SF / 125 °C / 3.6 V, 0.21 V under the 2.0 V ceiling, and
 at most 92 nA of rail current. At the opposing rail extremes, (3.0 V, 1.32 V)
@@ -213,17 +214,8 @@ fails as required: rising trips of 2.01–2.03 V above the 2.0 V limit on D+
 at all eight seeds and on D− at six. The binding corner, SF / 125 °C / 3.6 V,
 is derived from the grid; there the mismatch-disabled unit reproduces the
 grid point and two enabled draws move its first-stage transfer curve. Its
-400-seed population completes at 394 seeds inside every limit and stops in
-the simulator at six, in the wake transient, so it reads `error`: the
-remainder of #73.
-The timestep collapses that left the earlier records `error` (#73) are a
-bench and simulator problem, not a receiver one: a step that lands across a
-first-stage flip does not converge, and ngspice 47 retries it from the failed
-iterate, so nothing recovers. The bench now integrates each wake edge once
-and steps the power-up at 0.05 ns, which removed every collapse of the grid,
-the opposing rails and the nominal population; the wake transient keeps its
-2 ns cap and is where the six binding seeds stop. No receiver device, limit
-or spec row changed.
+400-seed population completes at 394 seeds inside every limit. Six stop in
+the wake transient and the record reads `error`.
 [Grid record](../sim/rx-se/records/20261226-102322-a44f251.md),
 [opposing rail extremes](../sim/rx-se/records/20261226-102323-a44f251.md),
 [nominal population](../sim/rx-se/records/20261226-105000-a44f251.md),
@@ -231,6 +223,12 @@ or spec row changed.
 [parameter check](../sim/rx-se/records/20261226-103618-a44f251.parameter-check.txt),
 [negative control](../sim/rx-se/records/20261226-102321-a44f251.md) and
 [all records](../sim/rx-se/README.md#recorded-results)
+
+With 50 ps solver breakpoints around the four wake transitions, all six
+archived failures complete in individual replays. The revised bench still
+needs a fleet grid, opposing rails, both populations, negative control and
+binding-corner parameter check with two draws (#73).
+[Replay results](../sim/rx-se/README.md#timestep-collapses-73)
 
 The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
 input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
@@ -481,11 +479,12 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   LV-to-HV shifter once the TX and RX slices are integrated.
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
-- The cost of simulation robustness (#73, closed at the bench). The rx-se
-  power-up transient caps its step at 0.05 ns because ngspice 47 retries a
-  rejected time point from the failed iterate. Once the fleet's ngspice
-  carries commit `8c9d6cb7a6` (retry from the last accepted solution) that
-  cap can be relaxed, and the records would then be superseded again.
+- RX-SE fleet qualification on the revised fixture (#73). The wake transient
+  takes fine steps around each pad slew and returns to 2 ns during idle.
+  At the nominal point it retains 7,015 rows and the local unit takes 16.2 s.
+  Fleet runtime and the 400-seed binding gate are pending. Once the fleet
+  includes ngspice commit `8c9d6cb7a6`, coarser steps can be evaluated
+  with the solver retrying from the last accepted solution.
 
 ## SG13G2 USB 2.0 Full-Speed switched D+ pull-up — `usb2_fs_rpu.spice`
 

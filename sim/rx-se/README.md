@@ -15,7 +15,7 @@ ramps. Every ramp is preceded by a 500 ns transient at its start level, because 
 regenerative circuit also has a mid-rail DC solution that an operating-point
 solve can land on. The same instance is then held in idle J for 2 µs and
 driven through resume K (2 µs), idle J (2.6 µs), reset SE0 (3.2 µs) and idle
-J (3.8 µs): the pads sit at the levels the bus gives them, J at 15/16.5 of
+J (3.81 µs): the pads sit at the levels the bus gives them, J at 15/16.5 of
 VDD33 through the pull-up and the host pull-down, K at VDD33. A second
 instance on ramped rails carries the same bus bias for the power-up record,
 in its own transient: VDD rises at 0.1–0.5 µs, VDD33 at 0.6–1.0 µs, so
@@ -23,10 +23,12 @@ in its own transient: VDD rises at 0.1–0.5 µs, VDD33 at 0.6–1.0 µs, so
 condition), and the transient ends at 1.4 µs, before the first wake edge, so
 the wake instance sits in idle J throughout it and every wake edge is
 integrated once. Every analysis uses gear integration; the trapezoidal rule
-rings on the regenerative node at the resume edge. The wake transient caps
-its step at 2 ns and the power-up transient at 0.05 ns, inside the 0.02–0.3
-ns steps the wake transient's own error control takes through a first-stage
-flip; the power-up waveform is resampled at 1 ns. The reason is under
+rings on the regenerative node at the resume edge. During each 10 ns pad
+transition and the following 2 ns, zero-current pulse sources place solver
+breakpoints 50 ps apart. Between edges the wake step can grow to 2 ns.
+`wake.txt` retains the native samples for the pad-to-output delay measurements.
+The power-up transient caps its step at 0.05 ns and is resampled at 1 ns.
+The measurements behind these choices are under
 [Timestep collapses](#timestep-collapses-73).
 
 ## Metrics
@@ -85,7 +87,8 @@ Replay: `python3 -m sg13g2.campaign run rx-se` from `sim/`. Records:
 
 ## Timestep collapses (#73)
 
-The deck before this change ran the power-up record as `tran 4n 11.4u 10u 4n`.
+Before the power-up fix in `a44f251`, the deck ran that transient as
+`tran 4n 11.4u 10u 4n`.
 That transient restarts at 0 s, so it integrated the wake edges a second time
 at a 4 ns cap and then crossed the ramped VDD33 of the second instance at
 33 mV per step. ngspice 47 stopped it with `Timestep too small; timestep =
@@ -137,22 +140,58 @@ record and differ numerically: `seq_pad_p_partial` −0.4674 → −0.4722 µV,
 significant digit (5.1601 × 10⁻⁸ both). The verdict at that point is a pass in
 both grids.
 
-That removes every collapse of the earlier records: the grid, the opposing
-rails and the nominal population complete, and the power-up transient
-completes in all 800 seeds of the two populations. The wake transient keeps
-its 2 ns cap, and it is not immune: at the binding corner, SF / 125 °C /
-3.6 V, six of 400 mismatch seeds stop it the same way at the J-to-K and
-K-to-J edges, so the binding population reads `error`. The same step
-argument applies there: a cap at or below the flip's time scale over the
-whole 4.4 µs wake transient is 88,000 steps per unit, about four times the
-current deck, which is a fleet-cost decision rather than a bench detail.
-It is the right lever: run on the local backend (ngspice 47p1, one thread)
-with only the wake cap changed to 0.05 ns, the six seeds' own decks from the
-binding bundle complete the wake transient at 88,030 rows and derive all 68
-measurements inside every limit. That is a probe, not a record.
-Until that is settled the binding population is the remainder of #73.
+On the `a44f251` fleet run the power-up transient completed in all 800
+population seeds. At SF / 125 °C / 3.6 V the wake transient still stopped in
+six binding seeds. Replaying seed 20030 with the original fixture reproduced
+`Timestep too small` on `xdut.xch_p.a` at 2.00426 µs. An earlier probe with a
+uniform 0.05 ns wake cap completed all six and wrote 88,030 rows per unit.
+
+The revised fixture uses a finite pulse train at each of the four slews. Its
+60 periods of 200 ps place breakpoints through the first-stage flip while
+leaving long settled intervals cheap to integrate. The following single-deck
+diagnostic replays used the archived binding decks and DUT, the revised
+`tb_rx_se.spice`, IHP-Open-PDK 0.3.0 and ngspice 47 with one thread.
+The per-seed measurements are in the [replay CSV](records/20261226-130217-917ce04.wake-replays.csv).
+
+| Seed | Edge where the archived trace stopped | Archived wake rows | Revised wake rows |
+|---|---|---:|---:|
+| 20030 | J → K | 1,013 | 7,014 |
+| 20133 | J → K | 1,013 | 7,017 |
+| 20220 | J → K | 1,013 | 7,017 |
+| 20329 | J → K | 1,013 | 7,017 |
+| 20141 | K → J | 1,345 | 7,015 |
+| 20356 | K → J | 1,345 | 7,017 |
+
+Each wake trace reached 4.4 µs. Each deck yielded all 68 measurements and
+passed every electrical limit. During the slews the largest observed step
+was 26.5 ps. During idle J it reached 2 ns. The local runs took 14–16 s per
+deck. To repeat an individual probe, take its deck from the [binding
+archive](corners/20261226-110700-a44f251/points.tar.gz), expand `$PDK_ROOT`
+in the copied model paths, and place the archived DUT and current bench
+fragment beside it. Run `ngspice -b` on that deck and read its outputs with
+`sg13g2.benches.extract_rx_se` and `evaluate("rx-se", metrics)`.
+
+**Fleet evidence pending (#73).** The new 45-point request stopped before
+upload because this session lacked the fleet submit configuration. The
+eight records from `a44f251` below remain the fleet results of record.
+A batch-capable host must supersede the grid, opposing rails, nominal
+population and negative control, then use the new grid to select the binding
+corner for the parameter check, two draws and 400-seed population. The
+900 s per-unit timeout still needs checking on that host.
 
 ## Recorded results
+
+The [nominal record on the revised wake fixture](records/20261226-130217-917ce04.md)
+supersedes `20261224-162205-9059168`. At TT / 25 °C / 3.3 V the thresholds
+are 1.55 V rising and 1.37 V falling on both pads. All limits pass. The six
+pad-to-output delays span 0.978–1.491 ns. The largest change from the TT
+unit of the `a44f251` grid is the D+ fall into SE0, 0.679 to 1.020 ns.
+As a separate numerical check, the same nominal deck with the earlier
+fragment and a uniform 0.05 ns wake cap produced 88,030 rows. Each of its
+six delays agreed with the revised fixture within 0.017 ns.
+Compared with the earlier grid's TT unit, the native wake trace grew from
+2,297 to 7,015 rows and its gzip file from 85,943 to 360,319 bytes. The new
+local unit took 16.2 s in the simulator.
 
 Recorded on this host (single units, `--backend local`): the nominal point,
 the mismatch-disabled unit and two enabled seeds at TT / 25 °C / 3.3 V, all
@@ -329,10 +368,10 @@ SF / −40 °C / 3.6 V (0.125).
   wake transient at the J-to-K edge (2.0 µs), with 1013 rows of `wake.txt`,
   and seeds 20141 and 20356 at the K-to-J edge (2.6 µs), with 1345 rows. In
   all six the eight ramps and the power-up transient complete, and the
-  harness fails the seed on the missing wake measurements. This is the
-  remainder of #73: the wake transient keeps its 2 ns cap, and at this corner
-  six seeds meet the same non-convergence there (see
-  [Timestep collapses](#timestep-collapses-73)).
+  harness fails the seed on the missing wake measurements. This record
+  used a 2 ns wake cap through the transitions. For the revised fixture's
+  six diagnostic replays and outstanding fleet runs, see
+  [Timestep collapses](#timestep-collapses-73).
 
 **Superseded: "not recorded, the fleet refused every launch".** On
 2026-12-24 every launch came back `batch_no_capacity` (0 vCPU in use against
