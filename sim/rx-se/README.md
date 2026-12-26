@@ -55,10 +55,10 @@ never crosses, crosses twice, or does not move fails the unit.
 
 The gate is the RX-SE / wake / current limit set, unchanged. The negative
 control (`campaign.negative-control.json`, `--scale 0.25`) shrinks the input
-NMOS to a quarter, which moves both trip voltages above 2.0 V; its record
-must read `fail`. The parameter check compares the mismatch-disabled unit
-with the grid's unit of the same corner, temperature and supply, and
-requires the two enabled draws to differ:
+NMOS to a quarter to push the rising trip voltage above the 2.0 V ceiling.
+Its record must read `fail`. The parameter check compares the
+mismatch-disabled unit with the grid's unit of the same corner, temperature
+and supply, and requires the two enabled draws to differ:
 
 ```sh
 python3 -m sg13g2.campaign run rx-se
@@ -129,21 +129,22 @@ refused for the fleet's shared vCPU budget):
   rising trip at SF / 125 °C / 3.6 V: 1.79 V, 0.21 V under the 2.0 V ceiling
   (then SF / 25 °C / 3.6 V at 0.23 V and SF / −40 °C / 3.6 V at 0.25 V). No
   limit group fails at a completed point.
-- `ss_125c_3.30v`, the incomplete grid point: ngspice stops the wake
-  transient with `Timestep too small; time = 3.8128e-06 ... trouble with node
-  "xdut.xch_p.a"`, exits 1, and the power-up analysis never runs. The
-  extractor needs `seq.txt`, so none of the point's 68 measurements is
-  derived and the point fails as a missing measurement. It reproduces on this
-  host with the same message and time
-  (`python3 -m sg13g2.campaign run rx-se --backend local --no-write --corners ss --temps 125 --supplies 3.3`),
-  so it is the deck at this operating point, not the fleet. SS / 125 °C at
-  3.0 V and 3.6 V complete. Tracked in #73.
+- At `ss_125c_3.30v`, the standalone wake transient saves `wake.txt` through
+  its programmed end at 4.4 µs. The deck then starts the power-up transient
+  (`tran 4n 11.4u 10u 4n`), which keeps the wake instance in the circuit,
+  limits the step to 4 ns and starts saving samples at 10 µs. ngspice reports
+  `Timestep too small` at 3.8128 µs on `xdut.xch_p.a` and exits 1. The second
+  transient saves zero rows, leaving `seq.txt` missing and all 68 measurements
+  unavailable. The same error and time reproduce locally
+  (`python3 -m sg13g2.campaign run rx-se --backend local --no-write --corners ss --temps 125 --supplies 3.3`).
+  SS / 125 °C at 3.0 V and 3.6 V complete. Tracked in #73.
 - [Opposing rail extremes, 20261226-075741-65b451c](records/20261226-075741-65b451c.md):
   30 points, (3.0 V, 1.32 V) and (3.6 V, 1.08 V) at every corner and
   temperature, listed separately from the grid: **error**. 29 complete inside
-  every limit and `tt_125c_3.60v` does not complete: the same `Timestep too
-  small` collapse on `xdut.xch_p.a`, here at 2.0039 µs, the resume edge; it
-  reproduces on this host with the same message and time
+  every limit. At `tt_125c_3.60v`, `wake.txt` reaches 4.4 µs and the second
+  transient (`tran 4n 11.4u 10u 4n`) aborts on `xdut.xch_p.a` at 2.00394 µs
+  near the wake instance's resume edge. It saves zero power-up rows and
+  leaves `seq.txt` missing. The same error and time reproduce locally
   (`--corners tt --temps 125 --supplies 3.6 --lv-rail 1.08`, `--no-write`).
   Tracked in #73. Over the 29 completed points the rising trip is 1.35–1.79 V
   and the falling trip 1.13–1.65 V, hysteresis 0.10–0.24 V, the outputs are
@@ -158,19 +159,22 @@ refused for the fleet's shared vCPU budget):
   limit and 3 fail in the simulator, so the 400/400 gate is not met. Rising
   trip 1.53–1.59 V, falling trip 1.35–1.41 V, hysteresis 0.16–0.20 V, D+ / D−
   trip offset at most 0.04 V, delays 0.38–1.53 ns, receiver current at most
-  0.32 nA. The three seeds stop with `Timestep too small` on the receiver's
-  regenerative nodes: 10173 at 3.2050 µs on `xdut.xch_p.a`, 10244 at
-  10.706 µs on `xduts.xch_p.a` after a failed dynamic gmin step at the
-  operating point, and 10325 at 2.6049 µs on `xdut.xch_p.st`; each deck
-  differs from its passing neighbours only in the seed. Tracked in #73.
+  0.32 nA. All three failing seeds complete the standalone wake transient
+  and report `Timestep too small` in the second transient. Seeds 10173
+  (3.2050 µs on `xdut.xch_p.a`) and 10325 (2.6049 µs on `xdut.xch_p.st`)
+  stop before the output start and leave `seq.txt` missing. Seed 10244
+  produces `seq.txt` but stops at 10.706 µs on `xduts.xch_p.a`, before the
+  extractor's 11.3–11.4 µs settled window. Each deck differs from its passing
+  neighbours only in the seed. Tracked in #73.
 - [Negative control, 20261226-074443-65b451c](records/20261226-074443-65b451c.md):
   8 seeds 30001–30008 at TT / 25 °C / 3.3 V with `n_scale` 0.25: **fail**, as
-  required. The rising trip voltage is 2.01–2.03 V against the 2.0 V ceiling
-  (D+ at 8 of 8 seeds, D− at 6 of 8) and at those seeds the output at a
-  2.0 V pad on the rising ramp is low, 4.5 × 10⁻⁸ to 6.3 × 10⁻⁸ of VDD
-  against the 0.7 floor. 56 violations in those two limit groups, the rising
-  trip 0.03 V over its ceiling and the output level 0.7 under its floor at
-  the worst seed; no other limit fails.
+  required. Rising trips across both pads span 1.99–2.03 V. Trips above the
+  2.0 V ceiling span 2.01–2.03 V and occur on D+ at all eight seeds and on
+  D− at six. D− trips at 1.99 V on seeds 30001 and 30008. At each failing
+  pad, the output on the rising ramp at 2.0 V is 4.5 × 10⁻⁸ to
+  6.3 × 10⁻⁸ of VDD against the 0.7 floor. Those two limit groups account for
+  all 56 violations. The worst rising trip is 0.03 V over its ceiling and
+  the worst output is approximately 0.7 below its floor.
 
 **Binding-corner items: not recorded.** `resolve_bindings` accepts only a
 grid whose 45 points all completed, so the binding corner is not derived
