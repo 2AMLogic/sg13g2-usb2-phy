@@ -203,32 +203,34 @@ rail. [Nominal record](../sim/rx-se/records/20261226-130217-917ce04.md)
 The earlier nominal fixture also has a mismatch-disabled comparison and
 two enabled draws. [Parameter check](../sim/rx-se/records/20261224-162210-9059168.parameter-check.txt)
 
-In the `a44f251` fleet records the receivers complete all 45 grid points inside every RX-SE
-limit: trip voltages 1.15–1.79 V over the grid, the least clearance being
-the rising trip at SF / 125 °C / 3.6 V, 0.21 V under the 2.0 V ceiling, and
-at most 92 nA of rail current. At the opposing rail extremes, (3.0 V, 1.32 V)
-and (3.6 V, 1.08 V), all 30 points complete inside every limit with trips of
+On the revised wake fixture, recorded on the fleet from `73ac5cf`, the
+receivers complete all 45 grid points inside every RX-SE limit: trip
+voltages 1.15–1.79 V over the grid, the least clearance being the rising
+trip at SF / 125 °C / 3.6 V, 0.21 V under the 2.0 V ceiling, and at most
+92 nA of rail current. At the opposing rail extremes, (3.0 V, 1.32 V) and
+(3.6 V, 1.08 V), all 30 points complete inside every limit with trips of
 1.13–1.79 V and no smaller RX-SE margin than the grid's least. All 400
 nominal mismatch seeds complete inside every limit, and the negative control
 fails as required: rising trips of 2.01–2.03 V above the 2.0 V limit on D+
 at all eight seeds and on D− at six. The binding corner, SF / 125 °C / 3.6 V,
 is derived from the grid; there the mismatch-disabled unit reproduces the
 grid point and two enabled draws move its first-stage transfer curve. Its
-400-seed population completes at 394 seeds inside every limit. Six stop in
-the wake transient and the record reads `error`.
-[Grid record](../sim/rx-se/records/20261226-102322-a44f251.md),
-[opposing rail extremes](../sim/rx-se/records/20261226-102323-a44f251.md),
-[nominal population](../sim/rx-se/records/20261226-105000-a44f251.md),
-[binding population](../sim/rx-se/records/20261226-110700-a44f251.md),
-[parameter check](../sim/rx-se/records/20261226-103618-a44f251.parameter-check.txt),
-[negative control](../sim/rx-se/records/20261226-102321-a44f251.md) and
+400-seed population completes inside every limit at all 400 seeds, and the
+six that stopped the earlier fixture in the wake transient are among them.
+[Grid record](../sim/rx-se/records/20261226-135218-73ac5cf.md),
+[opposing rail extremes](../sim/rx-se/records/20261226-135432-73ac5cf.md),
+[nominal population](../sim/rx-se/records/20261226-135434-73ac5cf.md),
+[binding population](../sim/rx-se/records/20261226-141342-73ac5cf.md),
+[parameter check](../sim/rx-se/records/20261226-143402-73ac5cf.parameter-check.txt),
+[negative control](../sim/rx-se/records/20261226-145118-73ac5cf.md) and
 [all records](../sim/rx-se/README.md#recorded-results)
 
-With 50 ps solver breakpoints around the four wake transitions, all six
-archived failures complete in individual replays. The revised bench still
-needs a fleet grid, opposing rails, both populations, negative control and
-binding-corner parameter check with two draws (#73).
-[Replay results](../sim/rx-se/README.md#timestep-collapses-73)
+The `a44f251` fleet records took the same grid, opposing-rail and nominal
+results on the earlier wake timing. Their binding population completed 394
+of 400 seeds because six stopped in the wake transient, which the 50 ps
+solver breakpoints around the four wake transitions fixed (#73).
+[Earlier binding population](../sim/rx-se/records/20261226-110700-a44f251.md)
+and [replay results](../sim/rx-se/README.md#timestep-collapses-73)
 
 The pad-facing receiver gates see the pad voltage itself: at a 3.6 V pad the
 input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
@@ -479,12 +481,12 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   LV-to-HV shifter once the TX and RX slices are integrated.
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
-- RX-SE fleet qualification on the revised fixture (#73). The wake transient
-  takes fine steps around each pad slew and returns to 2 ns during idle.
-  At the nominal point it retains 7,015 rows and the local unit takes 16.2 s.
-  Fleet runtime and the 400-seed binding gate are pending. Once the fleet
-  includes ngspice commit `8c9d6cb7a6`, coarser steps can be evaluated
-  with the solver retrying from the last accepted solution.
+- RX-SE wake-transient cost. The revised fixture, qualified on the fleet
+  (#73), takes 50 ps steps around each pad slew and returns to 2 ns during
+  idle; at the nominal point it retains 7,015 rows and a fleet unit takes
+  14.9–17.1 s. Once the fleet includes ngspice commit `8c9d6cb7a6`, coarser
+  steps can be evaluated with the solver retrying from the last accepted
+  solution.
 
 ## SG13G2 USB 2.0 Full-Speed switched D+ pull-up — `usb2_fs_rpu.spice`
 
