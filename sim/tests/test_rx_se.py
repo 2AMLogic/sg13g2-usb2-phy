@@ -316,7 +316,7 @@ class ReceiverCampaignTests(unittest.TestCase):
         scale = {"n": 1.0, "u": 1e3}
 
         def ns(value: str) -> float:
-            return float(value[:-1]) * scale[value[-1]]
+            return float(value[:-1]) * scale[value[-1]] if value[-1] in scale else float(value)
 
         tb = load(campaign.SIM_DIR / "rx-se")
         analyses = tb.analyses
@@ -338,7 +338,7 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertLessEqual(vdd_rise, SEQ_PARTIAL_NS[0])
         self.assertLessEqual(SEQ_PARTIAL_NS[1], vdd33_rise)
         self.assertLess(vdd33_rise, SEQ_FINAL_NS[0])
-        self.assertLess(SEQ_FINAL_NS[1], ns(stop))
+        self.assertLessEqual(SEQ_FINAL_NS[1], ns(stop))
         for shape in ("VSHLV shlv 0 PWL(0 0 1 0)", "VSH33 sh33 0 PWL(0 0 1 0)"):
             self.assertIn(shape, tb.include_path.read_text())
 
@@ -430,15 +430,18 @@ class ReceiverCampaignTests(unittest.TestCase):
 
 
 class RxParameterCheckTests(unittest.TestCase):
-    """The receiver parameter check against the committed nominal unit and
-    copies of its bundle edited the way a real mismatch unit differs."""
+    """The receiver parameter check against the committed nominal grid unit
+    and copies of it edited the way a real mismatch unit differs."""
 
-    nominal = campaign.SIM_DIR / "rx-se/corners/20261224-145156-648e9c5"
+    nominal = campaign.SIM_DIR / "rx-se/corners/20261226-102322-a44f251"
 
     def copy(self, root: Path, name: str, seed: int, mm_en: int) -> Path:
         bundle = root / name
-        shutil.copytree(self.nominal, bundle, ignore=shutil.ignore_patterns("units", "decks"))
         unit = bundle / "tt_25c_3.30v"
+        shutil.copytree(self.nominal / unit.name, unit)
+        shutil.copytree(self.nominal / "_batch/frozen", bundle / "_batch/frozen")
+        for name_ in (unit.name + ".spice", "usb2_fs_rx_se.spice"):
+            shutil.copyfile(self.nominal / name_, bundle / name_)
         deck = bundle / (unit.name + ".spice")
         text = deck.read_text()
         text = re.sub(r'^(\.lib "[^"]+" mos_\w+)$', r"\1_mismatch", text, flags=re.MULTILINE)

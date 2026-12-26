@@ -17,11 +17,17 @@ solve can land on. The same instance is then held in idle J for 2 µs and
 driven through resume K (2 µs), idle J (2.6 µs), reset SE0 (3.2 µs) and idle
 J (3.8 µs): the pads sit at the levels the bus gives them, J at 15/16.5 of
 VDD33 through the pull-up and the host pull-down, K at VDD33. A second
-instance on ramped rails carries the same bus bias for the power-up record:
-VDD rises at 10.1–10.5 µs, VDD33 at 10.6–11 µs, so 10.5–10.6 µs is VDD at its
-rail with VDD33 still at zero (the partial-rail condition). Both analyses use
-gear integration; the trapezoidal rule rings on the regenerative node at the
-resume edge.
+instance on ramped rails carries the same bus bias for the power-up record,
+in its own transient: VDD rises at 0.1–0.5 µs, VDD33 at 0.6–1.0 µs, so
+0.5–0.6 µs is VDD at its rail with VDD33 still at zero (the partial-rail
+condition), and the transient ends at 1.4 µs, before the first wake edge, so
+the wake instance sits in idle J throughout it and every wake edge is
+integrated once. Every analysis uses gear integration; the trapezoidal rule
+rings on the regenerative node at the resume edge. The wake transient caps
+its step at 2 ns and the power-up transient at 0.05 ns, inside the 0.02–0.3
+ns steps the wake transient's own error control takes through a first-stage
+flip; the power-up waveform is resampled at 1 ns. The reason is under
+[Timestep collapses](#timestep-collapses-73).
 
 ## Metrics
 
@@ -76,6 +82,56 @@ a population above 100 points keeps no waveforms.
 
 Replay: `python3 -m sg13g2.campaign run rx-se` from `sim/`. Records:
 `records/`.
+
+## Timestep collapses (#73)
+
+The deck before this change ran the power-up record as `tran 4n 11.4u 10u 4n`.
+That transient restarts at 0 s, so it integrated the wake edges a second time
+at a 4 ns cap and then crossed the ramped VDD33 of the second instance at
+33 mV per step. ngspice 47 stopped it with `Timestep too small; timestep =
+5e-21` on a first-stage node: at `ss_125c_3.30v` (1.6 ns after the SE0-to-J
+breakpoint, `xdut.xch_p.a`), at the opposing-rail `tt_125c_3.60v` (at the
+resume edge, `xdut.xch_p.a`) and at nominal seeds 10173, 10325 (wake edges,
+`xdut.xch_p.a` and `.st`) and 10244 (inside the VDD33 ramp, `xduts.xch_p.a`).
+It is a bench and simulator problem, not a receiver problem: every unit that
+completed is inside every limit, and the wake transient integrates the same
+edges in all 475 units of those records.
+
+What happens, from single-unit probes at `ss_125c_3.30v` on the local backend
+(ngspice 47p1, one thread):
+
+- After the breakpoint at 3.81 µs the step doubles: 0.4, 0.8, 1.6, then
+  3.2 ns. The 3.2 ns step starts at a 0.84 V pad with `xdut.xch_p.a` at
+  3.27 V, still in its pad-low state, and ends at 1.8 V, where the 2 ns
+  transient has `a` at 1.83 V and `st` at 0.16 V: mid-flip. The Newton
+  iteration does not converge there.
+- Every retry fails as well. ngspice cuts the step by eight for each
+  failure, so the first retry is 0.4 ns, a 0.12 V move of the pad from the
+  last accepted point, which converges trivially when it starts from that
+  point. It does not converge because ngspice 47 restarts the iteration from
+  the failed attempt's last iterate. The upstream fix, commit `8c9d6cb7a6` on
+  ngspice master (after 47), is titled "Upon a rejected time point resort to
+  the last accepted CKTrhs" and states that a device without a state-based
+  predictor "would poison every retry, down to 'timestep too small'". The
+  PSP models of this deck are loaded through OSDI, not built-in semiconductors.
+- `itl4=200` leaves the failure at the same time and node, so the iteration
+  limit is not the cause.
+- With the cap at 2 ns the same point completes: the error control takes
+  0.07–0.3 ns steps through the flip (`a` falls from 1.83 V to 0.23 V in
+  0.6 ns), and at FF / −40 °C it takes steps down to 0.02 ns.
+
+So a step at or below the flip's own time scale moves the solution a fraction
+of the flip per point, and a longer one that lands across the flip starts the
+iteration at a vanished equilibrium. The bench now integrates each wake edge
+once, in the wake transient, and gives the power-up record its own 1.4 µs
+transient with a 0.05 ns cap from its start: the second instance's first
+stage comes up from zero through the region where its trip points cross the
+pad level, so any seed can meet the same crossing there. Two unit-less shape
+sources carry that transient's rail schedule (the netlist's shapes rest at
+zero, so the second instance is unpowered in every other analysis), and the
+waveform is resampled at 1 ns. No limit, spec row or receiver device changed,
+and at `tt_25c_3.30v` the new deck's 68 measurements equal the earlier
+grid's.
 
 ## Recorded results
 
@@ -176,23 +232,79 @@ refused for the fleet's shared vCPU budget):
   all 56 violations. The worst rising trip is 0.03 V over its ceiling and
   the worst output is approximately 0.7 below its floor.
 
-**Binding-corner items: not recorded.** `resolve_bindings` accepts only a
-grid whose 45 points all completed, so the binding corner is not derived
-from this grid, and the `binding`, `one-draw`, `second-draw` and
-binding-corner `parameter-check` records were not taken. No corner was chosen
-by hand. They wait on #73 and a superseding grid record. Over the 44
-completed points the smallest RX-SE clearance is at SF / 125 °C / 3.6 V,
-where the selection would land on a complete grid unless the missing point
-is worse; that is an observation, not a binding corner.
+The four fleet records above are **superseded** by the next four, taken on
+the corrected power-up transient: each of their incomplete units stopped in
+that transient (#73), and their completed units' measurements are unchanged
+(at `tt_25c_3.30v` all 68 measurements of the new deck equal the earlier
+grid's).
+
+Recorded on the batch fleet on 2026-12-26 from `a44f251` (IHP-Open-PDK 0.3.0;
+ngspice 47 and klt 0.10.0 on an `m6i.4xlarge` Spot runner; the commands
+above with `--wait-for-capacity 600`):
+
+- [45-point grid, 20261226-102322-a44f251](records/20261226-102322-a44f251.md):
+  **pass**. All 45 points complete inside every RX-SE, wake, SE0 and current
+  limit. The rising trip voltage is 1.35–1.79 V and the falling trip voltage
+  1.15–1.65 V (both lowest at FS / −40 °C / 3.0 V and highest at SF / 125 °C /
+  3.6 V), hysteresis is 0.14–0.26 V, the output is a valid low at 0.8 V (at
+  most 2.1 × 10⁻⁵ of VDD) and a valid high at 2.0 V (at least 0.999994),
+  the wake-sequence edges reach `rx_dp` / `rx_dm` 0.38–2.06 ns after the pad
+  mid-swing, and both rails settled in idle J give (1, 0). The largest
+  receiver current is 92 nA on VDD33 and 64 nA on VDD (FF / 125 °C / 3.6 V)
+  against the 50 µA budget. The smallest clearance to an RX-SE limit is the
+  rising trip at SF / 125 °C / 3.6 V: 1.79 V, 0.21 V under the 2.0 V ceiling
+  (then SF / 25 °C / 3.6 V at 0.23 V and SF / −40 °C / 3.6 V at 0.25 V).
+  `ss_125c_3.30v`, the point the earlier grid lost, trips at 1.61 V rising
+  and 1.43 V falling and brings the return to J to `rx_dp` in 1.78 ns.
+- [Opposing rail extremes, 20261226-102323-a44f251](records/20261226-102323-a44f251.md):
+  (3.0 V, 1.32 V) and (3.6 V, 1.08 V) at every corner and temperature, 30
+  points listed separately from the grid: **pass**, 30 of 30. The rising
+  trip is 1.35–1.79 V and the falling trip 1.13–1.65 V, hysteresis
+  0.10–0.24 V, the outputs are valid at 0.8 V and 2.0 V, and the receiver
+  current is at most 92 nA on VDD33 and 64 nA on VDD. The least RX-SE
+  clearance is again the rising trip at SF / 125 °C / 3.6 V, 0.21 V under
+  the ceiling, and the lowest falling trip is 1.13 V at FS / −40 °C / 3.0 V,
+  0.33 V above the 0.8 V floor: no opposing-rail point has a smaller RX-SE
+  margin than the grid's least. `tt_125c_3.60v`, the point the earlier record
+  lost, completes with trips of 1.73 V and 1.59 V.
+- [Negative control, 20261226-102321-a44f251](records/20261226-102321-a44f251.md):
+  8 seeds 30001–30008 at TT / 25 °C / 3.3 V with `n_scale` 0.25: **fail**, as
+  required, 8 of 8 seeds complete. Rising trips above the 2.0 V ceiling span
+  2.01–2.03 V and occur on D+ at all eight seeds and on D− at six; at each
+  failing pad the output on the rising ramp at 2.0 V is 4.5 × 10⁻⁸ to
+  6.3 × 10⁻⁸ of VDD against the 0.7 floor. Those two limit groups account
+  for all 56 violations.
+- [Nominal population, 20261226-105000-a44f251](records/20261226-105000-a44f251.md):
+  400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V on the `mos_tt_mismatch`
+  and `res_typ_mismatch` sections: **pass**, 400 of 400 seeds complete inside
+  every limit. Rising trip 1.53–1.59 V, falling trip 1.35–1.41 V, hysteresis
+  0.16–0.20 V, D+ / D− trip offset at most 0.04 V, delays 0.38–1.53 ns and
+  receiver current at most 0.32 nA. Seeds 10173, 10244 and 10325, which
+  stopped the earlier deck, complete and pass (trips 1.55–1.57 V rising,
+  1.37–1.39 V falling).
+
+**Binding corner: SF / 125 °C / 3.6 V** (VDD 1.32 V), derived by
+`resolve_bindings` from the grid above over the RX-SE limits: the D− rising
+trip with the other pad low, 1.79 V against the 2.0 V ceiling, a relative
+margin of 0.105. The next two points are SF / 25 °C / 3.6 V (0.115) and
+SF / −40 °C / 3.6 V (0.125).
+
+- [Parameter check, 20261226-103618-a44f251](records/20261226-103618-a44f251.md)
+  with [its comparison](records/20261226-103618-a44f251.parameter-check.txt):
+  the `sf` corner's mismatch sections with mismatch disabled reproduce the
+  grid point's every compared metric, **pass**. The enabled draws
+  [20001](records/20261226-110254-a44f251.md) and
+  [20002](records/20261226-103619-a44f251.md) (both **pass**) move the
+  first-stage transfer curve by 1.535 V: seed 20001 lifts the D+ rising trip
+  to 1.81 V and seed 20002 the D− rising trip to 1.81 V, against 1.79 V for
+  both pads at the grid point.
 
 **Superseded: "not recorded, the fleet refused every launch".** On
 2026-12-24 every launch came back `batch_no_capacity` (0 vCPU in use against
 the 224 vCPU shared budget, launch reservations 32 h old, 2am#9936). The
-refusal recurred on 2026-12-26 before each run above was admitted. The
-RX-SE verdict no longer rests on the nominal point alone: it now has 44
-completed grid points, 29 completed opposing-rail points and 397 completed
-nominal seeds behind it, and it is **not passed**, because one grid point,
-one opposing-rail point and three seeds fail in the simulator (#73). The
-earlier trapezoidal-rule runs on one seed collapsed the timestep at the
-resume edge (`gear` carries the nominal unit), which is why the bench
-integrates with gear.
+refusal recurred on 2026-12-26 before each run above was admitted. The RX-SE
+verdict no longer rests on the nominal point alone: it has the 45 grid points
+and the 30 opposing-rail points behind it, and the earlier `error` records
+are superseded. The earlier trapezoidal-rule runs on one seed collapsed the
+timestep at the resume edge (`gear` carries the nominal unit), which is why
+the bench integrates with gear.
