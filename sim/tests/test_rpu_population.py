@@ -2,6 +2,7 @@
 held code, point set, same-draw check and seed verdict."""
 import csv
 import math
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -241,7 +242,12 @@ class FleetLossTests(unittest.TestCase):
 
 
 class FixtureTests(unittest.TestCase):
+    FRAGMENT = "tb_rpu_attach.spice"
+
     def test_graded_fixture_is_the_grid_fixture(self):
+        link = SIM_DIR / "rpu-mismatch" / "testbench" / self.FRAGMENT
+        self.assertTrue(link.is_symlink(), "the mismatch bench must share, not copy, the grid fixture")
+        self.assertEqual(os.readlink(link), f"../../rpu-attach/testbench/{self.FRAGMENT}")
         grid, mm = load(SIM_DIR / "rpu-attach"), load(SIM_DIR / "rpu-mismatch")
         self.assertEqual(grid.captured_netlist(), mm.captured_netlist())
         self.assertEqual(mm.params, grid.params)
