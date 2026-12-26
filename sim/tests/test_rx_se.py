@@ -621,6 +621,26 @@ class RxParameterCheckTests(unittest.TestCase):
                 with self.subTest(edit=edit), self.assertRaises(SystemExit):
                     self.check(pvt, unit)
 
+    def test_analysis_commands_come_from_the_verified_decks(self):
+        """The command comparison reopens neither deck, and still refuses a changed command."""
+        pvt = self.nominal / "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            disabled = self.disabled_copy(tmp, "commands")
+            decks = {pvt.parent / (pvt.name + ".spice"), disabled.parent / (disabled.name + ".spice")}
+            opened = []
+            open_ = Path.open
+
+            def counting_open(path, *args, **kwargs):
+                if path in decks:
+                    opened.append(path)
+                return open_(path, *args, **kwargs)
+
+            with patch.object(Path, "open", counting_open), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(rx_parameter_check.main([str(pvt), str(disabled)]), 0)
+            self.assertCountEqual(opened, decks)
+            self.edit_deck(disabled, "tran 20n 500n 0 20n", "tran 20n 500n 0 10n")
+            self.refusal(pvt, disabled, "analysis commands differ from the PVT unit")
+
     def test_draws_must_differ_in_seed_and_in_transfer_curve(self):
         pvt = self.nominal / "tt_25c_3.30v"
         with TemporaryDirectory() as tmp:
