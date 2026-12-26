@@ -110,15 +110,85 @@ on IHP-Open-PDK 0.3.0 and ngspice 47.
   decks they ran used 0.02 V, 500 ns and 10.1–11 µs. Their electrical results
   stand.
 
-**Not recorded: the fleet refused every launch.** The 45-point grid, the
-opposing-rail extremes and the 400-seed populations were submitted repeatedly
-on 2026-12-24 between 14:10 and 15:57 UTC with `--wait-for-capacity 600` and
-every attempt came back `batch_no_capacity`: the fleet reported 0 vCPU in
-use against its 224 vCPU shared budget with 10–14 launch reservations holding
-320–576 vCPU, the oldest 32 h old (2am#9936). Per the host rule no grid was
-run locally. The replay commands above produce those records once the fleet
-admits jobs; until then the row RX-SE verdict rests on the nominal point
-alone and the binding corner, the negative control and the grid's corner
-spread are open. The earlier trapezoidal-rule runs on one seed collapsed the
-timestep at the resume edge (`gear` fixes it), which is why the bench
+Recorded on the batch fleet on 2026-12-26 (IHP-Open-PDK 0.3.0; ngspice 47 and
+klt 0.10.0 on an `m6i.4xlarge` Spot runner; submitted from `65b451c` with the
+commands above and `--wait-for-capacity 600`, after several launches were
+refused for the fleet's shared vCPU budget):
+
+- [45-point grid, 20261226-070932-65b451c](records/20261226-070932-65b451c.md):
+  **error**. All 45 points ran; 44 complete inside every RX-SE, wake, SE0 and
+  current limit, and `ss_125c_3.30v` does not complete. Over the 44 completed
+  points the rising trip voltage is 1.35–1.79 V and the falling trip voltage
+  1.15–1.65 V (both lowest at FS / −40 °C / 3.0 V and highest at SF / 125 °C /
+  3.6 V), hysteresis is 0.14–0.26 V, the output is a valid low at 0.8 V (at
+  most 2.1 × 10⁻⁵ of VDD) and a valid high at 2.0 V (at least 0.999994),
+  the wake-sequence edges reach `rx_dp` / `rx_dm` 0.38–2.06 ns after the pad
+  mid-swing, and both rails settled in idle J give (1, 0). The largest
+  receiver current is 92 nA on VDD33 and 64 nA on VDD (FF / 125 °C / 3.6 V)
+  against the 50 µA budget. The smallest clearance to an RX-SE limit is the
+  rising trip at SF / 125 °C / 3.6 V: 1.79 V, 0.21 V under the 2.0 V ceiling
+  (then SF / 25 °C / 3.6 V at 0.23 V and SF / −40 °C / 3.6 V at 0.25 V). No
+  limit group fails at a completed point.
+- `ss_125c_3.30v`, the incomplete grid point: ngspice stops the wake
+  transient with `Timestep too small; time = 3.8128e-06 ... trouble with node
+  "xdut.xch_p.a"`, exits 1, and the power-up analysis never runs. The
+  extractor needs `seq.txt`, so none of the point's 68 measurements is
+  derived and the point fails as a missing measurement. It reproduces on this
+  host with the same message and time
+  (`python3 -m sg13g2.campaign run rx-se --backend local --no-write --corners ss --temps 125 --supplies 3.3`),
+  so it is the deck at this operating point, not the fleet. SS / 125 °C at
+  3.0 V and 3.6 V complete. Tracked in #73.
+- [Opposing rail extremes, 20261226-075741-65b451c](records/20261226-075741-65b451c.md):
+  30 points, (3.0 V, 1.32 V) and (3.6 V, 1.08 V) at every corner and
+  temperature, listed separately from the grid: **error**. 29 complete inside
+  every limit and `tt_125c_3.60v` does not complete: the same `Timestep too
+  small` collapse on `xdut.xch_p.a`, here at 2.0039 µs, the resume edge; it
+  reproduces on this host with the same message and time
+  (`--corners tt --temps 125 --supplies 3.6 --lv-rail 1.08`, `--no-write`).
+  Tracked in #73. Over the 29 completed points the rising trip is 1.35–1.79 V
+  and the falling trip 1.13–1.65 V, hysteresis 0.10–0.24 V, the outputs are
+  valid at 0.8 V and 2.0 V, and the receiver current is at most 92 nA on
+  VDD33 and 64 nA on VDD. The least RX-SE clearance is again the rising trip
+  at SF / 125 °C / 3.6 V, 0.21 V under the ceiling, and the lowest falling
+  trip is 1.13 V at FS / −40 °C / 3.0 V, 0.33 V above the 0.8 V floor: no
+  opposing-rail point has a smaller RX-SE margin than the grid's least.
+- [Nominal population, 20261226-072227-65b451c](records/20261226-072227-65b451c.md):
+  400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V on the `mos_tt_mismatch`
+  and `res_typ_mismatch` sections: **error**. 397 seeds complete inside every
+  limit and 3 fail in the simulator, so the 400/400 gate is not met. Rising
+  trip 1.53–1.59 V, falling trip 1.35–1.41 V, hysteresis 0.16–0.20 V, D+ / D−
+  trip offset at most 0.04 V, delays 0.38–1.53 ns, receiver current at most
+  0.32 nA. The three seeds stop with `Timestep too small` on the receiver's
+  regenerative nodes: 10173 at 3.2050 µs on `xdut.xch_p.a`, 10244 at
+  10.706 µs on `xduts.xch_p.a` after a failed dynamic gmin step at the
+  operating point, and 10325 at 2.6049 µs on `xdut.xch_p.st`; each deck
+  differs from its passing neighbours only in the seed. Tracked in #73.
+- [Negative control, 20261226-074443-65b451c](records/20261226-074443-65b451c.md):
+  8 seeds 30001–30008 at TT / 25 °C / 3.3 V with `n_scale` 0.25: **fail**, as
+  required. The rising trip voltage is 2.01–2.03 V against the 2.0 V ceiling
+  (D+ at 8 of 8 seeds, D− at 6 of 8) and at those seeds the output at a
+  2.0 V pad on the rising ramp is low, 4.5 × 10⁻⁸ to 6.3 × 10⁻⁸ of VDD
+  against the 0.7 floor. 56 violations in those two limit groups, the rising
+  trip 0.03 V over its ceiling and the output level 0.7 under its floor at
+  the worst seed; no other limit fails.
+
+**Binding-corner items: not recorded.** `resolve_bindings` accepts only a
+grid whose 45 points all completed, so the binding corner is not derived
+from this grid, and the `binding`, `one-draw`, `second-draw` and
+binding-corner `parameter-check` records were not taken. No corner was chosen
+by hand. They wait on #73 and a superseding grid record. Over the 44
+completed points the smallest RX-SE clearance is at SF / 125 °C / 3.6 V,
+where the selection would land on a complete grid unless the missing point
+is worse; that is an observation, not a binding corner.
+
+**Superseded: "not recorded, the fleet refused every launch".** On
+2026-12-24 every launch came back `batch_no_capacity` (0 vCPU in use against
+the 224 vCPU shared budget, launch reservations 32 h old, 2am#9936). The
+refusal recurred on 2026-12-26 before each run above was admitted. The
+RX-SE verdict no longer rests on the nominal point alone: it now has 44
+completed grid points, 29 completed opposing-rail points and 397 completed
+nominal seeds behind it, and it is **not passed**, because one grid point,
+one opposing-rail point and three seeds fail in the simulator (#73). The
+earlier trapezoidal-rule runs on one seed collapsed the timestep at the
+resume edge (`gear` carries the nominal unit), which is why the bench
 integrates with gear.
