@@ -3,6 +3,7 @@ import math
 import re
 import sys
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import CORNERS, PvtPoint
 from harness.runner import PointResult
+from harness.testbench import _logical_lines
 from sg13g2 import campaign, rpu
 from sg13g2.benches import RPU_T_EN_NS, evaluate, extract_rpu_attach, extract_rpu_cal
 from sg13g2.corners import register_corners
-from sg13g2.extract import MeasurementError
+from sg13g2.extract import MeasurementError, value_at
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 
@@ -397,32 +399,60 @@ class CalibrationBenchTests(unittest.TestCase):
 class TrimDecodeTests(unittest.TestCase):
     """The bench's code decode, and the setting it is checked against."""
 
-    def test_table_is_the_bit_at_every_code_and_flat_there(self):
-        for bit in range(5):
-            table = rpu.trim_bit_table(bit)
-            self.assertEqual((table[0][0], table[-1][0]), (0, 31))
-            self.assertTrue(all(a[0] < b[0] for a, b in zip(table, table[1:])), "codes rise")
-            for code in range(32):
-                self.assertEqual(rpu.table_value(table, code), (code >> bit) & 1)
-                # ngspice settles the code node a hair under its value: the bit
-                # must still read right, where floor() read one code low.
-                self.assertAlmostEqual(rpu.table_value(table, code - 1.6e-11), (code >> bit) & 1, delta=1e-10)
-            self.assertEqual(rpu.table_value(table, -5.0), 0)
-            self.assertEqual(rpu.table_value(table, 40.0), (31 >> bit) & 1)
+    def test_fixture_tables_decode_every_trim_code(self):
+        for name in ("rpu-attach", "rpu-cal"):
+            with self.subTest(bench=name):
+                fixture = campaign.load(SIM_DIR / name).include_path.read_text()
+                sources = [
+                    card.lower().split(maxsplit=3)
+                    for _, card in _logical_lines(fixture)
+                    if re.match(r"bt\d+\b", card, re.IGNORECASE)
+                ]
+                self.assertCountEqual(
+                    [source[0] for source in sources], [f"bt{bit}" for bit in range(5)]
+                )
+                for source, node, ground, expression in sources:
+                    bit = int(source[2:])
+                    with self.subTest(bit=bit):
+                        self.assertEqual((node, ground), (f"t{bit}", "0"))
+                        self.check_decode(expression, bit)
 
-    def test_benches_decode_with_the_table_and_write_the_gate_drives(self):
+    def check_decode(self, expression, bit):
+        match = re.fullmatch(
+            r"v\s*=\s*\{\s*vdd_lv\s*\*\s*pwl\s*\(\s*"
+            r"v\s*\(\s*code\s*\)\s*,([^()]+)\)\s*\}",
+            expression.strip(),
+        )
+        self.assertIsNotNone(match, expression)
+        values = [float(token) for token in match[1].split(",")]
+        codes, levels = values[::2], values[1::2]
+        self.assertEqual(len(codes), len(levels), "each PWL breakpoint needs a level")
+        self.assertEqual((codes[0], codes[-1]), (0, 31))
+        self.assertTrue(
+            all(a < b for a, b in pairwise(codes)), "breakpoints must increase"
+        )
+
+        def decoded(code):
+            # ngspice holds the first and last PWL levels outside the table.
+            return value_at(codes, levels, min(max(code, codes[0]), codes[-1]))
+
+        self.assertEqual(decoded(-5), 0)
+        self.assertEqual(decoded(40), 1)
+        for code in range(32):
+            with self.subTest(code=code):
+                expected = (code >> bit) & 1
+                self.assertEqual(decoded(code), expected)
+                # The operating point can settle just below the integer.
+                self.assertAlmostEqual(decoded(code - 1.6e-11), expected, delta=1e-10)
+
+    def test_benches_write_the_gate_drives(self):
         written = {"rpu-attach": ("wrdata on.txt v(dp) v(vdd33) v(code) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2) i(V33) i(VDDLV)",),
                    "rpu-cal": ("wrdata cal.txt v(code) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
                                "wrdata ext0.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)",
                                "wrdata ext31.txt v(dp) v(vdd33) vgs4 vgs3 vgs2 vgs1 vgs0 i(VSENSE2)")}
         for name, lines in written.items():
             analyses = campaign.load(SIM_DIR / name).analyses
-            fragment = (SIM_DIR / name / "testbench" / f"tb_{name.replace('-', '_')}.spice").read_text()
-            cards = "\n".join(line for line in fragment.splitlines() if not line.startswith("*"))
             with self.subTest(bench=name):
-                for bit in range(5):
-                    self.assertIn(f"Bt{bit} t{bit} 0 V={{{rpu.trim_bit_expression(bit)}}}\n", cards)
-                self.assertNotIn("floor(", cards, "a step decode of a solved node reads one code low")
                 for line in lines:
                     self.assertIn(line, analyses)
                     index = analyses.index(line)
