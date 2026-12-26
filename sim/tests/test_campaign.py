@@ -223,6 +223,57 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(digest, unit["key"]["includes"][dut.name])
             self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
 
+    def test_metrics_csv_takes_its_columns_from_the_frozen_manifest(self):
+        """A report-only measurement declared when the run froze the bench
+        survives in ``metrics.csv`` after the live manifest drops it while the
+        decks run; one point exports a CSV only as a large population does."""
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment = root / "tx-line-drive"
+            shutil.copytree(source / "testbench", experiment / "testbench")
+            manifest_path = experiment / "testbench" / "tb.json"
+            manifest = json.loads(manifest_path.read_text())
+            self.assertIn("i33_drive_ma", manifest["measure"])
+            variant = root / "ihp-sg13g2"
+            library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                shutil.copytree(nominal / cid, outdir / cid)
+                shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                del manifest["measure"]["i33_drive_ma"]
+                manifest_path.write_text(json.dumps(manifest))
+                return {"units": [{"id": cid, "status": "pass"}]}
+
+            with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                 patch.object(campaign, "SIM_DIR", root), \
+                 patch.object(campaign, "MAX_INLINE_POINTS", 0), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", side_effect=submit), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+                self.assertEqual(campaign.run(
+                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point"), 0, errors.getvalue())
+
+            self.assertNotIn("i33_drive_ma", json.loads(manifest_path.read_text())["measure"])
+            record, = (experiment / "records").glob("*.md")
+            bundle = experiment / "corners" / record.stem
+            frozen = json.loads((bundle / "_batch/frozen/tb.json").read_text())
+            self.assertIn("i33_drive_ma", frozen["measure"])
+            with (bundle / "metrics.csv").open(newline="") as handle:
+                reader = csv.DictReader(handle)
+                self.assertEqual(reader.fieldnames, [
+                    "corner_id", "status", "verdict", *LINE_DRIVE_LIMITS,
+                    *(name for name in frozen["measure"] if name not in LINE_DRIVE_LIMITS)])
+                row, = reader
+            self.assertEqual((row["corner_id"], row["status"], row["verdict"]), (cid, "ok", "pass"))
+            self.assertEqual(float(row["i33_drive_ma"]), 28.28317599)
+
     def test_record_states_the_resistor_model_of_the_installed_pdk(self):
         source = campaign.SIM_DIR / "tx-line-drive"
         nominal = source / "corners/20261220-044840-6df87bb"
@@ -349,7 +400,7 @@ class CampaignTests(unittest.TestCase):
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
             (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
-            campaign.export_metrics(bundle, tb.experiment, reversed(results))
+            campaign.export_metrics(bundle, tb, reversed(results))
             populations = [{"binding": group} for group in groups]
             campaign.resolve_bindings(populations, bundle)
             for population, point in zip(populations, points):
@@ -359,7 +410,7 @@ class CampaignTests(unittest.TestCase):
 
             # A simulator can emit measurements before it exits with an error.
             results[0].status = "failed"
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual([r["corner_id"] for r in rows], [p.corner_id for p in points])
@@ -388,7 +439,7 @@ class CampaignTests(unittest.TestCase):
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
             (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 self.assertTrue(all(row["verdict"] == "pass" for row in csv.DictReader(handle)))
             populations = [{"binding": group} for group in groups]
@@ -401,7 +452,7 @@ class CampaignTests(unittest.TestCase):
             # and must bind ahead of an electrically passing corner.
             results[2].measurements["reversal_frac_max"] = 0.001
             results[3].measurements["iv_hi_p_excess"] = 0.001
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(rows[2]["verdict"], "fail")
@@ -484,7 +535,7 @@ class ReceiverCampaignTests(unittest.TestCase):
             bundle.mkdir()
             freeze(tb, bundle / "_batch/frozen")
             (bundle / dut_path(load(campaign.SIM_DIR / "rx-diff")).name).write_bytes(dut_path(load(campaign.SIM_DIR / "rx-diff")).read_bytes())
-            campaign.export_metrics(bundle, "rx-diff", reversed(results))
+            campaign.export_metrics(bundle, tb, reversed(results))
             population = [{"binding": "RX-DIFF"}]
             campaign.resolve_bindings(population, bundle, "rx-diff")
             self.assertEqual((population[0]["corner"], population[0]["temp_c"], population[0]["vdd33"]),

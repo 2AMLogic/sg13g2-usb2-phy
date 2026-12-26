@@ -497,7 +497,7 @@ quit
             from harness.testbench import freeze
             freeze(tb, bundle / "_batch/frozen")
             shutil.copyfile(dut_path(tb), bundle / dut_path(tb).name)
-            campaign.export_metrics(bundle, tb.experiment, results)
+            campaign.export_metrics(bundle, tb, results)
             populations = [{"binding": "RX-SE"}]
             campaign.resolve_bindings(populations, bundle, "rx-se")
             self.assertEqual((populations[0]["corner"], populations[0]["temp_c"], populations[0]["vdd33"]),

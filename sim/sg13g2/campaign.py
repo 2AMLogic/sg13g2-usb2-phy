@@ -308,13 +308,15 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
     return results
 
 
-def export_metrics(bundle: Path, experiment: str, results) -> Path:
+def export_metrics(bundle: Path, tb, results) -> Path:
     """Write every point's metrics to ``metrics.csv`` beside the record's
     bundle, so a large population's per-trial values survive without its
-    waveforms."""
-    from sg13g2.benches import LIMITS
+    waveforms.
 
-    tb = load(SIM_DIR / experiment)
+    The columns come from ``tb``, the testbench the run froze: a manifest
+    edited while its decks ran cannot drop or add one here.
+    """
+    experiment = tb.experiment
     # The graded metrics first, then every other measurement of the bench:
     # a report-only value (leakage, stress, capacitance) must survive here
     # too when the bundle drops its per-point files.
@@ -514,7 +516,7 @@ def execute(
     if bundle is not None and bundle_hook is not None:
         bundle_hook(bundle, results)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
-        export_metrics(bundle, tb.experiment, results)
+        export_metrics(bundle, tb, results)
     if record_id is None:
         return report_disposable(tb, points, results), None, results
 
