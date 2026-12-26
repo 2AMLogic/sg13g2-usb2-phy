@@ -107,7 +107,6 @@ def unit_setup(unit: Path, role: str) -> dict:
         i = controls.index(f"setseed {seeds[0]}")
         if controls[i + 1:i + 2] != ["reset"]:
             raise ValueError(f"{unit}: missing reset after setseed")
-        del controls[i:i + 2]
     return {
         "experiment": manifest["name"], "unit": unit, "dut": dut_name, "fixture": fixture_name,
         "fixture_lines": spice_lines(fixture_bytes.decode()), "hashes": hashes,
@@ -116,6 +115,7 @@ def unit_setup(unit: Path, role: str) -> dict:
         "seed": int(seeds[0]) if seeds else None, "mm_en": int(mm_en),
         "sections": [section.removesuffix("_mismatch") for _, section in _LIB.findall(deck)],
         "limits": list(manifest["checks"]),
+        "commands": [line for line in controls if not line.startswith(("setseed ", "reset"))],
     }
 
 
@@ -127,10 +127,7 @@ def validate_inputs(pvt: Path, check: Path) -> tuple[dict, dict, dict]:
     differences = [name for name in shared if disabled[name] != reference[name]]
     if differences:
         raise ValueError(f"{check}: {', '.join(differences)} differ from the PVT unit")
-    controls = [line for line in spice_lines((check.parent / (check.name + ".spice")).read_text())
-                if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]
-    if controls != [line for line in spice_lines((pvt.parent / (pvt.name + ".spice")).read_text())
-                    if not line.startswith((".lib ", ".param ", ".include ", "setseed ", "reset"))]:
+    if disabled["commands"] != reference["commands"]:
         raise ValueError(f"{check}: analysis commands differ from the PVT unit")
     return reference, disabled, EXTRACTORS[reference["experiment"]]
 
