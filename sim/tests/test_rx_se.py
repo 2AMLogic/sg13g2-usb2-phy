@@ -36,6 +36,7 @@ from sg13g2.benches import (
     RX_SE_OUTPUTS,
     SEQ_FINAL_NS,
     SEQ_PARTIAL_NS,
+    SEQ_WINDOWS_BY_STOP_NS,
     TERMINALS,
     WAKE_STATES,
     evaluate,
@@ -76,6 +77,7 @@ def schmitt(pad, rising: float, falling: float, low: float, high: float, ramp: s
 def write_rx_se_unit(
     unit: Path, *, rise=1.55, fall=1.37, vdd=1.2, vdd33=3.3, se0=(0.0, 0.0), wake=None,
     idle_current=1e-10, partial=None, final=(None, None), missing=None,
+    stop_ns=SEQ_FINAL_NS[1], partial_rail33=0.0,
 ):
     unit.mkdir(parents=True, exist_ok=True)
     low, high = 0.0, vdd
@@ -120,13 +122,16 @@ def write_rx_se_unit(
                         rxm[index] = value
     wrdata(unit / "wake.txt", [[time * 1e-9 for time in t], padp, padm, rxp, rxm, [vdd] * len(t), [vdd33] * len(t),
                                [idle_current] * len(t), [idle_current] * len(t), [2e-4] * len(t)])
-    ts = [SEQ_FINAL_NS[1] - 4.0 * index for index in range(int((SEQ_FINAL_NS[1] - SEQ_PARTIAL_NS[0]) / 4) + 1)]
+    partial_ns, final_ns = SEQ_WINDOWS_BY_STOP_NS[stop_ns]
+    ts = [final_ns[1] - 4.0 * index for index in range(int((final_ns[1] - partial_ns[0]) / 4) + 1)]
     ts = ts[::-1]
-    rail33 = [vdd33 if time >= 11000 else 0.0 for time in ts]
+    rail33 = [vdd33 if time > partial_ns[1] else partial_rail33 for time in ts]
     partial_level = vdd if partial is None else partial
-    rp = [partial_level if time <= SEQ_PARTIAL_NS[1] else (high if final[0] is None else final[0]) for time in ts]
-    rm = [partial_level if time <= SEQ_PARTIAL_NS[1] else (low if final[1] is None else final[1]) for time in ts]
+    rp = [partial_level if time <= partial_ns[1] else (high if final[0] is None else final[0]) for time in ts]
+    rm = [partial_level if time <= partial_ns[1] else (low if final[1] is None else final[1]) for time in ts]
     wrdata(unit / "seq.txt", [[time * 1e-9 for time in ts], rail33, [vdd] * len(ts), [0.0] * len(ts), [0.0] * len(ts), rp, rm, [0.0] * len(ts), [0.0] * len(ts)])
+    tran = "tran 4n 11.4u 10u 4n" if stop_ns == 11400.0 else "tran 1n 1.4u 0 0.05n\n  linearize v(vdd33s)"
+    (unit / f"{unit.name}.spice").write_text(f"  {tran}\n  wrdata seq.txt v(vdd33s)\n")
     return unit
 
 
@@ -227,6 +232,30 @@ class RxSeExtractorTests(unittest.TestCase):
                 metrics = extract_rx_se(write_rx_se_unit(Path(tmp), **options))
                 self.assertEqual(failures(metrics), expected)
 
+    def test_each_recorded_schedule_selects_its_own_windows(self):
+        for stop_ns in SEQ_WINDOWS_BY_STOP_NS:
+            with self.subTest(stop_ns=stop_ns), TemporaryDirectory() as tmp:
+                metrics = extract_rx_se(write_rx_se_unit(Path(tmp), stop_ns=stop_ns))
+                self.assertEqual(failures(metrics), set())
+                self.assertEqual((metrics["seq_partial_p_min_frac"], metrics["seq_p_final_frac"]), (1.0, 1.0))
+
+    def test_retained_unit_of_the_earlier_schedule_still_replays(self):
+        unit = campaign.SIM_DIR / "rx-se/corners/20261224-162205-9059168/tt_25c_3.30v"
+        self.assertEqual(failures(extract_rx_se(unit)), set())
+
+    def test_partial_rail_window_with_vdd33_up_is_an_error(self):
+        with TemporaryDirectory() as tmp:
+            unit = write_rx_se_unit(Path(tmp), partial_rail33=0.29)
+            with self.assertRaisesRegex(MeasurementError, "does not hold VDD33 at zero"):
+                extract_rx_se(unit)
+
+    def test_unit_without_a_known_recorded_schedule_is_an_error(self):
+        with TemporaryDirectory() as tmp:
+            unit = write_rx_se_unit(Path(tmp))
+            (unit / f"{unit.name}.spice").write_text("  tran 1n 2u\n  wrdata seq.txt v(vdd33s)\n")
+            with self.assertRaisesRegex(MeasurementError, "known power-up schedule"):
+                extract_rx_se(unit)
+
     def test_missing_power_up_trace_with_complete_wake_trace(self):
         with TemporaryDirectory() as tmp:
             unit = write_rx_se_unit(Path(tmp))
@@ -241,8 +270,8 @@ class RxSeExtractorTests(unittest.TestCase):
             unit = write_rx_se_unit(Path(tmp))
             seq = unit / "seq.txt"
             rows = seq.read_text().splitlines(keepends=True)
-            seq.write_text("".join(row for row in rows if float(row.split()[0]) <= 10.706e-6))
-            with self.assertRaisesRegex(MeasurementError, "no settled samples between 11300 and 11400 ns"):
+            seq.write_text("".join(row for row in rows if float(row.split()[0]) <= 0.706e-6))
+            with self.assertRaisesRegex(MeasurementError, "no settled samples between 1300 and 1400 ns"):
                 extract_rx_se(unit)
 
     def test_a_failed_measurement_fails_the_record(self):
@@ -310,6 +339,46 @@ class ReceiverCampaignTests(unittest.TestCase):
         tx = load(campaign.SIM_DIR / "tx-line-drive")
         self.assertEqual(dut_path(tx).name, "usb2_fs_tx.spice")
         self.assertEqual(scale_param(tx), "rser_scale")
+
+    def check_power_up_schedule(self, analyses):
+        def ns(value: str) -> float:
+            scale = {"n": 1.0, "u": 1e3}
+            return float(value[:-1]) * scale[value[-1]] if value[-1] in scale else float(value)
+
+        wake = analyses.index("tran 2n 4400n 0 2n")
+        tran = next(a for a in analyses[wake + 1:] if a.startswith("tran "))
+        shapes = [a for a in analyses[wake:] if a.startswith("alter @VSH")]
+        _, step, stop, _start, tmax = tran.split()
+        self.assertLess(analyses.index(shapes[0]), analyses.index(tran))
+        self.assertLess(ns(stop), WAKE_STATES[0][0])
+        self.assertLessEqual(ns(tmax), 0.05)
+        self.assertLessEqual(ns(step), SEQ_PARTIAL_NS[1] - SEQ_PARTIAL_NS[0])
+        schedule = {name: ([ns(v) for v in points.split()[0::2]], [float(v) for v in points.split()[1::2]])
+                    for name, points in (re.fullmatch(r"alter @(VSH\w+)\[pwl\] = \[ ([\d.nu ]+) \]", a).groups() for a in shapes)}
+        self.assertEqual(set(schedule), {"VSHLV", "VSH33"})
+        for times, levels in schedule.values():
+            self.assertEqual(levels, [0.0, 0.0, 1.0, 1.0])
+            self.assertEqual(times[-1], ns(stop))
+        # Each shape is (0, ramp start, ramp end, stop).
+        vdd_end = schedule["VSHLV"][0][2]
+        vdd33_start, vdd33_end = schedule["VSH33"][0][1:3]
+        self.assertLessEqual(vdd_end, SEQ_PARTIAL_NS[0])
+        self.assertLessEqual(SEQ_PARTIAL_NS[1], vdd33_start)
+        self.assertLess(vdd33_end, SEQ_FINAL_NS[0])
+        self.assertLessEqual(SEQ_FINAL_NS[1], ns(stop))
+
+    def test_power_up_transient_ends_before_the_wake_edges_and_steps_finely(self):
+        """#73: no wake edge is integrated twice and a first-stage flip through the VDD33 ramp is stepped at 0.05 ns."""
+        tb = load(campaign.SIM_DIR / "rx-se")
+        self.check_power_up_schedule(tb.analyses)
+        # The VDD33 ramp may not start inside the partial-rail window, even
+        # though it still ends after it.
+        overlapping = [a.replace("600n 0", "540n 0") if a.startswith("alter @VSH33") else a for a in tb.analyses]
+        self.assertNotEqual(overlapping, list(tb.analyses))
+        with self.assertRaises(AssertionError):
+            self.check_power_up_schedule(overlapping)
+        for shape in ("VSHLV shlv 0 PWL(0 0 1 0)", "VSH33 sh33 0 PWL(0 0 1 0)"):
+            self.assertIn(shape, tb.include_path.read_text())
 
     def test_receiver_decks_define_only_their_parameters_and_take_an_lv_override(self):
         tb = load(campaign.SIM_DIR / "rx-se")
@@ -399,15 +468,18 @@ class ReceiverCampaignTests(unittest.TestCase):
 
 
 class RxParameterCheckTests(unittest.TestCase):
-    """The receiver parameter check against the committed nominal unit and
-    copies of its bundle edited the way a real mismatch unit differs."""
+    """The receiver parameter check against the committed nominal grid unit
+    and copies of it edited the way a real mismatch unit differs."""
 
-    nominal = campaign.SIM_DIR / "rx-se/corners/20261224-145156-648e9c5"
+    nominal = campaign.SIM_DIR / "rx-se/corners/20261226-102322-a44f251"
 
     def copy(self, root: Path, name: str, seed: int, mm_en: int) -> Path:
         bundle = root / name
-        shutil.copytree(self.nominal, bundle, ignore=shutil.ignore_patterns("units", "decks"))
         unit = bundle / "tt_25c_3.30v"
+        shutil.copytree(self.nominal / unit.name, unit)
+        shutil.copytree(self.nominal / "_batch/frozen", bundle / "_batch/frozen")
+        for name_ in (unit.name + ".spice", "usb2_fs_rx_se.spice"):
+            shutil.copyfile(self.nominal / name_, bundle / name_)
         deck = bundle / (unit.name + ".spice")
         text = deck.read_text()
         text = re.sub(r'^(\.lib "[^"]+" mos_\w+)$', r"\1_mismatch", text, flags=re.MULTILINE)

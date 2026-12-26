@@ -12,8 +12,10 @@
 *
 * XDUTS is a second instance on ramped rails with the bus bias of an
 * attached device, for the power-up and partial-rail record: VDD rises
-* first (10.1 to 10.5 us), so 10.5 to 10.6 us is VDD at its rail with VDD33
-* still at zero, and VDD33 follows from 10.6 to 11 us.
+* first (0.1 to 0.5 us), so 0.5 to 0.6 us is VDD at its rail with VDD33
+* still at zero, and VDD33 follows from 0.6 to 1.0 us. That transient ends at
+* 1.4 us, before the first wake edge at 2 us, so the wake instance sits in
+* idle J throughout it and no wake edge is integrated a second time.
 *
 * Rails reach each DUT through 0 V sense sources: i(VS33) and i(VSLV) carry
 * the receiver's own current, i(VSPU) the external D+ pull-up branch.
@@ -43,10 +45,14 @@ Edm padm_d 0 vdd33 0 0
 Vdp padp padp_d PWL(0 0 2000n 0 2010n {-g_j*vdd_val} 2600n {-g_j*vdd_val} 2610n 0 3200n 0 3210n {-g_j*vdd_val} 3810n {-g_j*vdd_val} 3820n 0 4400n 0)
 Vdm padm padm_d PWL(0 0 2000n 0 2010n {vdd_val} 2600n {vdd_val} 2610n 0 4400n 0)
 
-* XDUTS stays unpowered until 10 us, beyond every conditioning and wake
-* window, so its power-up is simulated only by the power-up transient.
-V33RS v33rs 0 PWL(0 0 10.6u 0 11u {vdd_val} 11.4u {vdd_val})
-VDDRS vddrs 0 PWL(0 0 10.1u 0 10.5u {vdd_lv} 11.4u {vdd_lv})
+* XDUTS rails: a unit-less PWL shape times the rail value, so the power-up
+* transient alone installs the schedule (two alter lines, no parameter
+* expression) while every ramp, conditioning and wake analysis finds both
+* shapes at zero and XDUTS unpowered.
+VSHLV shlv 0 PWL(0 0 1 0)
+VSH33 sh33 0 PWL(0 0 1 0)
+ELVRS vddrs 0 shlv 0 {vdd_lv}
+E33RS v33rs 0 sh33 0 {vdd_val}
 VSPUS vdd33s v33rs 0
 VSLVS vdds   vddrs 0
 XDUTS padps padms rxps rxms vdd33s vdds 0 usb2_fs_rx_se
