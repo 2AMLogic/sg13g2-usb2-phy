@@ -14,6 +14,7 @@ single-ended receivers (``design/usb2_fs_rx_se.spice``).
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 from sg13g2.rx import RX_DELAY_METRICS, RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
@@ -354,6 +355,19 @@ LINE_STATE_LEVELS: dict[str, tuple[int, int]] = {"j": (1, 0), "k": (0, 1), "se0"
 #: of the manifest, not by the netlist.
 SEQ_PARTIAL_NS = (520.0, 580.0)
 SEQ_FINAL_NS = (1300.0, 1400.0)
+#: (partial, final) windows by the stop time (ns) of the recorded transient
+#: that wrote ``seq.txt``, so retained units of either schedule still replay.
+#: 11400 ns is the schedule before #73: VDD 10.1-10.5 us, VDD33 10.6-11 us.
+SEQ_WINDOWS_BY_STOP_NS: dict[float, tuple[tuple[float, float], tuple[float, float]]] = {
+    1400.0: (SEQ_PARTIAL_NS, SEQ_FINAL_NS),
+    11400.0: ((10520.0, 10580.0), (11300.0, 11400.0)),
+}
+#: Largest departure (V) from "VDD33 at zero, VDD at its rail" accepted
+#: anywhere in the partial-rail window.
+SEQ_RAIL_TOLERANCE_V = 1e-3
+_SEQ_TRAN = re.compile(
+    r"^[ \t]*tran \S+ ([\d.]+)([nu])\b.*\n(?:[ \t]*linearize .*\n)?[ \t]*wrdata seq\.txt\b", re.MULTILINE
+)
 RX_LOW_LIMIT = 0.8
 RX_HIGH_LIMIT = 2.0
 #: Valid translated output as a fraction of VDD (spec, "Electrical targets").
@@ -404,6 +418,18 @@ def _ramp(unit_dir: Path, pad: str, other: str, ramp: str):
     return pad_v, (rxp if pad == "p" else rxm), vdd[-1]
 
 
+def seq_windows(unit_dir: Path) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The (partial, final) power-up windows of the deck recorded in ``unit_dir``."""
+    stops = {
+        float(value) * (1e3 if unit == "u" else 1.0)
+        for deck in Path(unit_dir).glob("*.spice")
+        for value, unit in _SEQ_TRAN.findall(deck.read_text())
+    }
+    if len(stops) != 1 or not stops <= SEQ_WINDOWS_BY_STOP_NS.keys():
+        raise MeasurementError(f"no recorded deck with a known power-up schedule (seq.txt transient stops: {sorted(stops)} ns)")
+    return SEQ_WINDOWS_BY_STOP_NS[stops.pop()]
+
+
 def extract_rx_se(unit_dir: Path) -> dict[str, float]:
     """RX-SE, SE0, suspend wake, idle rail current and power-up state from one unit."""
     unit_dir = Path(unit_dir)
@@ -451,17 +477,21 @@ def extract_rx_se(unit_dir: Path) -> dict[str, float]:
         for name, series in (("i33", i33), ("ivdd", ilv), ("ipu", ipu)):
             out[f"{name}_{state}"] = abs(window_median(wake_t, series, start, end))
     seq_t, (s33, slv, sp, sm, srp, srm, ipu_seq, ilv_seq) = read_wrdata(unit_dir / "seq.txt", 1e9)
-    out["seq_vdd33_final"] = window_median(seq_t, s33, *SEQ_FINAL_NS)
-    out["seq_vdd_final"] = window_median(seq_t, slv, *SEQ_FINAL_NS)
-    partial = [i for i, value in enumerate(seq_t) if SEQ_PARTIAL_NS[0] <= value <= SEQ_PARTIAL_NS[1]]
+    partial_ns, final_ns = seq_windows(unit_dir)
+    out["seq_vdd33_final"] = window_median(seq_t, s33, *final_ns)
+    out["seq_vdd_final"] = window_median(seq_t, slv, *final_ns)
+    partial = [i for i, value in enumerate(seq_t) if partial_ns[0] <= value <= partial_ns[1]]
     if len(partial) < 3:
         raise MeasurementError("power-up transient has no samples in the partial-rail window")
+    if any(abs(s33[i]) > SEQ_RAIL_TOLERANCE_V or abs(slv[i] - out["seq_vdd_final"]) > SEQ_RAIL_TOLERANCE_V
+           for i in partial):
+        raise MeasurementError("partial-rail window does not hold VDD33 at zero with VDD at its rail")
     for pad, pad_v, series in (("p", sp, srp), ("m", sm, srm)):
         fraction = [v / out["seq_vdd_final"] for v in series]
         out[f"seq_partial_{pad}_min_frac"] = min(fraction[i] for i in partial)
         out[f"seq_partial_{pad}_max_frac"] = max(fraction[i] for i in partial)
-        out[f"seq_{pad}_final_frac"] = window_median(seq_t, fraction, *SEQ_FINAL_NS)
-        out[f"seq_pad_{pad}_partial"] = window_median(seq_t, pad_v, *SEQ_PARTIAL_NS)
+        out[f"seq_{pad}_final_frac"] = window_median(seq_t, fraction, *final_ns)
+        out[f"seq_pad_{pad}_partial"] = window_median(seq_t, pad_v, *partial_ns)
     return out
 
 

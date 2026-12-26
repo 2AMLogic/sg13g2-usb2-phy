@@ -129,9 +129,13 @@ stage comes up from zero through the region where its trip points cross the
 pad level, so any seed can meet the same crossing there. Two unit-less shape
 sources carry that transient's rail schedule (the netlist's shapes rest at
 zero, so the second instance is unpowered in every other analysis), and the
-waveform is resampled at 1 ns. No limit, spec row or receiver device changed,
-and at `tt_25c_3.30v` the new deck's 68 measurements equal the earlier
-grid's.
+waveform is resampled at 1 ns. No limit, spec row or receiver device changed.
+At `tt_25c_3.30v`, 65 of the 68 measurements in the new grid's `metrics.csv`
+equal the earlier grid's exactly. The other three come from the power-up
+record and differ numerically: `seq_pad_p_partial` −0.4674 → −0.4722 µV,
+`seq_pad_m_partial` −5.1452 → −5.1978 µV, and `seq_m_final_frac` in its ninth
+significant digit (5.1601 × 10⁻⁸ both). The verdict at that point is a pass in
+both grids.
 
 That removes every collapse of the earlier records: the grid, the opposing
 rails and the nominal population complete, and the power-up transient
@@ -249,9 +253,12 @@ refused for the fleet's shared vCPU budget):
 
 The four fleet records above are **superseded** by the next four, taken on
 the corrected power-up transient: each of their incomplete units stopped in
-that transient (#73), and their completed units' measurements are unchanged
-(at `tt_25c_3.30v` all 68 measurements of the new deck equal the earlier
-grid's).
+that transient (#73). At `tt_25c_3.30v` 65 of the 68 measurements are exactly
+equal between the two grids; the three power-up readings that differ
+(`seq_pad_p_partial` and `seq_pad_m_partial`, by about 5 and 53 nV, and
+`seq_m_final_frac`, in its ninth significant digit) leave that point's verdict
+a pass. The extractor picks the power-up windows from the transient recorded
+in each unit's deck, so the retained waveforms of both schedules replay.
 
 Recorded on the batch fleet on 2026-12-26 from `a44f251` (IHP-Open-PDK 0.3.0;
 ngspice 47 and klt 0.10.0 on an `m6i.4xlarge` Spot runner; the commands
