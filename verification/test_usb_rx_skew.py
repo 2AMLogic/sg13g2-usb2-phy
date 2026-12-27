@@ -22,7 +22,13 @@ it as a parameter, `diff_se0`: 0 (the mapping of `set_line`), 1, or "hold"
 (keep the last level).
 
 The range the decoder is expected to cover, `REQUIRED_SKEW_PS`, is derived
-in `verification/README.md` ("Receiver-output skew bench").
+in `verification/README.md` ("Receiver-output skew bench"). Two mechanisms
+carry it. A **corner** moves one edge direction of every output together,
+so the transition the sampler anchors to moves: that is wire jitter to the
+4x sampler, bounded by its phase budget. A **line-qualification** skew (any
+single-ended shape, or `rx_diff` on both edges alike) leaves the transition
+where it was and only the selection between `rx_diff` and the single-ended
+pair sees it.
 
 Environment:
   USB_SKEW_GRID=full   run the ascending 1 ns sweeps that produce the
@@ -32,6 +38,8 @@ Environment:
   USB_SKEW_FROM_NS=<n> with `full`, start the ascending sweeps at `n` ns, to
                        split one sweep between processes; the result holds
                        only if another run passes every step below `n`
+  USB_SKEW_TO_NS=<n>   with `full`, stop the ascending sweeps after `n` ns; the
+                       result then bounds the largest passing skew from below
   USB_SKEW_SHAPES=<names> with `full`, comma-separated shapes to sweep, such as
                        "rx_dp both lags" (default: all 18)
   USB_SKEW_OUT=<path>  write the results as JSON
@@ -69,10 +77,17 @@ ZERO = (0,) * 6
 DIFF_SE0 = (0, 1, "hold")
 
 STEP_PS = 1_000  # sweep step
-# Derived from the receiver records plus stated margins; see the README.
-REQUIRED_SKEW_PS = 26_000
+# Re-derived from the 45-point receiver grids; see the README section.
+REQUIRED_SKEW_PS = 16_000
+# The estimate of issue #53 before the receiver grids. The nominal-clock
+# functional tests keep it as their skew, so no recorded coverage shrinks.
+PRIOR_ESTIMATE_PS = 26_000
 # Largest passing corner skews, from `USB_SKEW_GRID=full` with diff_se0 = 1.
 NOMINAL_PASS_PS = 31_000
+# The corner model shifts every output together on one edge direction, which
+# moves the transition the sampler anchors to: that is wire jitter to the
+# 4x sampler and is bounded by its phase budget (spec/target-spec.md, "4x
+# sampling budget"), not by the receiver records.
 EXTREME_PASS_PS = 9_000
 BEYOND_BIT_PS = 100_000  # negative control: more than one 83.3 ns bit time
 
@@ -109,6 +124,15 @@ def shapes(skew_ps):
                     d[2 * x + e] = 0 if lead else skew_ps
                 out[f"{name} {label} {'leads' if lead else 'lags'}"] = tuple(d)
     return out
+
+
+# The shapes whose skew does not move the transition the sampler anchors to:
+# everything on the single-ended pair, and rx_diff delayed or advanced on
+# both edges alike (a delay common to both directions).
+GLITCH_SHAPES = tuple(
+    n for n in shapes(STEP_PS) if n.startswith(("rx_dp", "rx_dm")) or " both " in n
+)
+assert len(GLITCH_SHAPES) == 14
 
 
 def output_events(transitions, delays, diff_se0):
@@ -391,25 +415,43 @@ async def test_corner_skew_extremes(dut):
 
 
 @cocotb.test()
+async def test_glitch_shapes_at_required_range_extremes(dut):
+    """The re-derived range (issue #58), on the skews that leave the
+    transition where it was: every single-ended shape, and `rx_diff` on both
+    edges alike, at the required skew over the extreme cells. Before the
+    two-sample line qualification the single-ended shapes stopped at 10 ns."""
+    cells = extreme_cells(reduced=not FULL)
+    table = shapes(REQUIRED_SKEW_PS)
+    cases, failures = await run_grid(dut, [table[n] for n in GLITCH_SHAPES], cells, extreme_pairs, 1, stop_at_first=False)
+    assert not failures, failures
+    _say(dut, f"extremes, {len(GLITCH_SHAPES)} line-qualification shapes of {REQUIRED_SKEW_PS / 1000:g} ns over {len(cells)} cells: {cases}/{cases} pass")
+
+
+@cocotb.test()
 async def test_known_failure_required_range_at_extremes(dut):
-    """Recorded failure (issue #58): at the extremes the required range is not met. A
-    case of `rx_dp` against `rx_dm` at the required skew still fails; if it
-    starts passing, this record and the README are stale."""
-    delays = (0, 0, 0, 0, REQUIRED_SKEW_PS, REQUIRED_SKEW_PS)
-    cells = [(47_880_000, Fraction(45, 100), 11_970_000, "consec+")]
+    """Recorded limit (issue #58): the corner model at the required range is
+    not met at the extremes. A corner moves one edge direction of every
+    output together, so the transition the sampler anchors to moves by the
+    skew, which is wire jitter to the 4x sampler and is bounded by its phase
+    budget. The receiver records bound that part below the budget
+    (verification/README.md); the line-qualification shapes above cover the
+    rest of the range. The corner and the cell are the sweep's first failure
+    at 10 ns. If this case starts passing, the budget record is stale."""
+    delays = (REQUIRED_SKEW_PS, 0, 0, 0, REQUIRED_SKEW_PS, REQUIRED_SKEW_PS)
+    cells = [(48_120_000, Fraction(45, 100), 11_970_000, "consec-")]
     cases, failures = await run_grid(dut, [delays], cells, nominal_pairs(range(8)), 1, stop_at_first=False)
     assert failures, "no longer fails: update EXTREME_PASS_PS and verification/README.md"
-    _say(dut, f"known failure at {REQUIRED_SKEW_PS / 1000:g} ns, extremes: {len(failures)}/{cases} fail, first {failures[0]['reason']}")
+    _say(dut, f"known limit at {REQUIRED_SKEW_PS / 1000:g} ns, extremes: {len(failures)}/{cases} fail, first {failures[0]['reason']}")
 
 
 @cocotb.test()
 async def test_eop_when_diff_rise_lags(dut):
     """EOP with `rx_diff` 0, 1 or held during SE0 (issue #56). Where
     `rx_diff` rises after `rx_dp`, a K can separate the EOP's SE0 from its J.
-    All 64 corners of one step and of the required range receive both
-    payloads at all eight start phases, at the nominal clock."""
+    All 64 corners of one step and of the range estimated in issue #53 receive
+    both payloads at all eight start phases, at the nominal clock."""
     clock = await use_clock(dut, 48_000_000)
-    for skew in (STEP_PS, REQUIRED_SKEW_PS):
+    for skew in (STEP_PS, PRIOR_ESTIMATE_PS):
         for diff_se0 in DIFF_SE0:
             cases, failures = await run_grid(
                 dut, corners(skew), [NOMINAL_CELL], nominal_pairs(range(8)), diff_se0
@@ -421,10 +463,10 @@ async def test_eop_when_diff_rise_lags(dut):
 @cocotb.test()
 async def test_back_to_back_packets(dut):
     """End of packet followed by the next start of packet after two bit
-    times of idle J, at the nominal clock and the required skew."""
+    times of idle J, at the nominal clock and the range of issue #53."""
     clock = await use_clock(dut, 48_000_000)
     period = Fraction(PS_PER_SECOND, 12_000_000)
-    for delays in corners(REQUIRED_SKEW_PS):
+    for delays in corners(PRIOR_ESTIMATE_PS):
         for phase in (0, 2, 4, 6):
             watch = Watch(dut, clock)
             anchor = await start_line(dut)
@@ -450,12 +492,12 @@ RESET_DETECT_PS = 2_500_000
 
 @cocotb.test()
 async def test_bus_reset(dut):
-    """BUS-RESET under skew, all corners of the required range: an SE0 short
+    """BUS-RESET under skew, all corners of the range of issue #53: an SE0 short
     enough that skew cannot stretch it past 2.5 us reports nothing; an SE0
     long enough that skew cannot cut it below 2.5 us is reported, once, and
     releases; then a packet decodes. No RxActive or RxError from the SE0."""
     clock = await use_clock(dut, 48_000_000)
-    skew = REQUIRED_SKEW_PS
+    skew = PRIOR_ESTIMATE_PS
     margin = 4 * round(clock.period)
     latencies = []
     for delays in corners(skew):
@@ -507,7 +549,7 @@ async def test_bus_reset(dut):
 
 @cocotb.test()
 async def test_resume(dut):
-    """Resume from suspend under skew, all corners of the required range:
+    """Resume from suspend under skew, all corners of the range of issue #53:
     host K for 5 us, a low-speed EOP (1.33 us SE0, then J), then a packet.
     Suspend clears, with no bus reset, RxActive or RxError before the packet,
     which decodes. Suspend is entered by advancing the idle counter rather
@@ -515,7 +557,7 @@ async def test_resume(dut):
     `suspend_en` falls is not modelled."""
     clock = await use_clock(dut, 48_000_000)
     period = Fraction(PS_PER_SECOND, 12_000_000)
-    skew = REQUIRED_SKEW_PS
+    skew = PRIOR_ESTIMATE_PS
     for delays in corners(skew):
         for diff_se0 in (0, 1):
             what = (describe(delays), diff_se0)
@@ -547,11 +589,13 @@ async def test_resume(dut):
 
 
 async def ascend(dut, label, delays_at, cells, pairs, diff_se0, limit_ps=100_000):
-    """Sweep the skew upward in 1 ns steps; stop at the first failing step.
-    The largest passing skew is the step before it."""
+    """Sweep the skew upward in 1 ns steps; stop at the first failing step or
+    at `USB_SKEW_TO_NS`. The largest passing skew is the step before a
+    failure; a run that stops at the bound reports that it reached it."""
     skew = (int(os.environ.get("USB_SKEW_FROM_NS", "1")) - 1) * STEP_PS
+    bound = int(os.environ.get("USB_SKEW_TO_NS", "0")) * STEP_PS or limit_ps
     total = 0
-    while skew < limit_ps:
+    while skew < bound:
         skew += STEP_PS
         cases, failures = await run_grid(dut, delays_at(skew), cells, pairs, diff_se0)
         total += cases
@@ -559,7 +603,7 @@ async def ascend(dut, label, delays_at, cells, pairs, diff_se0, limit_ps=100_000
             _say(dut, f"{label}: largest passing {(skew - STEP_PS) / 1000:g} ns, first failure {failures[0]}")
             return {"largest_passing_ns": (skew - STEP_PS) / 1000, "cases": total, "first_failure": failures[0]}
         _say(dut, f"{label}: {skew / 1000:g} ns passes ({cases} cases)")
-    return {"largest_passing_ns": skew / 1000, "cases": total, "first_failure": None}
+    return {"largest_passing_ns": skew / 1000, "cases": total, "first_failure": None, "reached_bound": skew == bound and bound != limit_ps}
 
 
 def _selected(part):
@@ -573,7 +617,8 @@ async def test_full_sweep_nominal(dut):
         return
     res = await ascend(dut, "nominal corners", corners, [NOMINAL_CELL], nominal_pairs(range(8)), 1)
     _write_json("nominal_corners", res)
-    assert res["largest_passing_ns"] * 1000 == NOMINAL_PASS_PS, res
+    if not res.get("reached_bound"):
+        assert res["largest_passing_ns"] * 1000 == NOMINAL_PASS_PS, res
 
 
 @cocotb.test(skip=not FULL)
@@ -584,7 +629,8 @@ async def test_full_sweep_extremes(dut):
         return
     res = await ascend(dut, "extreme corners", corners, extreme_cells(), extreme_pairs, 1)
     _write_json("extreme_corners", res)
-    assert res["largest_passing_ns"] * 1000 == EXTREME_PASS_PS, res
+    if not res.get("reached_bound"):
+        assert res["largest_passing_ns"] * 1000 == EXTREME_PASS_PS, res
 
 
 @cocotb.test(skip=not FULL)

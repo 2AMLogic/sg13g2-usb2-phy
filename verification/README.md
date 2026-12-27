@@ -177,21 +177,54 @@ time; at the pads it adds one for one.
 A differential receiver's output while both lines are low is undefined, so
 the bench runs it as a parameter: `rx_diff` 0, 1 or held during SE0.
 
-#### Skew range the decoder should cover: 26 ns
+Two mechanisms carry a skew, and the bench keeps them apart. A **corner**
+moves one edge direction of every output together, so the transition the
+sampler anchors to moves by the skew: that is wire jitter to the 4× sampler.
+A **line-qualification** skew — any single-ended shape, or `rx_diff` on both
+edges alike — leaves the transition where it was, and only the selection
+between `rx_diff` and the single-ended pair sees it. `GLITCH_SHAPES` names
+the 14 shapes of the second kind.
 
-This is an estimate from linear edges, not a measured skew between outputs.
+#### Skew range the decoder should cover: 16 ns
+
+Re-derived in [issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)
+from the 45-point receiver grids. It supersedes the 26 ns estimate of issue
+#53, which assumed trips anywhere in the 0.8–2.0 V window and a 4 ns
+single-ended allowance. The differential receiver's trip is within ±14.5 mV
+(`trip_*_mv_maxabs` in its grid record), so `rx_diff` follows the D+/D−
+crossover; the single-ended receivers trip at 1.15–1.81 V.
 
 | Term | Basis | ns |
 |---|---|---:|
-| Differential receiver delay | 3.34–8.35 ns: [`20261224-140820-35c1768`](../sim/rx-diff/records/20261224-140820-35c1768.md) (45 points, schematic level, ±200 mV step, 1.65 V common mode; status `fail` on pad stress only), [`…181143-6b6cfd8`](../sim/rx-diff/records/20261224-181143-6b6cfd8.md) and [`…181415-8673dc7`](../sim/rx-diff/records/20261224-181415-8673dc7.md) (opposing rails) | ≤ 8.35 |
-| Single-ended receiver delay | 0.68–1.36 ns at nominal TT/25 °C/3.3 V only: [`20261224-162205-9059168`](../sim/rx-se/records/20261224-162205-9059168.md). **Margin:** 0–4 ns assumed, for the unrecorded grid (issue #51) | 0 to 4 |
-| Threshold crossing on a pad edge | RX-SE thresholds anywhere in 0.8–2.0 V against a 1.3–2.0 V crossover (TX-EDGE): up to 1.2 V, on the slowest 20 ns 10–90% edge of a 2.8 V swing (0.112 V/ns) | ≤ 10.7 |
-| `rx_diff` against `rx_dp`/`rx_dm` | 8.35 + 10.7 | 19.1 |
-| `rx_dp` against `rx_dm` | threshold 10.7, plus D+/D− edges offset to move the crossover from 1.4 V to 2.0 V, 10.7, plus single-ended delay mismatch 4 | 25.4 |
+| Single-ended trips | Rising 1.35–1.79 V and falling 1.15–1.65 V at all 45 points: [`20261226-135218-73ac5cf`](../sim/rx-se/records/20261226-135218-73ac5cf.md), extended by the mismatch populations to 1.81 V rising ([draw 20001](../sim/rx-se/records/20261226-135833-73ac5cf.md)) and 1.67 V falling ([binding population](../sim/rx-se/records/20261226-141342-73ac5cf.md)). D+ and D− read alike at every grid point. **Measured.** | |
+| Single-ended delay | Trip to half-rail, from the same grid's six `td_*` with its trips: 0.47–0.93 ns on a falling pad and 0.96–1.71 ns on a rising pad. The pair's mismatch is that rise/fall asymmetry: at most 0.81 ns on a J→K edge and 0.87 ns on K→J. **Measured.** | ≤ 0.87 |
+| Trips against the crossover | On a J↔K edge one pad falls through the falling trip and the other rises through the rising trip, while `rx_diff` switches at the crossover. Lowest trips (1.15 and 1.35 V, FS / −40 °C / 3.0 V) under the highest crossover TX-EDGE allows (2.0 V) on the slowest edge (10–90 % in 20 ns of a 2.5 V swing, 0.1 V/ns): 0.85 V + 0.65 V. **Trips measured; crossover, swing and edge assumed from the TX-EDGE row.** | 15.0 |
+| `rx_dp` against `rx_dm` | 15.0 + 0.87 | 15.9 |
+| Differential receiver delay | `tpd_rise` 3.34–5.99 ns and `tpd_fall` 4.31–8.35 ns at all 45 points, from a ±200 mV step with a 1 ns rise at 1.65 V common mode: [`20261224-140820-35c1768`](../sim/rx-diff/records/20261224-140820-35c1768.md). **Measured.** The delay at other common modes and on slower edges is not recorded; 1 ns is allowed for the slowest edge to reach the resolution point. | ≤ 9.35 |
+| `rx_diff` against `rx_dp`/`rx_dm` | The latest `rx_diff` against the earliest single-ended output: a falling trip 0.37 V above a 1.3 V crossover puts that output 3.7 ns before the crossover on the slowest edge, 0.47 ns later at half-rail. 9.35 + 3.2 | 12.6 |
 
-Rounded up, 26 ns. The margin over the records' different fixtures and input
-edges is the 4 ns single-ended allowance and the worst-case stacking of the
-terms.
+Rounded up, **16 ns**, the larger pair. The terms are stacked at their
+worst corners, which no one die meets at once.
+
+**Decision (issue #58).** The range divides by what moves the transition the
+4× sampler anchors to. A skew that leaves that transition where it was is a
+matter of the line qualification only, and the digital side covers it: the
+synchronizer selects the single-ended pair after two agreeing samples on
+either edge, so a single-ended disagreement shorter than one reference period
+never reaches the line, and the line follows `rx_diff` meanwhile. That is
+every single-ended shape, and `rx_diff` delayed or advanced on both edges
+alike; the 14 shapes pass at 16 ns over all 108 extreme cells below. A skew
+that moves the anchor is wire jitter to the sampler and is bounded by the
+[specification's sampling budget](../spec/target-spec.md), whose 7.73 ns of
+late margin is shared with the sampling aperture, clock distribution and
+synchronizer uncertainty; no digital change inside the ratified architecture
+widens it. The receiver records put that part well inside the budget:
+`rx_diff`'s rise/fall delay difference is at most 2.4 ns (`tpd_fall` 8.35 −
+`tpd_rise` 5.99 at SS / −40 °C / 3.0 V) and the single-ended pair's at most
+0.87 ns. So no receiver requirement is added: the bounds that cover the range
+are the RX-SE trip window and the TX-EDGE crossover, both rows already, and
+the corner model's 9 ns is recorded as the sampler's limit rather than a
+receiver gap. No specification row or bound changes.
 
 #### Largest passing skew
 
@@ -206,22 +239,35 @@ run. All figures are for this RTL at the digital boundary.
 
 The two payloads are 4 bytes with a stuffed run, one ending on K and one on J
 before the EOP. At 32 ns (nominal) SYNC is not recognized. The first extreme
-failure at 10 ns is `multiple_rx_active_intervals` at 48.12 MHz, 45% high,
-11.970 Mb/s, `consec-`.
+failure at 10 ns is `truncated` at 48.12 MHz, 45% high, 11.970 Mb/s,
+`consec-`, with every K→J delay (`diff_rise`, `dm_rise`, `dm_fall`) at 10 ns
+and every J→K delay at zero: a corner that moves the anchor. Before the
+two-sample qualification it was `multiple_rx_active_intervals` on another
+corner of the same cell.
 
 Per output and edge direction, over the same 108 extreme cells (216 cases per
 value):
 
 | Delayed against the rest | both edges lag / lead | rise lags / leads | fall lags / leads |
 |---|---:|---:|---:|
-| `rx_diff` | 11 / 43 ns | 11 / 10 ns | 10 / 11 ns |
-| `rx_dp` | 10 / 10 ns | 11 / 10 ns | 10 / 11 ns |
-| `rx_dm` | 10 / 10 ns | 10 / 11 ns | 11 / 10 ns |
+| `rx_diff` | 32 / 43 ns | 11 / 10 ns | 10 / 11 ns |
+| `rx_dp` | 20 / 30 ns | 20 / 30 ns | 20 / 32 ns |
+| `rx_dm` | 20 / 30 ns | 20 / 32 ns | 20 / 30 ns |
 
-`rx_diff` leading on both edges ends at the 6 `Tmax` completion bound.
+Before the two-sample qualification the single-ended shapes read 10–11 ns
+and `rx_diff` lagging on both edges 11 ns; the single-edge `rx_diff` shapes
+and the corners are unchanged. A single-ended lag ends at 20 ns, one
+reference period, where a disagreement can span two samples of a domain
+and is confirmed; a lead ends at 30 ns, where the EOP's SE0 reaches the
+line late enough to lose a sample. `rx_diff` leading on both edges still
+ends at the 6 `Tmax` completion bound (`late_completion` at 44 ns).
 
-**Against the 26 ns range:** met at the nominal clock and not met at the
-extremes ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
+**Against the 16 ns range:** met by the 14 line-qualification shapes at
+16 ns over all 108 extreme cells, 3,024 of 3,024 cases, and not met by the
+corner model, which stops at 9 ns
+([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)). The
+single-edge `rx_diff` shapes move the anchor like the corners and stop near
+the same value.
 
 **`rx_diff` during SE0.** With `rx_diff` 0, 1 or held during SE0, all 64
 corners of 1 ns and of 26 ns receive both payloads at all eight start phases
@@ -230,6 +276,10 @@ puts a K between the EOP's SE0 and J
 ([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56)). The
 framer accepts J up to four samples (one bit time) after the SE0 run
 ([DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md)).
+While the single-ended pair is unconfirmed the line shows `rx_diff`, so with
+`rx_diff` 0 during SE0 a K reaches the line for at most one sample before
+SE0, and with `rx_diff` 1 a J before an SE0 entered from K; neither is
+captured as a bit.
 
 #### What else runs
 
@@ -244,9 +294,12 @@ framer accepts J up to four samples (one bit time) after the SE0 run
   fails in both directions; 100 ns on all three outputs passes.
 
 The default run checks the recorded limits and failures on a reduced set of
-extreme cells (16 of 108). `USB_SKEW_GRID=full` repeats the sweeps that
-produced the figures; `USB_SKEW_PART=nominal,extreme,shapes` selects among
-them and `USB_SKEW_OUT=<path>` writes JSON. They take hours.
+extreme cells (16 of 108): the corners at 9 ns, the 14 line-qualification
+shapes at 16 ns, and the corner model's limit at 16 ns.
+`USB_SKEW_GRID=full` repeats the sweeps that produced the figures, over all
+108 cells; `USB_SKEW_PART=nominal,extreme,shapes` selects among them,
+`USB_SKEW_FROM_NS` and `USB_SKEW_TO_NS` bound a sweep between processes, and
+`USB_SKEW_OUT=<path>` writes JSON. They take hours.
 
 Not modelled: receiver behaviour beyond the six delays, delays that vary with
 input slope or time, the differential receiver's restart after suspend,
@@ -397,3 +450,34 @@ The extremes with `rx_diff` 0 or held were not swept beyond that last row. The
 place-and-route record under [`flow/`](../flow/README.md) predates this RTL
 change and has not been repeated on it.
 
+
+**2026-12-27, issue #58: skew range re-derived; line qualification after the
+synchronizers.** Icarus 13.0 and cocotb 2.0.1 on the builder host, with the
+`usb_bit_sync` change of the issue #58 pull request (`rtl/` at its head).
+This supersedes the 26 ns estimate of the issue #53 record above with the
+[16 ns derivation](#skew-range-the-decoder-should-cover-16-ns), and the
+single-ended and `rx_diff`-both-lag rows of its shapes table.
+
+| Check | Result |
+|---|---|
+| `make -C verification` | smoke bench and all four cocotb modules pass |
+| `USB_SKEW_GRID=full`, extreme corners, all 108 cells, as two processes (1–5 ns, 6 ns upward) | largest passing 9 ns, unchanged; steps 1–9 pass 13,824/13,824 each. First failure at 10 ns: `truncated`, every K→J delay at 10 ns and every J→K delay at zero, 48.12 MHz, 45 % high, 11.970 Mb/s, `consec-` |
+| `USB_SKEW_GRID=full`, the 14 line-qualification shapes at 16 ns, all 108 cells | 3,024/3,024 pass (run as the default-mode test of the same processes) |
+| `USB_SKEW_GRID=full`, nominal corners | largest passing 31 ns, unchanged; 16 ns and 31 ns also pass at eight phases, 1,024/1,024 each |
+| `USB_SKEW_GRID=full`, 18 shapes, all 108 cells, bounded at 40 ns; `rx_diff both leads` continued from 41 ns | every value in the table above; none smaller than before. `rx_diff both leads`: 43 ns, `late_completion` at 44 |
+| `test_known_failure_required_range_at_extremes` | the corner above at 16 ns fails at all eight phases and both payloads, 16 of 16 (`multiple_rx_active_intervals` first); the recorded limit, not a receiver gap |
+| 82 ns, 100 ns and 167 ns EOP SE0, nominal clock, both payloads, eight start phases, zero skew | 48/48 decode; completion 63.8–83.0 ns after SE0→J (one-off probe, not part of the bench) |
+| `python3 scripts/reuse-check.py .` | clean; the lock keeps the upstream stamp ([DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md)) |
+
+The 12 single-ended shapes and `rx_diff` lagging on both edges went from
+10–11 ns to 20–32 ns. The corners and the single-edge `rx_diff` shapes did
+not move: they shift the transition the sampler anchors to, which the
+[phase budget](check_cdr_phase_budget.py) bounds at 7.73 ns of late margin
+shared with the sampling aperture, clock distribution and synchronizer
+uncertainty. That is the architecture's limit and is recorded as such.
+
+Open after this record: the differential receiver's delay is recorded at one
+common mode on a 1 ns step, not on the 20 ns pad edge or across the 0.8–2.5 V
+common-mode range; the 1 ns allowance for it in the derivation is assumed.
+The place-and-route record under [`flow/`](../flow/README.md) predates this
+RTL change and has not been repeated on it.

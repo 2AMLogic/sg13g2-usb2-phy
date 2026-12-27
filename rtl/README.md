@@ -54,9 +54,9 @@ at `ef284b24ec15caae163c05d7c2505a583d0b526c`, recorded in
 | `common/usb_bit_destuffer.v` | upstream `rtl/usb_bit_destuffer.v`, diverged in [DR-0005](../spec/decision-records/DR-0005-sync-stuffing-divergence.md) | RX bit destuffing and stuff-violation detection, counting the final SYNC one |
 | `common/usb_rx_framer.v` | upstream `rtl/usb_rx_framer.v`, diverged in [DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md) | RX SYNC lock, reference-clock EOP, byte assembly and bus reset timing |
 | `common/usb_linestate.v` | upstream `rtl/usb_linestate.v`, unmodified | `LineState` formatting |
-| `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges and the falling-edge capture schedule |
+| `common/usb_bit_sync.v` | upstream `rtl/usb_bit_sync.v`, **diverged** — [DR-0002](../spec/decision-records/DR-0002-falling-edge-sampler-divergence.md) | Input synchronizers on both edges, the two-sample line qualification and the falling-edge capture schedule |
 | `sg13g2_usb_tx_serializer.v` | local | /4 bit strobe, UTMI byte register, TX abort on bus reset, wiring of the three TX modules |
-| `sg13g2_usb_utmi_phy.v` | local | Top: reset synchronizer, receiver qualification, response guard, suspend and attach controls, port adapters |
+| `sg13g2_usb_utmi_phy.v` | local | Top: reset synchronizer, receiver inputs to the synchronizer, response guard, suspend and attach controls, port adapters |
 
 Not imported from the pin, because they encode the upstream 144/30 MHz clock
 plan: `usb_tx_serializer.v` (a fixed /12 divider), `usb_rx_path.v`,
@@ -73,12 +73,19 @@ first SYNC bit launches on a `bit_stb` edge, so pad transitions land on the
 reference's four-cycle grid.
 
 The RX path selects `{rx_diff, ~rx_diff}` for J/K while the differential
-receiver is enabled. For SE0, SE1, and all states during suspend, it
-selects the single-ended pair. Selection happens before synchronization,
-so retained samples continue to supply `LineState` and the framer's SE0
-timer while fresh samples cross the synchronizer on wake.
+receiver is enabled and the single-ended pair for SE0, SE1 and, through
+`prefer_se`, all states during suspend. The selection is made inside
+`usb_bit_sync` after its synchronizers, on each edge separately: the pair is
+selected once it has agreed on SE0 or SE1 for two consecutive samples of that
+edge, and until then the line is `rx_diff`. So while `rx_dp` and `rx_dm`
+switch at different instants and the pair reads SE0 or SE1 for the skew
+between them, a skew shorter than one reference period reaches at most one
+sample of a domain and never reaches the line. The retained samples continue
+to supply `LineState` and the framer's SE0 timer while fresh samples cross
+the synchronizer on wake; while suspended the differential input follows
+`rx_dp`, so the two chains agree when the selection is released.
 `usb_bit_sync` runs a two-flop synchronizer on
-each edge of `clk_48m` and applies the schedule of the specification's "4×
+each input and edge of `clk_48m` and applies the schedule of the specification's "4×
 sampling architecture":
 
 - `R0` is the first rising edge that captures a line transition. The
@@ -95,9 +102,11 @@ sampling architecture":
   transition at least every seven data cells, so the eighth capture is the
   cell that exposes a stuff violation to the destuffer.
 
-`sample_dp` and `sample_dm` carry the falling-edge pair for checking each
-decoded bit. The live rising-edge pair supplies `LineState` and the framer's
-SE0 timer. EOP completes on J after three or more consecutive SE0 samples.
+`sample_dp` and `sample_dm` carry the falling-edge sample for checking each
+decoded bit. The live rising-edge line supplies `LineState` and the framer's
+SE0 timer. SE0 reaches the line one sample later than the raw pair would
+put it there; an 82 ns EOP still qualifies at every start phase
+([record](../verification/README.md#recorded-runs)). EOP completes on J after three or more consecutive SE0 samples.
 J may be up to four samples (one bit time) later than the first sample after
 the SE0 run, so that an `rx_diff` which rises after `rx_dp` does not lose the
 EOP ([DR-0003](../spec/decision-records/DR-0003-reference-clock-eop-divergence.md)).
@@ -188,12 +197,18 @@ checker with `--siblings-root`, and update the commit in this page.
   reports `bus_reset` and keeps its response guard before its own next
   packet; both are proposals of [issue #31](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/31)
   awaiting review, not specification rows.
-- **Receiver skew.** The qualification is combinational ahead of the
-  synchronizers. The
+- **Receiver skew.** The
   [receiver-output skew bench](../verification/README.md#receiver-output-skew-bench)
-  records the largest skew that decodes. It falls short of the estimated range
-  at the clock and jitter extremes
-  ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
+  derives the range from the receiver grids and records what decodes. The
+  line qualification covers the whole 16 ns range: every single-ended shape,
+  and `rx_diff` on both edges alike, decode at 16 ns over all 108 extreme
+  cells ([issue #58](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/58)).
+  A skew that moves the transition the sampler anchors to is wire jitter to
+  the 4× sampler and stops at 9 ns in the corner model, inside the
+  specification's sampling budget; the receiver records put the physical part
+  of it (`rx_diff`'s rise/fall delay difference, at most 2.4 ns) well inside
+  that budget. Not modelled: the differential receiver's delay at other
+  common modes and on slower edges, and its restart after suspend.
 - **Attach port.** IF-CTRL conditions `rpu_en` on an integrator request that
   the pin table does not list; `attach_req` is the provisional name and an
   open interface question of issue #31.
