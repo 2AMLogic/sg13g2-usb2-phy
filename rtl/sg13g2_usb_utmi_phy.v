@@ -11,8 +11,11 @@
 //
 // Receiver qualification (IF-RX): rx_diff carries the data level and the two
 // single-ended bits qualify SE0 and SE1, where the differential bit is
-// ignored. The qualified pair feeds the vendored bit synchronizer, which owns
-// a two-flop synchronizer on each clock edge.
+// ignored. The three outputs feed the vendored bit synchronizer, which owns
+// a two-flop synchronizer on each clock edge and selects the single-ended
+// pair only after two agreeing samples on that edge, so a skew between the
+// single-ended outputs shorter than one reference period never reaches the
+// line as a state.
 //
 // Packet start is gated here (FS-FRAME, IF-BYTE): no packet starts while
 // one is being received, and the next start waits RESPONSE_GUARD_CYCLES
@@ -71,13 +74,14 @@ module sg13g2_usb_utmi_phy #(
     wire rst_n_48m = rst_sync[1];
 
     // ---- receiver input qualification (IF-RX) ----
+    // The synchronizer selects the differential level while the single-ended
+    // pair shows J or K and the pair itself once it has agreed on SE0 or SE1
+    // for two samples on either edge, so a skew between rx_dp and rx_dm that
+    // is shorter than one reference period never reaches the line as a state.
+    // On wake, the pipeline still holds valid pad samples until fresh
+    // differential samples arrive. LineState and the framer's SE0 timer share
+    // this path.
     reg suspend_latch;
-    // Select the retained pads before synchronization. On wake, the
-    // pipeline still holds valid pad samples until fresh differential
-    // samples arrive. LineState and the framer's SE0 timer share this path.
-    wire use_diff = !suspend_latch && (rx_dp ^ rx_dm);
-    wire dp_in = use_diff ? rx_diff  : rx_dp;
-    wire dm_in = use_diff ? ~rx_diff : rx_dm;
 
     // ---- bit synchronizer with falling-edge capture ----
     wire        dp_sync, dm_sync;
@@ -85,11 +89,18 @@ module sg13g2_usb_utmi_phy #(
     wire        sample_dp, sample_dm;
     wire [4:0]  anchor_index, capture_index;
 
+    // While suspended the differential input follows rx_dp, so that when
+    // the single-ended selection is released both chains already agree and
+    // the line does not change on the handoff.
+    wire diff_in = suspend_latch ? rx_dp : rx_diff;
+
     usb_bit_sync u_bit_sync (
         .clk           (clk_48m),
         .rst_n         (rst_n_48m),
-        .dp            (dp_in),
-        .dm            (dm_in),
+        .dp            (rx_dp),
+        .dm            (rx_dm),
+        .diff          (diff_in),
+        .prefer_se     (suspend_latch),
         .dp_sync       (dp_sync),
         .dm_sync       (dm_sync),
         .bit_strobe    (bit_strobe),

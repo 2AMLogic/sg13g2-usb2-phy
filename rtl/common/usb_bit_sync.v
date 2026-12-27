@@ -27,6 +27,18 @@
 // a transition at least every seven data cells, so the eighth capture
 // (bit j = 7) is the cell that carries a stuff-violation to the destuffer;
 // a legal stuffed cell re-anchors the schedule instead.
+//
+// Line qualification (IF-RX: the differential bit carries the data level and
+// the two single-ended bits qualify SE0 and SE1). Each edge domain selects
+// the single-ended pair only once it has agreed on SE0 or SE1 for two
+// consecutive samples of its own; until then, and whenever the pair shows
+// J or K, the line is the differential level. While the two single-ended
+// receivers switch at different instants the pair reads SE0 or SE1 for the
+// skew between them; a skew shorter than one reference period reaches at
+// most one sample of a domain and never reaches the line. `prefer_se`
+// forces the single-ended pair, for suspend, when the differential receiver
+// is off. A differential level that is undefined during SE0 is shown on
+// the line for at most the one unconfirmed sample.
 `default_nettype none
 
 module usb_bit_sync #(
@@ -36,9 +48,11 @@ module usb_bit_sync #(
     input  wire       clk,
     input  wire       rst_n,
 
-    // Raw single-ended line inputs, asynchronous.
-    input  wire       dp,
-    input  wire       dm,
+    // Raw receiver outputs, asynchronous.
+    input  wire       dp,         // single-ended D+
+    input  wire       dm,         // single-ended D-
+    input  wire       diff,       // differential data level (D+ > D-)
+    input  wire       prefer_se,  // select the single-ended pair unconditionally
 
     // Rising-edge two-flop synchronized line levels, updated every cycle.
     output wire       dp_sync,
@@ -68,6 +82,7 @@ module usb_bit_sync #(
     // ---- rising-edge input synchronizer and transition decision ----
     reg dp_r1, dp_r2, dp_r2_d;
     reg dm_r1, dm_r2, dm_r2_d;
+    reg diff_r1, diff_r2;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -77,6 +92,8 @@ module usb_bit_sync #(
             dm_r1   <= 1'b0;
             dm_r2   <= 1'b0;
             dm_r2_d <= 1'b0;
+            diff_r1 <= 1'b1;
+            diff_r2 <= 1'b1;
         end else begin
             dp_r1   <= dp;
             dp_r2   <= dp_r1;
@@ -84,29 +101,47 @@ module usb_bit_sync #(
             dm_r1   <= dm;
             dm_r2   <= dm_r1;
             dm_r2_d <= dm_r2;
+            diff_r1 <= diff;
+            diff_r2 <= diff_r1;
         end
     end
 
-    assign dp_sync = dp_r2;
-    assign dm_sync = dm_r2;
+    // The single-ended pair is selected after two agreeing rising samples.
+    wire use_se_r = prefer_se || ((dp_r2 == dm_r2) && (dp_r2_d == dm_r2_d));
+    wire [1:0] rising_line = use_se_r ? {dp_r2, dm_r2} : {diff_r2, ~diff_r2};
+
+    assign dp_sync = rising_line[1];
+    assign dm_sync = rising_line[0];
 
     // ---- falling-edge input synchronizer ----
-    reg dp_f1, dp_f2;
-    reg dm_f1, dm_f2;
+    reg dp_f1, dp_f2, dp_f2_d;
+    reg dm_f1, dm_f2, dm_f2_d;
+    reg diff_f1, diff_f2;
 
     always @(negedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            dp_f1 <= 1'b1;
-            dp_f2 <= 1'b1;
-            dm_f1 <= 1'b0;
-            dm_f2 <= 1'b0;
+            dp_f1   <= 1'b1;
+            dp_f2   <= 1'b1;
+            dp_f2_d <= 1'b1;
+            dm_f1   <= 1'b0;
+            dm_f2   <= 1'b0;
+            dm_f2_d <= 1'b0;
+            diff_f1 <= 1'b1;
+            diff_f2 <= 1'b1;
         end else begin
-            dp_f1 <= dp;
-            dp_f2 <= dp_f1;
-            dm_f1 <= dm;
-            dm_f2 <= dm_f1;
+            dp_f1   <= dp;
+            dp_f2   <= dp_f1;
+            dp_f2_d <= dp_f2;
+            dm_f1   <= dm;
+            dm_f2   <= dm_f1;
+            dm_f2_d <= dm_f2;
+            diff_f1 <= diff;
+            diff_f2 <= diff_f1;
         end
     end
+
+    wire use_se_f = prefer_se || ((dp_f2 == dm_f2) && (dp_f2_d == dm_f2_d));
+    wire [1:0] falling_line = use_se_f ? {dp_f2, dm_f2} : {diff_f2, ~diff_f2};
 
     // ---- rising-edge index, anchor and capture schedule ----
     reg [4:0] edge_idx;
@@ -120,23 +155,23 @@ module usb_bit_sync #(
     reg       run_active;
     reg [1:0] anchor_line;
 
-    // A transient SE0 during a J/K crossover can hit one rising edge.
-    // Confirm SE0 on a second sample, retaining R1 from the first sample.
-    wire [1:0] rising_line = {dp_r2, dm_r2};
+    // The line reaches SE0 only after two agreeing samples, so a transient
+    // SE0 during a J/K crossover that hits one rising sample never does. The
+    // second-sample confirmation and the retained R1 are kept as before.
     wire       rising_se0 = (rising_line == 2'b00);
     assign edge_detect = (rising_line != anchor_line) &&
                          (!rising_se0 || {dp_r2_d, dm_r2_d} == 2'b00);
 
     wire [4:0] schedule_anchor = edge_detect
-                                ? edge_idx - (rising_se0 ? 5'd2 : 5'd1)
-                                : anchor;
+                                 ? edge_idx - (rising_se0 ? 5'd2 : 5'd1)
+                                 : anchor;
     wire [1:0] schedule_line = edge_detect ? rising_line : anchor_line;
     wire [4:0] offset = edge_idx - schedule_anchor;
     // A qualified SE0 can re-anchor on the same cycle as its first strobe.
     // For J/K, this also rejects a new cell seen by the falling path before
     // the rising path has re-anchored.
     wire       capture_due = (run_active || edge_detect) &&
-                             ({dp_f2, dm_f2} == schedule_line) &&
+                             (falling_line == schedule_line) &&
                              (offset >= 2) && (offset <= LAST_CAPTURE_OFFSET)
                              && (((offset - 2) % OVERSAMPLE_RATIO) == 0);
 
@@ -168,10 +203,10 @@ module usb_bit_sync #(
         end else begin
             bit_strobe <= capture_due;
             if (capture_due) begin
-                bit_level     <= dp_f2;
-                bit_is_jk     <= dp_f2 ^ dm_f2;
-                sample_dp     <= dp_f2;
-                sample_dm     <= dm_f2;
+                bit_level     <= falling_line[1];
+                bit_is_jk     <= falling_line[1] ^ falling_line[0];
+                sample_dp     <= falling_line[1];
+                sample_dm     <= falling_line[0];
                 capture_index <= edge_idx - 5'd2;
             end
         end
