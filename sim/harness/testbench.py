@@ -508,6 +508,15 @@ class Testbench:
             return (self.directory / MANIFEST_NAME).read_bytes()
         return self.manifest_bytes
 
+    def captured_copy(self) -> Testbench:
+        """Rebuild a run-owned bench from the bytes that will be archived.
+
+        Parsing the captured inputs isolates checks, parameters and other
+        manifest fields from edits to the caller's object or the live files.
+        """
+        data = self.captured_manifest()
+        return _from_manifest(self.directory, json.loads(data), data, self.captured_netlist())
+
     @property
     def include_path(self) -> Path:
         """What composed decks ``.include``: the frozen copy once
@@ -807,15 +816,22 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     # and the snapshot all use these bytes, so a concurrent edit of the live
     # files cannot make them disagree.
     manifest, manifest_bytes = _resolve_manifest(manifest_path, tuple(extra_keys), (manifest_path,))
+    return _from_manifest(directory, manifest, manifest_bytes)
+
+
+def _from_manifest(directory: Path, manifest: dict, manifest_bytes: bytes,
+                   netlist_bytes: bytes | None = None) -> Testbench:
+    manifest_path = directory / MANIFEST_NAME
     nominal_supply_v, supply_tolerance, temperatures_c = _pvt_axes(manifest, manifest_path)
     params = _manifest_params(manifest, manifest_path)
     analyses = _manifest_string_array(manifest, manifest_path, "analyses", ("op",), False)
     options = _manifest_string_array(manifest, manifest_path, "options", (), True)
 
     netlist = directory / _require(manifest, "netlist", manifest_path)
-    if not netlist.is_file():
-        raise FileNotFoundError(f"{manifest_path}: netlist {netlist} does not exist")
-    netlist_bytes = netlist.read_bytes()
+    if netlist_bytes is None:
+        if not netlist.is_file():
+            raise FileNotFoundError(f"{manifest_path}: netlist {netlist} does not exist")
+        netlist_bytes = netlist.read_bytes()
 
     raw_measure = _require(manifest, "measure", manifest_path)
     if not isinstance(raw_measure, dict):

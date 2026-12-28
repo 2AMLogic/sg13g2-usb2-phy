@@ -17,7 +17,7 @@ from harness.pdk import Pdk
 from harness.runner import parse_measurements
 from harness.testbench import Testbench, _logical_lines
 from sg13g2 import campaign
-from sg13g2.benches import LIMITS
+from sg13g2.benches import EXTRACTORS
 from sg13g2.deck import compose_deck, load
 
 PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
@@ -84,7 +84,7 @@ class ComposeDeckTests(unittest.TestCase):
         self.assertEqual([c for c in commands if "m_rin_p" in c], ["let m_rin_p = 1"])
 
     def test_shipped_benches_define_and_print_each_metric_once(self):
-        for experiment in LIMITS:
+        for experiment in EXTRACTORS:
             tb = load(campaign.SIM_DIR / experiment)
             point, = campaign.build_points(tb, ["tt"], [25], [3.3])
             commands = control_commands(compose_deck(tb, PDK, point))

@@ -16,12 +16,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.corners import Corner, PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
-from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.benches import EXTRACTORS, evaluate
 from sg13g2.campaign import lv_rail_override
 from sg13g2.corners import register_corners
 from sg13g2.deck import dut_path, load
@@ -50,6 +51,44 @@ def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -
     sweep = [round(k * 0.05, 6) for k in range(73)]
     for name, reached, ohms in (("ext0.txt", 0, 1800.0), ("ext31.txt", 31, 1290.0)):
         write(name, [[dp, dp, 3.3, *drives(reached), (dp - 3.3) / ohms] for dp in sweep])
+
+
+#: Bundles recorded with the full metrics.csv format, including report-only columns.
+RETAINED_GRIDS = (
+    "rpu-attach/corners/20261224-172951-e8c7630",
+    "rx-se/corners/20261226-135218-73ac5cf",
+    "rx-se/corners/20261226-135434-73ac5cf",
+    "rx-se/corners/20261226-141342-73ac5cf",
+    "tx-line-drive/corners/20261228-082116-922a212",
+    "tx-line-drive/corners/20261228-082316-922a212",
+)
+#: Retained bundles whose ``metrics.csv`` carries a verdict column: every
+#: completed row regrades, against its bundle's frozen checks, to the verdict
+#: it was recorded with.
+RETAINED_VERDICTS = (
+    *RETAINED_GRIDS,
+    "rx-diff/corners/20261224-140820-35c1768",
+    "rx-mismatch/corners/20261224-142716-72c51e3",
+    "rx-mismatch/corners/20261224-171643-1e53a21",
+    "rx-se/corners/20261226-070932-65b451c",
+    "rx-se/corners/20261226-110700-a44f251",
+    "tx-line-drive/corners/20261220-073441-55e061f",
+    "tx-off/corners/20261220-074211-87e9c04",
+    "tx-off/corners/20261228-082543-922a212",
+)
+
+
+def point_of(corner_id: str) -> PvtPoint:
+    """The point a retained row's ``corner_id`` names."""
+    name, temp, vdd = corner_id.rsplit("_", 2)
+    point = PvtPoint(Corner(name, (), ""), float(temp[:-1]), float(vdd[:-1]))
+    assert point.corner_id == corner_id
+    return point
+
+
+def metrics_of(row: dict) -> dict:
+    return {name: float(value) for name, value in row.items()
+            if name not in ("corner_id", "status", "verdict") and value}
 
 
 #: A report-only measurement of each shipped bench that is not one of its
@@ -225,10 +264,12 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(digest, unit["key"]["includes"][dut.name])
             self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
 
-    def test_metrics_csv_takes_its_columns_from_the_frozen_manifest(self):
+    def test_metrics_csv_takes_its_columns_and_limits_from_the_frozen_manifest(self):
         """A report-only measurement declared when the run froze the bench
         survives in ``metrics.csv`` after the live manifest drops it while the
-        decks run; one point exports a CSV only as a large population does."""
+        decks run, and a limit edited meanwhile grades neither the CSV nor the
+        record: both keep the limit the run captured. One point exports a CSV
+        only as a large population does."""
         source = campaign.SIM_DIR / "tx-line-drive"
         nominal = source / "corners/20261220-044840-6df87bb"
         cid = "tt_25c_3.30v"
@@ -239,18 +280,32 @@ class CampaignTests(unittest.TestCase):
             manifest_path = experiment / "testbench" / "tb.json"
             manifest = json.loads(manifest_path.read_text())
             self.assertIn("i33_drive_ma", manifest["measure"])
+            self.assertEqual(manifest["checks"]["z_hi_p"]["max"], 44.0)
             variant = root / "ihp-sg13g2"
             library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
             library.parent.mkdir(parents=True)
             library.touch()
             (root / ".fetched-version").write_text("0.3.0\n")
 
+            tb = load(experiment)
+            # These caller edits must not change either the stored inputs or
+            # the grade, whether they happen before entry or during submission.
+            tb.checks["z_hi_m"]["max"] = 30.0
+            del tb.measure["i33_drive_ma"]
+
             def submit(request, backend, outdir, report_path, transcript, *, pdk):
                 shutil.copytree(nominal / cid, outdir / cid)
                 shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                tb.checks["z_hi_p"]["max"] = 30.0
                 del manifest["measure"]["i33_drive_ma"]
+                manifest["checks"]["z_hi_p"]["max"] = 30.0
                 manifest_path.write_text(json.dumps(manifest))
                 return {"units": [{"id": cid, "status": "pass"}]}
+
+            def edit_view(view, results):
+                self.assertEqual(view.checks["z_hi_p"]["max"], 44.0)
+                view.checks["z_hi_p"]["max"] = 30.0
+                return []
 
             with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
                  patch.object(campaign, "SIM_DIR", root), \
@@ -258,23 +313,31 @@ class CampaignTests(unittest.TestCase):
                  patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
                  patch.object(campaign, "run_klt", side_effect=submit), \
                  redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
-                self.assertEqual(campaign.run(
-                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
-                    supplies=[3.3], subset_reason="single nominal point"), 0, errors.getvalue())
+                self.assertEqual(campaign.execute(
+                    tb, backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point",
+                    annotate=edit_view, result_notes=edit_view)[0], 0, errors.getvalue())
 
             self.assertNotIn("i33_drive_ma", json.loads(manifest_path.read_text())["measure"])
             record, = (experiment / "records").glob("*.md")
             bundle = experiment / "corners" / record.stem
             frozen = json.loads((bundle / "_batch/frozen/tb.json").read_text())
             self.assertIn("i33_drive_ma", frozen["measure"])
+            self.assertEqual(frozen["checks"]["z_hi_p"]["max"], 44.0)
             with (bundle / "metrics.csv").open(newline="") as handle:
                 reader = csv.DictReader(handle)
                 self.assertEqual(reader.fieldnames, [
-                    "corner_id", "status", "verdict", *LINE_DRIVE_LIMITS,
-                    *(name for name in frozen["measure"] if name not in LINE_DRIVE_LIMITS)])
+                    "corner_id", "status", "verdict",
+                    *(name for name in campaign.LINE_DRIVE_GRADED_COLUMNS if name in frozen["checks"]),
+                    *(name for name in frozen["measure"] if name not in frozen["checks"])])
                 row, = reader
             self.assertEqual((row["corner_id"], row["status"], row["verdict"]), (cid, "ok", "pass"))
             self.assertEqual(float(row["i33_drive_ma"]), 28.28317599)
+            self.assertGreater(float(row["z_hi_m"]), 30.0)
+            self.assertGreater(float(row["z_hi_p"]), 30.0, "the edited limit would have failed the point")
+            self.assertIn("**Status**: pass", record.read_text())
+            self.assertIn("**PASS** — all spec checks satisfied.", record.read_text())
+            self.assertNotIn("z_hi_p max=", record.read_text(), "the record grades the captured 44 ohm bound")
 
     def test_record_states_the_resistor_model_of_the_installed_pdk(self):
         source = campaign.SIM_DIR / "tx-line-drive"
@@ -332,16 +395,61 @@ class CampaignTests(unittest.TestCase):
         stress_rails = campaign.build_points(tb, None, None, [2.97, 3.3, 3.63])
         self.assertFalse(matrix_conformance(tb, stress_rails)["full"])
 
-    def test_manifest_and_csv_gates_match(self):
-        for experiment, limits in LIMITS.items():
-            checks = load(campaign.SIM_DIR / experiment).checks
-            self.assertEqual(limits, {
-                name: {k: v for k, v in spec.items() if k in ("min", "max")}
-                for name, spec in checks.items()
-            })
+    def test_shipped_manifests_carry_executable_limits_for_every_bench(self):
+        for experiment in EXTRACTORS:
+            with self.subTest(experiment=experiment):
+                tb = load(campaign.SIM_DIR / experiment)
+                graded = [name for name, spec in tb.checks.items() if "min" in spec or "max" in spec]
+                self.assertTrue(graded)
+                self.assertLessEqual(tb.checks.keys(), tb.measure.keys())
+                order = campaign.GRADED_COLUMN_ORDER.get(experiment, ())
+                expected = [name for name in order if name in graded] + [name for name in graded if name not in order]
+                self.assertEqual(campaign.graded_columns(experiment, tb.checks), expected)
+
+    def test_retained_grids_reproduce_their_csv_from_the_manifest_checks(self):
+        """Re-export each bundle against the fixture it archived, including TX column order."""
+        for relative in RETAINED_GRIDS:
+            with self.subTest(bundle=relative), TemporaryDirectory() as tmp:
+                bundle = campaign.SIM_DIR / relative
+                # The experiment slug selects its CSV column order. Give the
+                # self-contained frozen fixture its original experiment directory.
+                bench = Path(tmp) / bundle.parents[1].name / "testbench"
+                shutil.copytree(bundle / "_batch/frozen", bench)
+                tb = load(bench)
+                with (bundle / "metrics.csv").open(newline="") as handle:
+                    rows = list(csv.DictReader(handle))
+                results = [PointResult(point_of(row["corner_id"]), row["status"], metrics_of(row)) for row in rows]
+                path = campaign.export_metrics(Path(tmp), tb, results)
+                self.assertEqual(path.read_bytes(), (bundle / "metrics.csv").read_bytes())
+
+    def test_tx_csv_orders_only_declared_and_graded_columns_first(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        tb.checks = {"i33_drive_ma": {"max": 100.0}, "z_hi_p": {"min": 28.0}, "vol_m": {"description": "report only"},
+                     "voh_p": {"min": 2.8}}
+        del tb.measure["z_hi_m"]
+        graded = ["voh_p", "z_hi_p", "i33_drive_ma"]
+        expected = ["corner_id", "status", "verdict", *graded,
+                    *(name for name in tb.measure if name not in graded)]
+        with TemporaryDirectory() as tmp:
+            with campaign.export_metrics(Path(tmp), tb, []).open(newline="") as handle:
+                self.assertEqual(next(csv.reader(handle)), expected)
+
+    def test_retained_rows_regrade_to_their_recorded_verdicts(self):
+        """Every completed row of a retained ``metrics.csv`` grades, against
+        the checks of its bundle's own frozen manifest, to the verdict it was
+        recorded with."""
+        for relative in RETAINED_VERDICTS:
+            bundle = campaign.SIM_DIR / relative
+            checks = json.loads((bundle / "_batch/frozen/tb.json").read_text())["checks"]
+            with (bundle / "metrics.csv").open(newline="") as handle:
+                rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
+            with self.subTest(bundle=relative):
+                self.assertTrue(rows)
+                self.assertEqual([bool(evaluate(checks, metrics_of(row))) for row in rows],
+                                 [row["verdict"] == "fail" for row in rows])
 
     def test_collection_requires_all_declared_measurements_in_both_modes(self):
-        for experiment in LIMITS:
+        for experiment in EXTRACTORS:
             tb = load(campaign.SIM_DIR / experiment)
             points = campaign.build_points(tb, ["tt"], [25], [3.3])
             cid = points[0].corner_id
@@ -355,7 +463,7 @@ class CampaignTests(unittest.TestCase):
                 (root / "decks" / (cid + ".spice")).touch()
                 bundle = root / "record"
                 bundle.mkdir()
-                graded = dict.fromkeys(tb.checks, 1.0)
+                graded = dict.fromkeys(campaign.graded_names(tb.checks), 1.0)
                 self.assertLess(graded.keys(), tb.measure.keys())
                 with patch.dict(campaign.EXTRACTORS, {experiment: lambda unit: graded}):
                     for destination in (None, bundle):
@@ -383,12 +491,12 @@ class CampaignTests(unittest.TestCase):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         points = campaign.build_points(tb, None, None, None)
         metrics = {}
-        for name, limits in LINE_DRIVE_LIMITS.items():
+        for name, limits in tb.checks.items():
             if "min" in limits and "max" in limits:
                 metrics[name] = (limits["min"] + limits["max"]) / 2
             elif "min" in limits:
                 metrics[name] = 1.0
-            else:
+            elif "max" in limits:
                 metrics[name] = limits["max"] - 0.1
         results = [PointResult(p, "ok", dict(metrics)) for p in points]
         # Put each constraint at a different corner to detect a shared
@@ -422,16 +530,27 @@ class CampaignTests(unittest.TestCase):
             with self.assertRaises(campaign.CampaignError):
                 campaign.resolve_bindings(populations, bundle)
 
+    def test_live_binding_rejects_a_manifest_edit_since_the_grid_ran(self):
+        bundle = campaign.SIM_DIR / "tx-line-drive/corners/20261228-082116-922a212"
+        with TemporaryDirectory() as tmp:
+            bench = Path(tmp) / "tx-line-drive/testbench"
+            shutil.copytree(bundle / "_batch/frozen", bench)
+            with (bench / "tb.json").open("a") as manifest:
+                manifest.write("\n")
+            with patch.object(campaign, "SIM_DIR", Path(tmp)), self.assertRaisesRegex(
+                    campaign.CampaignError, "tb.json differs from the current tx-line-drive fixture"):
+                campaign.resolve_bindings([{"binding": "TX-Z"}], bundle)
+
     def test_satisfied_zero_ceilings_do_not_mask_limiting_corner(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         points = campaign.build_points(tb, None, None, None)
         metrics = {}
-        for name, limits in LINE_DRIVE_LIMITS.items():
+        for name, limits in tb.checks.items():
             if "min" in limits and "max" in limits:
                 metrics[name] = (limits["min"] + limits["max"]) / 2
             elif "min" in limits:
                 metrics[name] = 1.0 if name.startswith("rf_ratio_") else limits["min"] + 0.1
-            else:
+            elif "max" in limits:
                 metrics[name] = 1.0 if name.startswith("rf_ratio_") else limits["max"]
         results = [PointResult(point, "ok", dict(metrics)) for point in points]
         results[-1].measurements["rf_ratio_p_max"] = 1.10418
@@ -544,11 +663,39 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
         self.assertEqual(campaign.negative_control("rx-mismatch"), {"vos_mv": "0.0"})
 
+    def test_rx_binding_allows_an_unanswered_report_only_delay(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "rx-diff" / "testbench"
+            shutil.copytree(campaign.SIM_DIR / "rx-diff/testbench", bench)
+            path = bench / "tb.json"
+            manifest = json.loads(path.read_text())
+            for label, spec in (("report_only", {"description": "delay when answered"}), ("graded", {"max": 50.0})):
+                bundle = root / label
+                with self.subTest(spec=spec), patch.object(campaign, "SIM_DIR", root):
+                    manifest["checks"]["tpd_rise_ns"] = spec
+                    path.write_text(json.dumps(manifest))
+                    tb = load(bench)
+                    freeze(tb, bundle / "_batch/frozen")
+                    shutil.copyfile(dut_path(tb), bundle / dut_path(tb).name)
+                    points = campaign.build_points(tb, None, None, None)
+                    metrics = {name: 0.0 for name in tb.checks if name != "tpd_rise_ns"}
+                    results = [PointResult(p, "ok", dict(metrics, tpd_unanswered=1.0)) for p in points]
+                    results[7].measurements["trip_hi_mv_max"] = 210.0
+                    campaign.export_metrics(bundle, tb, results)
+                    population = [{"binding": "RX-DIFF"}]
+                    if "max" in spec:
+                        with self.assertRaisesRegex(campaign.CampaignError, "tpd_rise_ns"):
+                            campaign.resolve_bindings(population, bundle, "rx-diff")
+                    else:
+                        campaign.resolve_bindings(population, bundle, "rx-diff")
+                        self.assertIn(points[7].corner_id, population[0]["source"])
+
     def test_rx_binding_selects_the_worst_trip_point(self):
         tb = load(campaign.SIM_DIR / "rx-diff")
         points = campaign.build_points(tb, None, None, None)
         metrics = {name: (limits["min"] if "min" in limits else limits["max"] - 10.0)
-                   for name, limits in RX_DIFF_LIMITS.items()}
+                   for name, limits in tb.checks.items() if "min" in limits or "max" in limits}
         metrics.update(trip_hi_mv_max=-5.0, trip_lo_mv_max=5.0, v_hi_frac_min=1.0, v_lo_frac_max=0.0)
         results = [PointResult(point, "ok", dict(metrics)) for point in points]
         results[7].measurements["trip_lo_mv_max"] = 12.0
@@ -600,11 +747,15 @@ class PullUpCampaignTests(unittest.TestCase):
             return [PointResult(p, "ok", {"env_margin_min": (margins or {}).get(p.corner_id, 0.02), "t_attach_us": 0.1})
                     for p in points]
 
-        def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, **kwargs):
+        def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, annotate=None, **kwargs):
+            tb = load(campaign.SIM_DIR / experiment) if isinstance(experiment, str) else experiment
+            experiment = tb.experiment
             results = rows(experiment, points)
+            if annotate:
+                annotate(tb, results)
             calls.append({"experiment": experiment, "points": list(points), "params": point_params, "lv_rail": lv_rail,
-                          "verdict": result_notes(results) if result_notes else [], **kwargs})
-            failed = any(campaign.evaluate(experiment, row.measurements) for row in results)
+                          "verdict": result_notes(tb, results) if result_notes else [], **kwargs})
+            failed = any(campaign.evaluate(tb.checks, row.measurements) for row in results)
             record = None if kwargs.get("no_write") else {"record_id": f"{experiment}-record", "status": "fail" if failed else "pass"}
             return int(failed), record, results
         return execute
@@ -640,6 +791,48 @@ class PullUpCampaignTests(unittest.TestCase):
         self.assertEqual(next(line for line in grid["verdict"] if line.startswith("tt:")),
                          "tt: pass, 9 points, worst envelope margin 2.000 % of the nominal current at tt_-40c_3.00v")
         self.assertIn("ATTACH: 15 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_attach_summaries_follow_each_grids_frozen_checks(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for experiment in ("rpu-cal", "rpu-attach"):
+                shutil.copytree(campaign.SIM_DIR / experiment / "testbench", root / experiment / "testbench")
+            path = root / "rpu-attach/testbench/tb.json"
+            manifest = json.loads(path.read_text())
+
+            grid_benches = []
+
+            def load_grid(directory):
+                tb = load(directory)
+                if tb.experiment == "rpu-attach":
+                    grid_benches.append(tb)
+                return tb
+
+            def collect(tb, points, *_):
+                # Tighten the next grid during calibration, then relax the live
+                # manifest during the paired run. Its opposing run sees the edit.
+                if tb.experiment == "rpu-cal":
+                    manifest["checks"]["t_attach_us"]["max"] = 0.01
+                    metrics = {"cal_code": 16.0, "cal_min_step_a": 2e-5}
+                else:
+                    grid_benches[-1].checks["t_attach_us"]["max"] = 2.5
+                    manifest["checks"]["t_attach_us"]["max"] = 2.5
+                    metrics = {"env_margin_min": 0.02, "t_attach_us": 0.1}
+                path.write_text(json.dumps(manifest))
+                return [PointResult(p, "ok", dict(metrics)) for p in points]
+
+            with patch.object(campaign, "load", load_grid), patch.object(campaign, "SIM_DIR", root), \
+                    patch.object(campaign, "find_sg13g2_pdk", return_value=SharedFixtureTests.PDK), \
+                    patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                    patch.object(campaign, "run_klt", return_value={}), patch.object(campaign, "collect", collect), \
+                    redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as errors:
+                rc = campaign.attach(backend="local", corner_names=["tt"], temps=[25], supplies=[3.0],
+                                     no_write=True, allow_toolchain_drift=True)
+            self.assertEqual(rc, 1)
+            self.assertIn("t_attach_us max limit=0.01", errors.getvalue())
+            self.assertIn("FAIL die tt (paired rails)", out.getvalue())
+            self.assertIn("pass die tt (VDD33 3 V, VDD 1.32 V)", out.getvalue())
+            self.assertIn("ATTACH: 0 of 1 dies pass", out.getvalue())
 
     def test_a_disposable_calibration_leaves_no_record_to_cite(self):
         # --no-write is the documented way to probe one die on a host: the
@@ -713,20 +906,22 @@ class PullUpCampaignTests(unittest.TestCase):
                     self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
                 campaign.attach_codes(dies, backend="batch", no_write=True, fixed_code=None, codes_from="cal-record",
                                       allow_toolchain_drift=False)
+
     def test_a_calibration_that_does_not_pass_stops_the_campaign(self):
         calls = []
         real_codes = self.code_of
 
-        def non_monotonic(experiment, *, points, **kwargs):
+        def non_monotonic(experiment, *, points, no_write, **kwargs):
             calls.append(experiment)
             rows = [PointResult(p, "ok", {"cal_code": float(real_codes(p.corner.name)), "cal_min_step_a": -1e-6})
                     for p in points]
-            return 1, {"record_id": "cal", "status": "fail"}, rows
+            return 1, None if no_write else {"record_id": "cal", "status": "fail"}, rows
 
         with patch.object(campaign, "execute", non_monotonic):
-            with self.assertRaisesRegex(campaign.CampaignError, "calibration record cal is fail"):
-                campaign.attach(backend="batch", no_write=True)
-        self.assertEqual(calls, ["rpu-cal"], "nothing is graded on a failed calibration")
+            for no_write, message in ((True, "failed its calibration checks"), (False, "calibration record cal is fail")):
+                with self.subTest(no_write=no_write), self.assertRaisesRegex(campaign.CampaignError, message):
+                    campaign.attach(backend="batch", no_write=no_write)
+        self.assertEqual(calls, ["rpu-cal", "rpu-cal"], "nothing is graded on a failed calibration")
 
     def test_lv_rail_override_reaches_the_pull_up_decks_beside_the_code(self):
         tb = load(campaign.SIM_DIR / "rpu-attach")

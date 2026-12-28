@@ -1,4 +1,4 @@
-"""RX-DIFF bench: differential-sensitivity extraction and its limits.
+"""RX-DIFF bench: differential-sensitivity extraction.
 
 The receiver bench (``sim/rx-diff``) sweeps the differential input
 ``dv`` through zero at eighteen common modes in both directions, holds
@@ -33,14 +33,9 @@ DIFFERENTIAL_STEP_V = 0.001
 FULL_DIFFERENTIAL_V = 0.2
 #: Delay metrics, reported only for a direction the output produced.
 RX_DELAY_METRICS: tuple[str, ...] = ("tpd_rise_ns", "tpd_fall_ns")
-#: Whole-PHY budgets the receiver share is reported against (spec rows
-#: PWR-SUSP and PWR-ACT). The receiver alone must not exceed them.
+#: Whole-PHY suspend budget of row PWR-SUSP (A) the report-only ``i_susp_share``
+#: expresses the receiver's current as a fraction of.
 SUSPEND_BUDGET_A = 50e-6
-ACTIVE_BUDGET_A = 6e-3
-#: sg13_hv limits named under row SUP: 3.3 V drain-source in the HV corner
-#: library and 3.3 V gate in the process specification (27 C, LG >= 0.6 /
-#: 0.5 um).
-HV_TERMINAL_LIMIT_V = 3.3
 
 RX_DIFF_OUTPUTS: tuple[str, ...] = (
     "rx_up.txt", "rx_dn.txt", "pads_act.txt", "pads_sus.txt", "seq.txt", "rx_tran.txt",
@@ -51,20 +46,6 @@ STRESS_STATES = ("a", "b", "u", "v")
 PAD_DEVICES = ("nnd", "nndp", "npd", "npdp", "xtn", "xtp", "xktn", "xktp")
 INTERNAL_DEVICES = ("xs", "xswp", "xs2", "xmf1", "xqu1", "xqd1", "xqm1", "xun1", "xup2", "xlvn", "xhn1")
 SUSPEND_CASES = ("j", "k", "se0", "36", "036")
-
-RX_DIFF_LIMITS: dict[str, dict] = {
-    "trip_hi_mv_max": {"max": 200.0},
-    "trip_lo_mv_max": {"max": 200.0},
-    "v_hi_frac_min": {"min": 0.7},
-    "v_lo_frac_max": {"max": 0.3},
-    "ep_08_dp_hi": {"min": 0.7}, "ep_08_dm_hi": {"max": 0.3},
-    "ep_25_dp_hi": {"min": 0.7}, "ep_25_dm_hi": {"max": 0.3},
-    "rx_susp_max_frac": {"max": 0.3},
-    "i_susp_sum": {"max": SUSPEND_BUDGET_A},
-    "bias_cut_ratio": {"max": 1e-3},
-    "i33_act": {"max": ACTIVE_BUDGET_A},
-    "st_pad_max_v": {"max": HV_TERMINAL_LIMIT_V},
-}
 
 
 def _blocks(dv, rx, vcm) -> dict[float, list[int]]:

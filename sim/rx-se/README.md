@@ -167,9 +167,12 @@ passed every electrical limit. During the slews the largest observed step
 was 26.5 ps. During idle J it reached 2 ns. The local runs took 14–16 s per
 deck. To repeat an individual probe, take its deck from the [binding
 archive](corners/20261226-110700-a44f251/points.tar.gz), expand `$PDK_ROOT`
-in the copied model paths, and place the archived DUT and current bench
-fragment beside it. Run `ngspice -b` on that deck and read its outputs with
-`sg13g2.benches.extract_rx_se` and `evaluate("rx-se", metrics)`.
+in the copied model paths, and place the archived DUT and the revised
+`tb_rx_se.spice` beside it. The [nominal replay fixture](corners/20261226-130217-917ce04/_batch/frozen)
+contains both the revised fragment and its manifest. Run `ngspice -b`
+on the deck, read its outputs with `sg13g2.benches.extract_rx_se` and
+grade the metrics with `evaluate(campaign.load(frozen_dir).checks, metrics)`,
+where `frozen_dir` is that fixture directory.
 
 **Fleet evidence on the revised fixture (#73).** The eight `a44f251` records
 under [Recorded results](#recorded-results) are superseded by eight records

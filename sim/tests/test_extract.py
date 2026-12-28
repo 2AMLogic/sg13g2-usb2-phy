@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2 import benches
+from sg13g2.deck import load
 from sg13g2.tx_stress import peak
 from sg13g2.extract import (
     MeasurementError,
@@ -34,6 +35,10 @@ T = [i * T_STEP for i in range(int(1200 / T_STEP) + 1)]
 VDD = 3.3
 EDGE_NS = 8.0
 DELAY_NS = 5.0
+SIM_DIR = Path(__file__).resolve().parents[1]
+#: The captured checks of the shipped benches these gates exercise.
+LINE_DRIVE = load(SIM_DIR / "tx-line-drive").checks
+TX_OFF = load(SIM_DIR / "tx-off").checks
 
 
 def cubic_edge(t, start, v0, v1, width=EDGE_NS, delay=DELAY_NS):
@@ -134,14 +139,23 @@ class CrossoverTests(unittest.TestCase):
 
 def limit_failures(metrics):
     """Limit failures only, ignoring the metrics a partial dict omits."""
-    return [f for f in benches.evaluate("tx-line-drive", metrics) if f["kind"] != "missing"]
+    return [f for f in benches.evaluate(LINE_DRIVE, metrics) if f["kind"] != "missing"]
 
 
 class GateTests(unittest.TestCase):
     def test_missing_metric_fails(self):
-        failures = benches.evaluate("tx-line-drive", {})
-        self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": benches.LINE_DRIVE_LIMITS["xc_jk"], "value": None}, failures)
-        self.assertEqual(len(failures), len(benches.LINE_DRIVE_LIMITS))
+        failures = benches.evaluate(LINE_DRIVE, {})
+        self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": {"min": 1.3, "max": 2.0}, "value": None},
+                      failures)
+        graded = {name for name, spec in LINE_DRIVE.items() if "min" in spec or "max" in spec}
+        self.assertEqual({failure["measurement"] for failure in failures}, graded)
+
+    def test_only_captured_limits_grade(self):
+        self.assertEqual(benches.evaluate({"voh_p": {"min": 2.8, "max": 3.6, "description": "TX-DC"}}, {"voh_p": 2.7}),
+                         [{"measurement": "voh_p", "kind": "min", "limit": 2.8, "value": 2.7}])
+        self.assertEqual(benches.evaluate({"voh_p": {"description": "recorded only"}}, {}), [], "prose is no limit")
+        self.assertEqual(benches.evaluate({}, {"voh_p": 2.7}), [])
+        self.assertGreater(TX_OFF["rin_p"]["min"], 300_000.0, "TX-OFF is strictly above 300 kOhm")
 
     def test_complete_valid_metrics_pass(self):
         vp = line(STATES_P, VDD)
@@ -154,7 +168,7 @@ class GateTests(unittest.TestCase):
         for name in ("z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m"):
             metrics[name] = 34.0
             metrics[name.replace("z_", "iv_") + "_excess"] = -0.1
-        self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
+        self.assertEqual(benches.evaluate(LINE_DRIVE, metrics), [])
 
     def test_other_pad_high_during_either_se0_fails(self):
         for start, stop, stuck_pad in ((450, 560, "m"), (783, 900, "p")):
@@ -279,7 +293,7 @@ class PadSweepTests(unittest.TestCase):
         self.assertGreater(incremental_impedance_ohms(v, current, 0.5, 2.5), 300000)
         with self.assertRaises(MeasurementError):
             worst_pad_impedance(v[:-1], current[:-1])
-        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 300000, "rin_m": 300000}))
+        self.assertTrue(benches.evaluate(TX_OFF, {"rin_p": 300000, "rin_m": 300000}))
 
     def test_iv_envelope_checks_interior_points_and_coverage(self):
         i = [k * 0.00025 for k in range(161)]
@@ -307,7 +321,7 @@ class PadSweepTests(unittest.TestCase):
         forced = [0.1 * i for i in range(37)]
         leak = [v / 1e6 for v in forced]
         self.assertAlmostEqual(incremental_impedance_ohms(forced, leak, 0.5, 2.5), 1e6)
-        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 1e6, "rin_m": 2e5}))
+        self.assertTrue(benches.evaluate(TX_OFF, {"rin_p": 1e6, "rin_m": 2e5}))
 
 
 if __name__ == "__main__":
