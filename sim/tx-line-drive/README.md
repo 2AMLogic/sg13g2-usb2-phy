@@ -70,8 +70,8 @@ The grids below supersede these single-deck replays.
 
 `XNC`'s gate is now driven by its own inverter from `nen`, `XNB5` went from
 1.02 to 0.98 µm, and a supply detector holds the enable off while VDD is
-absent (`design/README.md`). All three grids ran on the fleet and pass at
-every point. The manifest also records the new devices' terminals and the
+absent (`design/README.md`). The paired and resistor-corner grids ran on
+the fleet and pass at every point. The manifest also records the new devices' terminals and the
 `en_h` and `voff` node extrema.
 
 - [`20261228-205654-d7a5cee`](records/20261228-205654-d7a5cee.md): the
@@ -81,7 +81,11 @@ every point. The manifest also records the new devices' terminals and the
   0.941–1.085 on D+ and 0.954–1.084 on D−, crossovers 1.397–1.896 V, zero
   reversal. Supersedes `20261228-160649-081697c` and is the binding grid for
   the mismatch populations (`sim/tx-mismatch/README.md`).
-- @@OPP@@
+- **Opposing rail extremes: not run on this netlist.** Four submissions were
+  refused by the fleet with `batch_no_capacity`. The nearest evidence is
+  [`20261228-201302-b985553`](records/20261228-201302-b985553.md), the same
+  drive path without the supply detector: 45/45 pass, crossovers
+  1.345–1.957 V. It is not evidence for `688824b8`.
 - [`20261228-211510-d7a5cee`](records/20261228-211510-d7a5cee.md): PDK
   resistor corners `res_bcs` / `res_wcs`, 90 points; 30.9–42.6 Ω, V_OL at
   most 0.1003 V under the note loads, edges 5.205–7.962 ns, rise/fall

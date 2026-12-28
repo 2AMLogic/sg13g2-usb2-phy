@@ -177,9 +177,11 @@ pulled a released low pad up toward VDD33.
 
 **Terminal stress on the revised TX.** Each entry is the peak absolute
 VDS / VGS / VGD in volts, taken over both signed extrema on both lines and
-over every unit of the three line-drive grids (paired, opposing-rail and
-resistor-corner, 180 decks) and the three TX-OFF grids (180 decks) on
-`688824b8`. The drive transient includes enable and the released tail; the
+over every unit of two line-drive grids (paired and resistor-corner, 135
+decks) and the three TX-OFF grids (180 decks) on `688824b8`. **The
+opposing-rail line-drive grid has not run on this netlist** (four fleet
+submissions were refused with `batch_no_capacity`), so the drive column
+does not cover (3.0, 1.32) or (3.6, 1.08) V. The drive transient includes enable and the released tail; the
 DC sweeps are the released-pad sweeps and the supply ramps the sequencing
 transient to 1.0 µs. The `XDEP` / `XDEN` / `XDPD` devices are shared by
 both lines and are probed under both names. From `sim/`, regenerate the
@@ -189,7 +191,27 @@ table from the retained logs with
 python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d7a5cee --off tx-off/corners/*-d7a5cee
 ```
 
-@@TABLE@@
+| Device | Drive transient (135 units) | Released DC sweep (180 units) | Rail sequencing (180 units) |
+|---|---|---|---|
+| `XND` | 3.038 / 3.608 / 3.608 | 0.000 / 0.000 / 0.000 | 0.302 / 0.840 / 0.840 |
+| `XNPD` | 3.038 / 3.603 / 3.603 | 0.000 / 3.600 / 3.600 | 0.302 / 3.600 / 3.600 |
+| `XNC` | 3.662 / 3.602 / 3.601 | 3.600 / 0.000 / 3.600 | 3.609 / 0.310 / 3.601 |
+| `XPD` | 3.601 / 3.607 / 3.605 | 3.600 / 0.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XMP` | 3.613 / 3.721 / 3.720 | 0.000 / 3.600 / 3.600 | 0.006 / 3.820 / 3.820 |
+| `XMN` | 3.612 / 3.625 / 3.720 | 3.600 / 0.000 / 3.600 | 3.820 / 0.658 / 3.820 |
+| `XMP2` | 3.615 / 3.613 / 3.613 | 3.600 / 0.000 / 3.600 | 3.820 / 0.006 / 3.820 |
+| `XMN2` | 3.611 / 3.612 / 3.613 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XMX1` | 3.600 / 3.601 / 0.846 | 3.600 / 3.600 / 0.600 | 0.220 / 3.600 / 3.600 |
+| `XMX2` | 0.846 / 3.616 / 3.613 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.006 |
+| `XMX2B` | 0.846 / 3.601 / 3.600 | 0.600 / 3.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XWPX` | 0.478 / 3.615 / 3.611 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XWVX` | 0.367 / 3.616 / 3.615 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.006 |
+| `XGPP` | 3.605 / 3.607 / 3.622 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
+| `XCBP` | 3.606 / 3.623 / 3.641 | 3.600 / 0.568 / 3.600 | 3.600 / 0.568 / 3.600 |
+| `XCBN` | 3.641 / 3.603 / 3.641 | 0.449 / 3.600 / 3.600 | 0.449 / 3.600 / 3.600 |
+| `XDEP` | 3.606 / 3.600 / 0.007 | 3.597 / 3.600 / 1.986 | 3.597 / 3.600 / 1.986 |
+| `XDEN` | 0.007 / 1.320 / 1.326 | 1.986 / 1.320 / 1.356 | 1.986 / 1.320 / 1.356 |
+| `XDPD` | 3.625 / 0.007 / 3.621 | 0.658 / 1.986 / 1.986 | 0.658 / 1.986 / 1.986 |
 
 **The `en_h` overshoot in drive, and the buffer that removes it.** Until
 `86a9716a`, `XNC`'s gate sat on the level-shifter output `en_h`. `XNC` stays
@@ -755,6 +777,10 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   (TX-OFF, SUP and IF-PAD). Recovery after removing the pad stress is
   recorded; a faster return of `mx` to the rail is a design option, not a
   row.
+- Run the opposing-rail line-drive grid on `688824b8`
+  (`--lv-rails 3.0:1.32,3.6:1.08`). One local probe of the corner that
+  failed before the `XNB5` change (SF / 125 °C / (3.6, 1.08) V) reads a K→J
+  crossover of 1.957 V against 2.0 V; a probe is not the grid.
 - The three mismatch populations, the parameter check and the enabled draws
   have not run on `688824b8`. They wait on the resistor centring fix (#60).
   `tx-powerup` has not run with mismatch draws either.
