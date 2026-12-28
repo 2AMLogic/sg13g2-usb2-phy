@@ -13,7 +13,7 @@ itself):
 
 The fragment must NOT contain ``.include`` of models, ``.lib``, ``.temp``,
 ``.control`` or ``.end`` -- the harness owns all of those (see
-runner.compose_deck) so that one netlist fragment can be swept across the
+the deck composer, sg13g2.deck) so that one netlist fragment can be swept across the
 whole PVT grid without editing. The harness hands the fragment:
 
     vdd_val   the supply for this PVT point (nominal, +tol or -tol)
@@ -23,7 +23,7 @@ whole PVT grid without editing. The harness hands the fragment:
 plus anything in the manifest's ``params`` map. Those three names are
 RESERVED (:data:`RESERVED_PVT_PARAMS`, compared case-insensitively): a
 ``params`` key that collides with one is rejected at load time, and
-``runner.compose_deck`` refuses a hand-built Testbench that does the same.
+``sg13g2.deck.compose_deck`` refuses a hand-built Testbench that does the same.
 Select supply/temperature via ``nominal_supply_v`` / ``supply_tolerance`` /
 ``temperatures_c`` instead.
 
@@ -34,7 +34,7 @@ directive, or split across ``+`` continuation lines -- competes with the
 definition the harness emits ahead of the fragment include, so it is
 rejected by :func:`validate_netlist` at load time (before inputs are
 frozen, evidence reserved or a worker launched) and again by
-``runner.compose_deck`` (so a hand-built Testbench cannot compose competing
+``sg13g2.deck.compose_deck`` (so a hand-built Testbench cannot compose competing
 definitions either), with the fragment path and the offending line.
 Everything else keeps working: ordinary custom parameters, *uses* of the
 reserved names in expressions or comments (``.param ratio='vdd_val/2'``
@@ -72,13 +72,13 @@ offending value:
                        deliberately no ngspice expression parser here)
     checks             a JSON object when present; explicit null is invalid,
                        omitted means {}
-    checks.*           every limit (min, max, *_spread_pct, and the values of
-                       *_spread_pct_by_axis) is a finite number
+    checks.*           every limit (``min``, ``max``) is a finite number;
+                       ``description`` is prose
     checks             a corner-matrix manifest must carry at least one
-                       executable limit (a ``description`` or an empty
-                       ``*_by_axis`` object is not one); measurement-only
-                       experiments declare ``evidence.record_kind =
-                       "characterization"`` with ``data_provenance``
+                       executable limit (a ``description`` alone is not
+                       one); measurement-only experiments declare
+                       ``evidence.record_kind = "characterization"`` with
+                       ``data_provenance``
 
 TOP-LEVEL KEYS are closed (:data:`MANIFEST_KEYS`): an unknown key such as
 ``temperaturs_c`` is rejected at load with the manifest path, the unknown
@@ -86,12 +86,26 @@ fields and the supported keys. A block that deliberately extends the loader
 passes ``load(dir, extra_keys=("my_key",))``; otherwise put block data in
 ``evidence``.
 
+INHERITANCE (:data:`EXTENDS_KEY`): a manifest that differs from another
+bench's in a few keys -- a twin that must be driven and graded by exactly
+the same stimulus and limits -- states only those keys and names the
+other manifest in ``extends``, as a path relative to its own directory.
+:func:`load` reads that source (which may itself extend another; a cycle
+is refused), merges the declaring manifest over it object by object -- the
+declaring value wins, an array or scalar replaces the source's whole value
+-- and takes the *merged* JSON, serialized deterministically and without
+``extends``, as the captured manifest bytes
+(:attr:`Testbench.manifest_bytes`). A frozen copy is therefore
+self-contained and reloads without the source, and its ``manifest_sha256``
+is that of the merged bytes. Each manifest in the chain is decoded and
+key-checked on its own, so a misspelt field is reported where it is
+written; the remaining validation runs on the merged result.
+
 Booleans, strings, null, NaN and +/-Infinity are rejected; JSON ``NaN`` /
 ``Infinity`` constants are refused when the manifest is parsed. So is an
-object that declares the same key twice -- at the top level, in a
-measurement's ``checks`` or inside a ``*_by_axis`` map, even when both
-values are identical: the decoder would otherwise silently keep only the
-last value (see :mod:`strict_json`).
+object that declares the same key twice -- at the top level or in a
+measurement's ``checks``, even when both values are identical: the decoder
+would otherwise silently keep only the last value (see :mod:`strict_json`).
 """
 
 from __future__ import annotations
@@ -195,12 +209,14 @@ def directive_kind(word: str) -> str | None:
 CHECK_KEYS = (
     "min",
     "max",
-    "max_spread_pct",
-    "min_spread_pct",
-    "min_spread_pct_by_axis",
-    "max_spread_pct_by_axis",
     "description",
 )
+
+#: Top-level key by which a manifest derives from another: the source
+#: manifest's path, relative to the declaring manifest's directory. The
+#: declaring manifest's keys are merged over the source's (see the module
+#: docstring) and the key itself never reaches the captured bytes.
+EXTENDS_KEY = "extends"
 
 #: Every top-level key a ``tb.json`` manifest may carry. Anything else is a
 #: typo (``temperaturs_c``, ``chekcs``, ``corner``) that would otherwise fall
@@ -210,6 +226,7 @@ CHECK_KEYS = (
 #: block whose loader intentionally reads more top-level keys passes them as
 #: ``load(..., extra_keys=(...))`` (or wraps ``load`` with a fixed set).
 MANIFEST_KEYS = (
+    "extends",
     "name",
     "netlist",
     "description",
@@ -231,7 +248,7 @@ MANIFEST_KEYS = (
 #: ``params`` may not reuse them (case-insensitive), and neither may a
 #: fragment's top-level ``.param`` assignments
 #: (:func:`validate_fragment_param_ownership`); shared by load-time
-#: validation and ``runner.compose_deck``.
+#: validation and ``sg13g2.deck.compose_deck``.
 RESERVED_PVT_PARAMS = ("vdd_val", "vdd_nom", "temp_c")
 
 
@@ -386,7 +403,7 @@ def validate_fragment_param_ownership(tb: Testbench) -> None:
 
     Called from :func:`validate_netlist` (hence by :func:`load`, before
     inputs are frozen, evidence reserved or a worker launched) and again by
-    ``runner.compose_deck``, so neither a loaded nor a hand-built
+    ``sg13g2.deck.compose_deck``, so neither a loaded nor a hand-built
     Testbench can compose competing definitions of the quantities the
     recorded PVT tuple claims to control. The captured netlist bytes are
     checked, not a later read of the live file.
@@ -417,9 +434,6 @@ def _manifest_params(manifest: dict, path: Path) -> dict:
         raise ValueError(f"{path}: {_reserved_param_message(key)}")
     return dict(params)
 
-
-#: Axis names accepted by the per-axis sensitivity checks.
-AXES = ("process", "temperature", "supply")
 
 PROVENANCE_RULE = (
     "netlist_provenance must be 'schematic', 'schematic (<detail>)' or start with "
@@ -462,8 +476,9 @@ class Testbench:
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated (product#229). Every hash, snapshot and frozen
     #: copy derives from these, never from a later read of the live files.
-    #: ``None`` only for a hand-built Testbench, which falls back to reading
-    #: the live file.
+    #: For a manifest that ``extends`` another these are the serialized
+    #: merged bytes, not the file's own. ``None`` only for a hand-built
+    #: Testbench, which falls back to reading the live file.
     manifest_bytes: bytes | None = field(default=None, repr=False, compare=False)
     netlist_bytes: bytes | None = field(default=None, repr=False, compare=False)
     #: Run-owned immutable copies written by :func:`freeze`; ``None`` until
@@ -607,20 +622,6 @@ def _validate_checks(checks: dict[str, dict], measure: dict[str, str], path: Pat
                 f"{path}: check {name!r} has unknown key(s) {', '.join(unknown)}; "
                 f"known: {', '.join(CHECK_KEYS)}"
             )
-        for axis_key in ("min_spread_pct_by_axis", "max_spread_pct_by_axis"):
-            axes = spec.get(axis_key)
-            if axes is None:
-                continue
-            if not isinstance(axes, dict):
-                raise ValueError(f"{path}: check {name!r}: {axis_key} must be an object")
-            unknown_axes = sorted(set(axes) - set(AXES))
-            if unknown_axes:
-                raise ValueError(
-                    f"{path}: check {name!r}: unknown axis/axes {', '.join(unknown_axes)} in "
-                    f"{axis_key}; known: {', '.join(AXES)}"
-                )
-            for axis, limit in axes.items():
-                _finite_number(limit, f"check {name!r}: {axis_key}[{axis!r}]", path)
         for key, limit in spec.items():
             if key == "description":
                 if not isinstance(limit, str):
@@ -628,7 +629,7 @@ def _validate_checks(checks: dict[str, dict], measure: dict[str, str], path: Pat
                         f"{path}: check {name!r}: 'description' must be a string, "
                         f"got {type(limit).__name__}"
                     )
-            elif key not in ("min_spread_pct_by_axis", "max_spread_pct_by_axis"):
+            else:
                 _finite_number(limit, f"check {name!r}: {key!r}", path)
 
 
@@ -637,14 +638,8 @@ LIMIT_KEYS = tuple(k for k in CHECK_KEYS if k != "description")
 
 
 def has_executable_limit(checks: dict) -> bool:
-    """Does any check carry a real limit? ``description`` and empty
-    ``*_by_axis`` objects do not count."""
-    for spec in checks.values():
-        for key in LIMIT_KEYS:
-            if key in spec and (spec[key] or key not in (
-                    "min_spread_pct_by_axis", "max_spread_pct_by_axis")):
-                return True
-    return False
+    """Does any check carry a real limit? ``description`` is prose."""
+    return any(key in spec for spec in checks.values() for key in LIMIT_KEYS)
 
 
 def _require_executable_limits(checks: dict, path: Path) -> None:
@@ -667,7 +662,7 @@ def _manifest_corners(manifest: dict, path: Path) -> tuple[str, ...]:
     means a non-empty JSON array of non-blank corner / corner-set names --
     an empty array or a bare string is refused here rather than silently
     running some other matrix. Whether each name is *registered* is checked
-    when the CLI resolves the selection (corners.resolve_corners), so a
+    when the caller resolves the selection (corners.resolve_corners), so a
     block's own ``register_corner_set()`` calls are honoured.
     """
     if "corners" not in manifest:
@@ -726,11 +721,75 @@ def _check_manifest_keys(manifest: dict, path: Path, extra_keys: tuple[str, ...]
         )
 
 
+def _read_manifest(path: Path, extra_keys: tuple[str, ...]) -> tuple[dict, bytes]:
+    """The JSON object in ``path``, strictly decoded and key-checked, with its bytes."""
+    data = path.read_bytes()
+    try:
+        manifest = json.loads(
+            data.decode("utf-8"),
+            parse_constant=_reject_constant,
+            object_pairs_hook=no_duplicate_keys,
+        )
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{path}: manifest must be a JSON object")
+    _check_manifest_keys(manifest, path, extra_keys)
+    return manifest, data
+
+
+def _merge_manifest(base: dict, over: dict) -> dict:
+    """``over`` merged onto ``base``: object values merge key by key with
+    ``over`` winning, and any other value (array, string, number, null)
+    replaces the base's whole value."""
+    merged = dict(base)
+    for key, value in over.items():
+        inherited = merged.get(key)
+        merged[key] = (
+            _merge_manifest(inherited, value)
+            if isinstance(inherited, dict) and isinstance(value, dict) else value
+        )
+    return merged
+
+
+def _resolve_manifest(path: Path, extra_keys: tuple[str, ...],
+                      chain: tuple[Path, ...]) -> tuple[dict, bytes]:
+    """The manifest at ``path`` with every manifest it :data:`extends` merged
+    under it, and the bytes captured for it.
+
+    ``chain`` holds the manifests being resolved, ``path`` last; a source
+    already in it is a cycle. A manifest that extends nothing is captured
+    as its own file bytes; one that does is captured as the merged JSON.
+    """
+    manifest, data = _read_manifest(path, extra_keys)
+    if EXTENDS_KEY not in manifest:
+        return manifest, data
+    declared = manifest[EXTENDS_KEY]
+    if not isinstance(declared, str) or not declared.strip():
+        raise ValueError(
+            f"{path}: {EXTENDS_KEY!r} must be a non-blank path to a source manifest, "
+            f"relative to {path.parent}"
+        )
+    source = (path.parent / declared).resolve()
+    if source in chain:
+        raise ValueError(
+            f"{path}: {EXTENDS_KEY!r} cycle: "
+            + " -> ".join(str(member) for member in (*chain, source))
+        )
+    if not source.is_file():
+        raise FileNotFoundError(f"{path}: {EXTENDS_KEY!r} names no manifest: {source}")
+    base, _ = _resolve_manifest(source, extra_keys, (*chain, source))
+    merged = _merge_manifest(base, {key: value for key, value in manifest.items() if key != EXTENDS_KEY})
+    return merged, (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     """Load a testbench manifest into a :class:`Testbench`.
 
     Unknown top-level manifest keys are rejected; ``extra_keys`` lets a block
-    that intentionally extends the loader add to the allowed set.
+    that intentionally extends the loader add to the allowed set. A manifest
+    that :data:`extends` another is loaded as the chain merged into one
+    (see the module docstring).
 
     Accepts the experiment directory (``sim/<slug>/``), its ``testbench/``
     subdirectory, or the ``tb.json`` path itself.
@@ -747,18 +806,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     # Capture once (product#229): parsing, validation, hashes, the frozen copy
     # and the snapshot all use these bytes, so a concurrent edit of the live
     # files cannot make them disagree.
-    manifest_bytes = manifest_path.read_bytes()
-    try:
-        manifest = json.loads(
-            manifest_bytes.decode("utf-8"),
-            parse_constant=_reject_constant,
-            object_pairs_hook=no_duplicate_keys,
-        )
-    except ValueError as exc:
-        raise ValueError(f"{manifest_path}: {exc}") from exc
-    if not isinstance(manifest, dict):
-        raise ValueError(f"{manifest_path}: manifest must be a JSON object")
-    _check_manifest_keys(manifest, manifest_path, tuple(extra_keys))
+    manifest, manifest_bytes = _resolve_manifest(manifest_path, tuple(extra_keys), (manifest_path,))
     nominal_supply_v, supply_tolerance, temperatures_c = _pvt_axes(manifest, manifest_path)
     params = _manifest_params(manifest, manifest_path)
     analyses = _manifest_string_array(manifest, manifest_path, "analyses", ("op",), False)
@@ -909,14 +957,3 @@ def validate_netlist(tb: Testbench) -> None:
         )
     validate_fragment_param_ownership(tb)
 
-
-def discover(root: str | Path) -> list[Path]:
-    """Every experiment directory under ``root`` that owns a testbench.
-
-    Looks for ``<root>/<experiment-slug>/testbench/tb.json`` and returns the
-    ``<experiment-slug>`` directories, sorted.
-    """
-    root = Path(root)
-    return sorted(
-        p.parent.parent for p in root.glob(f"*/{TESTBENCH_DIRNAME}/{MANIFEST_NAME}")
-    )

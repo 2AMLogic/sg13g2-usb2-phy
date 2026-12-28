@@ -6,18 +6,22 @@
 // the driver controls (IF-TX) and the analog controls (IF-CTRL). This is the
 // local integration layer around the vendored PDK-independent modules in
 // rtl/common/; it adds the clock and port adapters, the reset synchronizer,
-// the attach and suspend controls, and nothing else. Sky130's 144/30 MHz
+// the attach and suspend controls, and the RX status adapter. Sky130's 144/30 MHz
 // integration top and CDC module are not imported.
 //
 // Receiver qualification (IF-RX): rx_diff carries the data level and the two
 // single-ended bits qualify SE0 and SE1, where the differential bit is
-// ignored. The qualified pair feeds the vendored bit synchronizer, which owns
-// a two-flop synchronizer on each clock edge.
+// ignored. The three outputs feed the vendored bit synchronizer, which owns
+// a two-flop synchronizer on each clock edge and selects the single-ended
+// pair only after two agreeing samples on that edge, so a skew between the
+// single-ended outputs shorter than one reference period never reaches the
+// line as a state.
 //
-// Not implemented here, tracked by the protocol regression and synthesis
-// issues: the response-turnaround guard time, TX abort on bus reset, and
-// the IF-BYTE RxError window (the vendored framer holds RxError until the
-// next start of packet).
+// Packet start is gated here (FS-FRAME, IF-BYTE): no packet starts while
+// one is being received, and the next start waits RESPONSE_GUARD_CYCLES
+// after reception ends, which keeps an immediate reply at least two
+// response bit times past the incoming EOP. Bus reset aborts the packet in
+// flight and releases the driver (BUS-RESET).
 `default_nettype none
 
 module sg13g2_usb_utmi_phy #(
@@ -70,13 +74,14 @@ module sg13g2_usb_utmi_phy #(
     wire rst_n_48m = rst_sync[1];
 
     // ---- receiver input qualification (IF-RX) ----
+    // The synchronizer selects the differential level while the single-ended
+    // pair shows J or K and the pair itself once it has agreed on SE0 or SE1
+    // for two samples on either edge, so a skew between rx_dp and rx_dm that
+    // is shorter than one reference period never reaches the line as a state.
+    // On wake, the pipeline still holds valid pad samples until fresh
+    // differential samples arrive. LineState and the framer's SE0 timer share
+    // this path.
     reg suspend_latch;
-    // Select the retained pads before synchronization. On wake, the
-    // pipeline still holds valid pad samples until fresh differential
-    // samples arrive. LineState and the framer's SE0 timer share this path.
-    wire use_diff = !suspend_latch && (rx_dp ^ rx_dm);
-    wire dp_in = use_diff ? rx_diff  : rx_dp;
-    wire dm_in = use_diff ? ~rx_diff : rx_dm;
 
     // ---- bit synchronizer with falling-edge capture ----
     wire        dp_sync, dm_sync;
@@ -84,11 +89,18 @@ module sg13g2_usb_utmi_phy #(
     wire        sample_dp, sample_dm;
     wire [4:0]  anchor_index, capture_index;
 
+    // While suspended the differential input follows rx_dp, so that when
+    // the single-ended selection is released both chains already agree and
+    // the line does not change on the handoff.
+    wire diff_in = suspend_latch ? rx_dp : rx_diff;
+
     usb_bit_sync u_bit_sync (
         .clk           (clk_48m),
         .rst_n         (rst_n_48m),
-        .dp            (dp_in),
-        .dm            (dm_in),
+        .dp            (rx_dp),
+        .dm            (rx_dm),
+        .diff          (diff_in),
+        .prefer_se     (suspend_latch),
         .dp_sync       (dp_sync),
         .dm_sync       (dm_sync),
         .bit_strobe    (bit_strobe),
@@ -118,7 +130,9 @@ module sg13g2_usb_utmi_phy #(
     wire rx_active, rx_error;
     wire bus_reset_detected;
 
-    usb_bit_destuffer u_bit_destuffer (
+    usb_bit_destuffer #(
+        .COUNT_SYNC_ONE (1'b1)
+    ) u_bit_destuffer (
         .clk_144     (clk_48m),
         .rst_144_n   (rst_n_48m),
         .enable      (rx_active),
@@ -157,9 +171,20 @@ module sg13g2_usb_utmi_phy #(
         .line_state (LineState)
     );
 
+    // The framer drops rx_active when it raises rx_error on an abort.
+    // Extend the controller-facing active window by one cycle on that edge
+    // so the controller can sample the error. Clean EOP timing and internal
+    // framing still follow rx_active directly. The same register marks the
+    // cycle reception ends for the response guard below.
+    reg rx_active_prev;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m) rx_active_prev <= 1'b0;
+        else            rx_active_prev <= rx_active;
+    end
+
     assign RxValid  = rx_byte_valid;
     assign DataIn   = rx_byte;
-    assign RxActive = rx_active;
+    assign RxActive = rx_active || (rx_active_prev && rx_error);
     assign RxError  = rx_error;
     assign bus_reset = bus_reset_detected;
 
@@ -214,6 +239,27 @@ module sg13g2_usb_utmi_phy #(
 
     assign rpu_en = attach_sync[1];
 
+    // ---- response guard (FS-FRAME) ----
+    // The wire's EOP SE0->J precedes the cycle rx_active falls by two or
+    // three reference periods, and the accepted reply byte needs one more
+    // edge before its SYNC launches. Four periods after reception ends put
+    // the outgoing SOP at least nine periods, 2.25 bit times, after that
+    // edge (the row requires two), and an immediate offer reaches SOP
+    // within nine periods of the edge that first samples it (the
+    // allocation in "Response turnaround" is ten).
+    localparam integer RESPONSE_GUARD_CYCLES = 4;
+    // The counter is sized from the value, so changing it cannot truncate it.
+    localparam integer GUARD_WIDTH = (RESPONSE_GUARD_CYCLES > 0)
+                                   ? $clog2(RESPONSE_GUARD_CYCLES + 1) : 1;
+    reg [GUARD_WIDTH-1:0] guard_cnt;
+    wire rx_done = rx_active_prev && !rx_active;
+    always @(posedge clk_48m or negedge rst_n_48m) begin
+        if (!rst_n_48m)            guard_cnt <= 0;
+        else if (rx_done)          guard_cnt <= RESPONSE_GUARD_CYCLES[GUARD_WIDTH-1:0];
+        else if (guard_cnt != 0)    guard_cnt <= guard_cnt - 1'b1;
+    end
+    wire guard_over = (guard_cnt == 0) && !rx_active;
+
     // ---- transmit path ----
     wire framer_tx_drive_en, framer_tx_oe, framer_tx_dp, framer_tx_dn;
 
@@ -221,7 +267,8 @@ module sg13g2_usb_utmi_phy #(
     sg13g2_usb_tx_serializer u_tx_serializer (
         .clk           (clk_48m),
         .rst_n         (rst_n_48m),
-        .start_allowed (se_sample_valid[1] && idle_j && !suspend_latch),
+        .start_allowed (se_sample_valid[1] && idle_j && !suspend_latch && guard_over),
+        .abort         (bus_reset_detected),
         .tx_busy       (tx_busy),
         .TxValid       (TxValid),
         .TxReady       (TxReady),

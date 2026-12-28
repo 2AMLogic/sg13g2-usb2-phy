@@ -49,12 +49,20 @@
     "                         (klayout-tools' own pyproject.toml pins a",
     "                         floor of its own; recorded here so a drift",
     "                         in *this* repo's pin is visible next to",
-    "                         klt's)."
+    "                         klt's).",
+    "PIN 2026-12-24, issue #30 (first real pin; replaces the bootstrap placeholder above). Chosen as the klayout-tools commit the dispatch workers were provisioned with on that date, 0.10.11.dev1148+g77c037faabfc, because it is the first build on which this repository ran the whole digital back end end to end on sg13g2_stdcell: `klt place-and-route` with the shipped `sg13g2` power preset (a PDN with no tapcell step, klayout-tools #1784/#2441/#2447), `klt sta` with propagated clocks and a multi-corner `pdk.corners` sweep, `klt extract --abstract-cells --def-net-names`, `klt lvs` with a `gate-level-verilog` reference and the power-connectivity half (klayout-tools #1952), and `klt erc --findings-only` on a hand-written sg13g2 spec. Verified at that commit on OpenROAD 26Q3-1510-g6cb3f2b704, KLayout 0.30.14 and IHP-Open-PDK 0.3.0. `klt_required_commands` grows from `drc` to the commands flow/par/Makefile invokes; `drc` is kept because the bootstrap entry listed it and the full DRC signoff is the next layout/ issue. `layout/toolchain_pin.py` is the one shared check: every flow/par/ target runs it first. klt's own pyproject floor was re-read at this commit and is still `klayout>=0.30`, so `klayout_package_min` is unchanged."
   ],
-  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@77c037faabfc8144bceabcbbe2c200178ae776da",
   "klt_required_commands": [
-    "drc"
+    "drc",
+    "place-and-route",
+    "sta",
+    "extract",
+    "lvs",
+    "erc",
+    "pdk",
+    "version"
   ],
-  "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+  "klt_last_verified_commit": "77c037faabfc8144bceabcbbe2c200178ae776da",
   "klayout_package_min": "klayout>=0.30"
 }

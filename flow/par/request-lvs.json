@@ -1,0 +1,17 @@
+{
+  "schema": "klt.lvs.request/1",
+  "engine": "klayout",
+  "portable_paths": true,
+  "layout": {
+    "netlist": "route/sg13g2_usb_utmi_phy.gate.spice",
+    "top": "sg13g2_usb_utmi_phy"
+  },
+  "reference": {
+    "netlist": "route/sg13g2_usb_utmi_phy.v",
+    "top": "sg13g2_usb_utmi_phy",
+    "form": "gate-level-verilog",
+    "library": "sg13g2_stdcell",
+    "pdk": "ihp-sg13g2"
+  },
+  "_comment": "layout side is klt extract --abstract-cells 'sg13g2_*' --def-net-names of route/sg13g2_usb_utmi_phy.gds; reference is the same run's as-built netlist"
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "netlist/sg13g2_usb_utmi_phy.v",
+  "hdl_toplevel": "sg13g2_usb_utmi_phy",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "slow_1p08V_125C",
+    "sweep_corners": [
+      "slow_1p08V_125C",
+      "typ_1p20V_25C",
+      "fast_1p32V_m40C"
+    ]
+  },
+  "floorplan": {
+    "method": "utilization",
+    "utilization_pct": 40,
+    "aspect_ratio": 1.0,
+    "core_margin_um": 4.0,
+    "site": "CoreSite"
+  },
+  "io": {
+    "layer_h": "Metal3",
+    "layer_v": "Metal2"
+  },
+  "constraints": {
+    "clock_port": "clk_48m",
+    "clock_period_ns": 20.53137,
+    "input_delay_ns": 2.0,
+    "output_delay_ns": 2.0,
+    "hold_margin_ns": 0.4
+  },
+  "seed": 1,
+  "target_stage": "route",
+  "post_route_spef": true,
+  "portable_paths": true,
+  "outputs": {
+    "dir": "nopower"
+  },
+  "_comment": "NEGATIVE CONTROL: request-par.json with the power block removed; flow/par/selftest.py routes it under flow/build and requires a power-grid gate to fail"
+}

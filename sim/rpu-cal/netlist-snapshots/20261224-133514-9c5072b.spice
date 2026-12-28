@@ -1,0 +1,26 @@
+* Frozen netlist snapshot for record 20261224-133514-9c5072b
+* sha256     : 8b044c7b63811296ad674b0d56d1bf2df2a5ef88c22653be45cbde4a6c45b447
+* This is a verbatim copy taken at record time. Do not edit.
+* tb_rpu_cal.spice -- ATTACH calibration bench for design/usb2_fs_rpu.spice
+*
+* The declared calibration condition of one die: 25 C, VDD33 3.3 V, VDD 1.2 V,
+* rpu_en high and D+ forced to 0 V. VCODE sweeps the trim code 0 to 31 and
+* the branch current is read at every code; the deck then sweeps D+ at the
+* two setting extremes (code 0 and code 31) for range coverage.
+.param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+.param dp_max=3.6
+.param dp_step=0.05
+
+V33   vdd33 0 DC {vdd_val}
+VDDLV vdd   0 DC {vdd_lv}
+XDUT  dutdp rpu_en t4 t3 t2 t1 t0 vdd33 vdd 0 usb2_fs_rpu mm_en={mm_en}
+VSENSE2 dp dutdp 0
+Ven_raw en_p 0 DC {vdd_lv}
+Een rpu_en 0 en_p 0 1
+VCODE code 0 DC {rpu_code}
+Bt4 t4 0 V={vdd_lv*(floor(v(code)/16) - 2*floor(v(code)/32))}
+Bt3 t3 0 V={vdd_lv*(floor(v(code)/8) - 2*floor(v(code)/16))}
+Bt2 t2 0 V={vdd_lv*(floor(v(code)/4) - 2*floor(v(code)/8))}
+Bt1 t1 0 V={vdd_lv*(floor(v(code)/2) - 2*floor(v(code)/4))}
+Bt0 t0 0 V={vdd_lv*(floor(v(code)) - 2*floor(v(code)/2))}
+VDP   dp 0 DC 0

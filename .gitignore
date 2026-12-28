@@ -17,6 +17,20 @@ sim/*/corners/*/_batch/units/
 sim/*/corners/*/_batch/decks/
 # synthesis / P&R scratch
 flow/build/
+# flow/par/route keeps the record's DEF, GDS, as-built netlist, SPEF and
+# gate-level SPICE; the OpenROAD checkpoints, scripts, logs and metrics of
+# the run are scratch.
+flow/par/route/*.odb
+flow/par/route/openroad-logs/
+flow/par/route/*.tcl
+flow/par/route/*.commit.json
+flow/par/route/*_metrics.json
+flow/par/route/*.place.def
+flow/par/route/*.cts.def
+flow/par/route/*_parasitics.spice
+flow/par/route/*drc.rpt
+# klt sta keeps its generated OpenROAD scripts and logs here
+flow/par/.klt/
 # verification: Icarus build output of `make -C verification smoke`
 verification/build/
 # local klt install, created by the setup script

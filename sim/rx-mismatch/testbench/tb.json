@@ -1,0 +1,5 @@
+{
+  "extends": "../../rx-diff/testbench/tb.json",
+  "name": "rx-mismatch",
+  "description": "Mismatch twin of rx-diff: the same fixture on the corner-matched *_mismatch sections, one deck per seed."
+}

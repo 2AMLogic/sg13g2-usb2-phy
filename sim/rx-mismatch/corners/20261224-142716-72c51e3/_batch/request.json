@@ -1,0 +1,5216 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "ss_mm_s20001_-40c_3.60v",
+      "deck": "decks/ss_mm_s20001_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20002_-40c_3.60v",
+      "deck": "decks/ss_mm_s20002_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20003_-40c_3.60v",
+      "deck": "decks/ss_mm_s20003_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20004_-40c_3.60v",
+      "deck": "decks/ss_mm_s20004_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20005_-40c_3.60v",
+      "deck": "decks/ss_mm_s20005_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20006_-40c_3.60v",
+      "deck": "decks/ss_mm_s20006_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20007_-40c_3.60v",
+      "deck": "decks/ss_mm_s20007_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20008_-40c_3.60v",
+      "deck": "decks/ss_mm_s20008_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20009_-40c_3.60v",
+      "deck": "decks/ss_mm_s20009_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20010_-40c_3.60v",
+      "deck": "decks/ss_mm_s20010_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20011_-40c_3.60v",
+      "deck": "decks/ss_mm_s20011_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20012_-40c_3.60v",
+      "deck": "decks/ss_mm_s20012_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20013_-40c_3.60v",
+      "deck": "decks/ss_mm_s20013_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20014_-40c_3.60v",
+      "deck": "decks/ss_mm_s20014_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20015_-40c_3.60v",
+      "deck": "decks/ss_mm_s20015_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20016_-40c_3.60v",
+      "deck": "decks/ss_mm_s20016_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20017_-40c_3.60v",
+      "deck": "decks/ss_mm_s20017_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20018_-40c_3.60v",
+      "deck": "decks/ss_mm_s20018_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20019_-40c_3.60v",
+      "deck": "decks/ss_mm_s20019_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20020_-40c_3.60v",
+      "deck": "decks/ss_mm_s20020_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20021_-40c_3.60v",
+      "deck": "decks/ss_mm_s20021_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20022_-40c_3.60v",
+      "deck": "decks/ss_mm_s20022_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20023_-40c_3.60v",
+      "deck": "decks/ss_mm_s20023_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20024_-40c_3.60v",
+      "deck": "decks/ss_mm_s20024_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20025_-40c_3.60v",
+      "deck": "decks/ss_mm_s20025_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20026_-40c_3.60v",
+      "deck": "decks/ss_mm_s20026_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20027_-40c_3.60v",
+      "deck": "decks/ss_mm_s20027_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20028_-40c_3.60v",
+      "deck": "decks/ss_mm_s20028_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20029_-40c_3.60v",
+      "deck": "decks/ss_mm_s20029_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20030_-40c_3.60v",
+      "deck": "decks/ss_mm_s20030_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20031_-40c_3.60v",
+      "deck": "decks/ss_mm_s20031_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20032_-40c_3.60v",
+      "deck": "decks/ss_mm_s20032_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20033_-40c_3.60v",
+      "deck": "decks/ss_mm_s20033_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20034_-40c_3.60v",
+      "deck": "decks/ss_mm_s20034_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20035_-40c_3.60v",
+      "deck": "decks/ss_mm_s20035_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20036_-40c_3.60v",
+      "deck": "decks/ss_mm_s20036_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20037_-40c_3.60v",
+      "deck": "decks/ss_mm_s20037_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20038_-40c_3.60v",
+      "deck": "decks/ss_mm_s20038_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20039_-40c_3.60v",
+      "deck": "decks/ss_mm_s20039_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20040_-40c_3.60v",
+      "deck": "decks/ss_mm_s20040_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20041_-40c_3.60v",
+      "deck": "decks/ss_mm_s20041_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20042_-40c_3.60v",
+      "deck": "decks/ss_mm_s20042_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20043_-40c_3.60v",
+      "deck": "decks/ss_mm_s20043_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20044_-40c_3.60v",
+      "deck": "decks/ss_mm_s20044_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20045_-40c_3.60v",
+      "deck": "decks/ss_mm_s20045_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20046_-40c_3.60v",
+      "deck": "decks/ss_mm_s20046_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20047_-40c_3.60v",
+      "deck": "decks/ss_mm_s20047_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20048_-40c_3.60v",
+      "deck": "decks/ss_mm_s20048_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20049_-40c_3.60v",
+      "deck": "decks/ss_mm_s20049_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20050_-40c_3.60v",
+      "deck": "decks/ss_mm_s20050_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20051_-40c_3.60v",
+      "deck": "decks/ss_mm_s20051_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20052_-40c_3.60v",
+      "deck": "decks/ss_mm_s20052_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20053_-40c_3.60v",
+      "deck": "decks/ss_mm_s20053_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20054_-40c_3.60v",
+      "deck": "decks/ss_mm_s20054_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20055_-40c_3.60v",
+      "deck": "decks/ss_mm_s20055_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20056_-40c_3.60v",
+      "deck": "decks/ss_mm_s20056_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20057_-40c_3.60v",
+      "deck": "decks/ss_mm_s20057_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20058_-40c_3.60v",
+      "deck": "decks/ss_mm_s20058_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20059_-40c_3.60v",
+      "deck": "decks/ss_mm_s20059_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20060_-40c_3.60v",
+      "deck": "decks/ss_mm_s20060_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20061_-40c_3.60v",
+      "deck": "decks/ss_mm_s20061_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20062_-40c_3.60v",
+      "deck": "decks/ss_mm_s20062_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20063_-40c_3.60v",
+      "deck": "decks/ss_mm_s20063_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20064_-40c_3.60v",
+      "deck": "decks/ss_mm_s20064_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20065_-40c_3.60v",
+      "deck": "decks/ss_mm_s20065_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20066_-40c_3.60v",
+      "deck": "decks/ss_mm_s20066_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20067_-40c_3.60v",
+      "deck": "decks/ss_mm_s20067_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20068_-40c_3.60v",
+      "deck": "decks/ss_mm_s20068_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20069_-40c_3.60v",
+      "deck": "decks/ss_mm_s20069_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20070_-40c_3.60v",
+      "deck": "decks/ss_mm_s20070_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20071_-40c_3.60v",
+      "deck": "decks/ss_mm_s20071_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20072_-40c_3.60v",
+      "deck": "decks/ss_mm_s20072_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20073_-40c_3.60v",
+      "deck": "decks/ss_mm_s20073_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20074_-40c_3.60v",
+      "deck": "decks/ss_mm_s20074_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20075_-40c_3.60v",
+      "deck": "decks/ss_mm_s20075_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20076_-40c_3.60v",
+      "deck": "decks/ss_mm_s20076_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20077_-40c_3.60v",
+      "deck": "decks/ss_mm_s20077_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20078_-40c_3.60v",
+      "deck": "decks/ss_mm_s20078_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20079_-40c_3.60v",
+      "deck": "decks/ss_mm_s20079_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20080_-40c_3.60v",
+      "deck": "decks/ss_mm_s20080_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20081_-40c_3.60v",
+      "deck": "decks/ss_mm_s20081_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20082_-40c_3.60v",
+      "deck": "decks/ss_mm_s20082_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20083_-40c_3.60v",
+      "deck": "decks/ss_mm_s20083_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20084_-40c_3.60v",
+      "deck": "decks/ss_mm_s20084_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20085_-40c_3.60v",
+      "deck": "decks/ss_mm_s20085_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20086_-40c_3.60v",
+      "deck": "decks/ss_mm_s20086_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20087_-40c_3.60v",
+      "deck": "decks/ss_mm_s20087_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20088_-40c_3.60v",
+      "deck": "decks/ss_mm_s20088_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20089_-40c_3.60v",
+      "deck": "decks/ss_mm_s20089_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20090_-40c_3.60v",
+      "deck": "decks/ss_mm_s20090_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20091_-40c_3.60v",
+      "deck": "decks/ss_mm_s20091_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20092_-40c_3.60v",
+      "deck": "decks/ss_mm_s20092_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20093_-40c_3.60v",
+      "deck": "decks/ss_mm_s20093_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20094_-40c_3.60v",
+      "deck": "decks/ss_mm_s20094_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20095_-40c_3.60v",
+      "deck": "decks/ss_mm_s20095_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20096_-40c_3.60v",
+      "deck": "decks/ss_mm_s20096_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20097_-40c_3.60v",
+      "deck": "decks/ss_mm_s20097_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20098_-40c_3.60v",
+      "deck": "decks/ss_mm_s20098_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20099_-40c_3.60v",
+      "deck": "decks/ss_mm_s20099_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20100_-40c_3.60v",
+      "deck": "decks/ss_mm_s20100_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20101_-40c_3.60v",
+      "deck": "decks/ss_mm_s20101_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20102_-40c_3.60v",
+      "deck": "decks/ss_mm_s20102_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20103_-40c_3.60v",
+      "deck": "decks/ss_mm_s20103_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20104_-40c_3.60v",
+      "deck": "decks/ss_mm_s20104_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20105_-40c_3.60v",
+      "deck": "decks/ss_mm_s20105_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20106_-40c_3.60v",
+      "deck": "decks/ss_mm_s20106_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20107_-40c_3.60v",
+      "deck": "decks/ss_mm_s20107_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20108_-40c_3.60v",
+      "deck": "decks/ss_mm_s20108_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20109_-40c_3.60v",
+      "deck": "decks/ss_mm_s20109_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20110_-40c_3.60v",
+      "deck": "decks/ss_mm_s20110_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20111_-40c_3.60v",
+      "deck": "decks/ss_mm_s20111_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20112_-40c_3.60v",
+      "deck": "decks/ss_mm_s20112_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20113_-40c_3.60v",
+      "deck": "decks/ss_mm_s20113_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20114_-40c_3.60v",
+      "deck": "decks/ss_mm_s20114_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20115_-40c_3.60v",
+      "deck": "decks/ss_mm_s20115_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20116_-40c_3.60v",
+      "deck": "decks/ss_mm_s20116_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20117_-40c_3.60v",
+      "deck": "decks/ss_mm_s20117_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20118_-40c_3.60v",
+      "deck": "decks/ss_mm_s20118_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20119_-40c_3.60v",
+      "deck": "decks/ss_mm_s20119_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20120_-40c_3.60v",
+      "deck": "decks/ss_mm_s20120_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20121_-40c_3.60v",
+      "deck": "decks/ss_mm_s20121_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20122_-40c_3.60v",
+      "deck": "decks/ss_mm_s20122_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20123_-40c_3.60v",
+      "deck": "decks/ss_mm_s20123_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20124_-40c_3.60v",
+      "deck": "decks/ss_mm_s20124_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20125_-40c_3.60v",
+      "deck": "decks/ss_mm_s20125_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20126_-40c_3.60v",
+      "deck": "decks/ss_mm_s20126_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20127_-40c_3.60v",
+      "deck": "decks/ss_mm_s20127_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20128_-40c_3.60v",
+      "deck": "decks/ss_mm_s20128_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20129_-40c_3.60v",
+      "deck": "decks/ss_mm_s20129_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20130_-40c_3.60v",
+      "deck": "decks/ss_mm_s20130_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20131_-40c_3.60v",
+      "deck": "decks/ss_mm_s20131_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20132_-40c_3.60v",
+      "deck": "decks/ss_mm_s20132_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20133_-40c_3.60v",
+      "deck": "decks/ss_mm_s20133_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20134_-40c_3.60v",
+      "deck": "decks/ss_mm_s20134_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20135_-40c_3.60v",
+      "deck": "decks/ss_mm_s20135_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20136_-40c_3.60v",
+      "deck": "decks/ss_mm_s20136_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20137_-40c_3.60v",
+      "deck": "decks/ss_mm_s20137_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20138_-40c_3.60v",
+      "deck": "decks/ss_mm_s20138_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20139_-40c_3.60v",
+      "deck": "decks/ss_mm_s20139_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20140_-40c_3.60v",
+      "deck": "decks/ss_mm_s20140_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20141_-40c_3.60v",
+      "deck": "decks/ss_mm_s20141_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20142_-40c_3.60v",
+      "deck": "decks/ss_mm_s20142_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20143_-40c_3.60v",
+      "deck": "decks/ss_mm_s20143_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20144_-40c_3.60v",
+      "deck": "decks/ss_mm_s20144_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20145_-40c_3.60v",
+      "deck": "decks/ss_mm_s20145_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20146_-40c_3.60v",
+      "deck": "decks/ss_mm_s20146_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20147_-40c_3.60v",
+      "deck": "decks/ss_mm_s20147_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20148_-40c_3.60v",
+      "deck": "decks/ss_mm_s20148_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20149_-40c_3.60v",
+      "deck": "decks/ss_mm_s20149_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20150_-40c_3.60v",
+      "deck": "decks/ss_mm_s20150_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20151_-40c_3.60v",
+      "deck": "decks/ss_mm_s20151_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20152_-40c_3.60v",
+      "deck": "decks/ss_mm_s20152_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20153_-40c_3.60v",
+      "deck": "decks/ss_mm_s20153_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20154_-40c_3.60v",
+      "deck": "decks/ss_mm_s20154_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20155_-40c_3.60v",
+      "deck": "decks/ss_mm_s20155_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20156_-40c_3.60v",
+      "deck": "decks/ss_mm_s20156_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20157_-40c_3.60v",
+      "deck": "decks/ss_mm_s20157_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20158_-40c_3.60v",
+      "deck": "decks/ss_mm_s20158_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20159_-40c_3.60v",
+      "deck": "decks/ss_mm_s20159_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20160_-40c_3.60v",
+      "deck": "decks/ss_mm_s20160_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20161_-40c_3.60v",
+      "deck": "decks/ss_mm_s20161_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20162_-40c_3.60v",
+      "deck": "decks/ss_mm_s20162_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20163_-40c_3.60v",
+      "deck": "decks/ss_mm_s20163_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20164_-40c_3.60v",
+      "deck": "decks/ss_mm_s20164_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20165_-40c_3.60v",
+      "deck": "decks/ss_mm_s20165_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20166_-40c_3.60v",
+      "deck": "decks/ss_mm_s20166_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20167_-40c_3.60v",
+      "deck": "decks/ss_mm_s20167_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20168_-40c_3.60v",
+      "deck": "decks/ss_mm_s20168_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20169_-40c_3.60v",
+      "deck": "decks/ss_mm_s20169_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20170_-40c_3.60v",
+      "deck": "decks/ss_mm_s20170_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20171_-40c_3.60v",
+      "deck": "decks/ss_mm_s20171_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20172_-40c_3.60v",
+      "deck": "decks/ss_mm_s20172_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20173_-40c_3.60v",
+      "deck": "decks/ss_mm_s20173_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20174_-40c_3.60v",
+      "deck": "decks/ss_mm_s20174_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20175_-40c_3.60v",
+      "deck": "decks/ss_mm_s20175_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20176_-40c_3.60v",
+      "deck": "decks/ss_mm_s20176_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20177_-40c_3.60v",
+      "deck": "decks/ss_mm_s20177_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20178_-40c_3.60v",
+      "deck": "decks/ss_mm_s20178_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20179_-40c_3.60v",
+      "deck": "decks/ss_mm_s20179_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20180_-40c_3.60v",
+      "deck": "decks/ss_mm_s20180_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20181_-40c_3.60v",
+      "deck": "decks/ss_mm_s20181_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20182_-40c_3.60v",
+      "deck": "decks/ss_mm_s20182_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20183_-40c_3.60v",
+      "deck": "decks/ss_mm_s20183_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20184_-40c_3.60v",
+      "deck": "decks/ss_mm_s20184_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20185_-40c_3.60v",
+      "deck": "decks/ss_mm_s20185_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20186_-40c_3.60v",
+      "deck": "decks/ss_mm_s20186_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20187_-40c_3.60v",
+      "deck": "decks/ss_mm_s20187_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20188_-40c_3.60v",
+      "deck": "decks/ss_mm_s20188_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20189_-40c_3.60v",
+      "deck": "decks/ss_mm_s20189_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20190_-40c_3.60v",
+      "deck": "decks/ss_mm_s20190_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20191_-40c_3.60v",
+      "deck": "decks/ss_mm_s20191_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20192_-40c_3.60v",
+      "deck": "decks/ss_mm_s20192_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20193_-40c_3.60v",
+      "deck": "decks/ss_mm_s20193_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20194_-40c_3.60v",
+      "deck": "decks/ss_mm_s20194_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20195_-40c_3.60v",
+      "deck": "decks/ss_mm_s20195_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20196_-40c_3.60v",
+      "deck": "decks/ss_mm_s20196_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20197_-40c_3.60v",
+      "deck": "decks/ss_mm_s20197_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20198_-40c_3.60v",
+      "deck": "decks/ss_mm_s20198_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20199_-40c_3.60v",
+      "deck": "decks/ss_mm_s20199_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20200_-40c_3.60v",
+      "deck": "decks/ss_mm_s20200_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20201_-40c_3.60v",
+      "deck": "decks/ss_mm_s20201_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20202_-40c_3.60v",
+      "deck": "decks/ss_mm_s20202_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20203_-40c_3.60v",
+      "deck": "decks/ss_mm_s20203_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20204_-40c_3.60v",
+      "deck": "decks/ss_mm_s20204_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20205_-40c_3.60v",
+      "deck": "decks/ss_mm_s20205_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20206_-40c_3.60v",
+      "deck": "decks/ss_mm_s20206_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20207_-40c_3.60v",
+      "deck": "decks/ss_mm_s20207_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20208_-40c_3.60v",
+      "deck": "decks/ss_mm_s20208_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20209_-40c_3.60v",
+      "deck": "decks/ss_mm_s20209_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20210_-40c_3.60v",
+      "deck": "decks/ss_mm_s20210_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20211_-40c_3.60v",
+      "deck": "decks/ss_mm_s20211_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20212_-40c_3.60v",
+      "deck": "decks/ss_mm_s20212_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20213_-40c_3.60v",
+      "deck": "decks/ss_mm_s20213_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20214_-40c_3.60v",
+      "deck": "decks/ss_mm_s20214_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20215_-40c_3.60v",
+      "deck": "decks/ss_mm_s20215_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20216_-40c_3.60v",
+      "deck": "decks/ss_mm_s20216_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20217_-40c_3.60v",
+      "deck": "decks/ss_mm_s20217_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20218_-40c_3.60v",
+      "deck": "decks/ss_mm_s20218_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20219_-40c_3.60v",
+      "deck": "decks/ss_mm_s20219_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20220_-40c_3.60v",
+      "deck": "decks/ss_mm_s20220_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20221_-40c_3.60v",
+      "deck": "decks/ss_mm_s20221_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20222_-40c_3.60v",
+      "deck": "decks/ss_mm_s20222_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20223_-40c_3.60v",
+      "deck": "decks/ss_mm_s20223_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20224_-40c_3.60v",
+      "deck": "decks/ss_mm_s20224_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20225_-40c_3.60v",
+      "deck": "decks/ss_mm_s20225_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20226_-40c_3.60v",
+      "deck": "decks/ss_mm_s20226_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20227_-40c_3.60v",
+      "deck": "decks/ss_mm_s20227_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20228_-40c_3.60v",
+      "deck": "decks/ss_mm_s20228_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20229_-40c_3.60v",
+      "deck": "decks/ss_mm_s20229_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20230_-40c_3.60v",
+      "deck": "decks/ss_mm_s20230_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20231_-40c_3.60v",
+      "deck": "decks/ss_mm_s20231_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20232_-40c_3.60v",
+      "deck": "decks/ss_mm_s20232_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20233_-40c_3.60v",
+      "deck": "decks/ss_mm_s20233_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20234_-40c_3.60v",
+      "deck": "decks/ss_mm_s20234_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20235_-40c_3.60v",
+      "deck": "decks/ss_mm_s20235_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20236_-40c_3.60v",
+      "deck": "decks/ss_mm_s20236_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20237_-40c_3.60v",
+      "deck": "decks/ss_mm_s20237_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20238_-40c_3.60v",
+      "deck": "decks/ss_mm_s20238_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20239_-40c_3.60v",
+      "deck": "decks/ss_mm_s20239_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20240_-40c_3.60v",
+      "deck": "decks/ss_mm_s20240_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20241_-40c_3.60v",
+      "deck": "decks/ss_mm_s20241_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20242_-40c_3.60v",
+      "deck": "decks/ss_mm_s20242_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20243_-40c_3.60v",
+      "deck": "decks/ss_mm_s20243_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20244_-40c_3.60v",
+      "deck": "decks/ss_mm_s20244_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20245_-40c_3.60v",
+      "deck": "decks/ss_mm_s20245_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20246_-40c_3.60v",
+      "deck": "decks/ss_mm_s20246_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20247_-40c_3.60v",
+      "deck": "decks/ss_mm_s20247_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20248_-40c_3.60v",
+      "deck": "decks/ss_mm_s20248_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20249_-40c_3.60v",
+      "deck": "decks/ss_mm_s20249_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20250_-40c_3.60v",
+      "deck": "decks/ss_mm_s20250_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20251_-40c_3.60v",
+      "deck": "decks/ss_mm_s20251_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20252_-40c_3.60v",
+      "deck": "decks/ss_mm_s20252_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20253_-40c_3.60v",
+      "deck": "decks/ss_mm_s20253_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20254_-40c_3.60v",
+      "deck": "decks/ss_mm_s20254_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20255_-40c_3.60v",
+      "deck": "decks/ss_mm_s20255_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20256_-40c_3.60v",
+      "deck": "decks/ss_mm_s20256_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20257_-40c_3.60v",
+      "deck": "decks/ss_mm_s20257_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20258_-40c_3.60v",
+      "deck": "decks/ss_mm_s20258_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20259_-40c_3.60v",
+      "deck": "decks/ss_mm_s20259_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20260_-40c_3.60v",
+      "deck": "decks/ss_mm_s20260_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20261_-40c_3.60v",
+      "deck": "decks/ss_mm_s20261_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20262_-40c_3.60v",
+      "deck": "decks/ss_mm_s20262_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20263_-40c_3.60v",
+      "deck": "decks/ss_mm_s20263_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20264_-40c_3.60v",
+      "deck": "decks/ss_mm_s20264_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20265_-40c_3.60v",
+      "deck": "decks/ss_mm_s20265_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20266_-40c_3.60v",
+      "deck": "decks/ss_mm_s20266_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20267_-40c_3.60v",
+      "deck": "decks/ss_mm_s20267_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20268_-40c_3.60v",
+      "deck": "decks/ss_mm_s20268_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20269_-40c_3.60v",
+      "deck": "decks/ss_mm_s20269_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20270_-40c_3.60v",
+      "deck": "decks/ss_mm_s20270_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20271_-40c_3.60v",
+      "deck": "decks/ss_mm_s20271_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20272_-40c_3.60v",
+      "deck": "decks/ss_mm_s20272_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20273_-40c_3.60v",
+      "deck": "decks/ss_mm_s20273_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20274_-40c_3.60v",
+      "deck": "decks/ss_mm_s20274_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20275_-40c_3.60v",
+      "deck": "decks/ss_mm_s20275_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20276_-40c_3.60v",
+      "deck": "decks/ss_mm_s20276_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20277_-40c_3.60v",
+      "deck": "decks/ss_mm_s20277_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20278_-40c_3.60v",
+      "deck": "decks/ss_mm_s20278_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20279_-40c_3.60v",
+      "deck": "decks/ss_mm_s20279_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20280_-40c_3.60v",
+      "deck": "decks/ss_mm_s20280_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20281_-40c_3.60v",
+      "deck": "decks/ss_mm_s20281_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20282_-40c_3.60v",
+      "deck": "decks/ss_mm_s20282_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20283_-40c_3.60v",
+      "deck": "decks/ss_mm_s20283_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20284_-40c_3.60v",
+      "deck": "decks/ss_mm_s20284_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20285_-40c_3.60v",
+      "deck": "decks/ss_mm_s20285_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20286_-40c_3.60v",
+      "deck": "decks/ss_mm_s20286_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20287_-40c_3.60v",
+      "deck": "decks/ss_mm_s20287_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20288_-40c_3.60v",
+      "deck": "decks/ss_mm_s20288_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20289_-40c_3.60v",
+      "deck": "decks/ss_mm_s20289_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20290_-40c_3.60v",
+      "deck": "decks/ss_mm_s20290_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20291_-40c_3.60v",
+      "deck": "decks/ss_mm_s20291_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20292_-40c_3.60v",
+      "deck": "decks/ss_mm_s20292_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20293_-40c_3.60v",
+      "deck": "decks/ss_mm_s20293_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20294_-40c_3.60v",
+      "deck": "decks/ss_mm_s20294_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20295_-40c_3.60v",
+      "deck": "decks/ss_mm_s20295_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20296_-40c_3.60v",
+      "deck": "decks/ss_mm_s20296_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20297_-40c_3.60v",
+      "deck": "decks/ss_mm_s20297_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20298_-40c_3.60v",
+      "deck": "decks/ss_mm_s20298_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20299_-40c_3.60v",
+      "deck": "decks/ss_mm_s20299_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20300_-40c_3.60v",
+      "deck": "decks/ss_mm_s20300_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20301_-40c_3.60v",
+      "deck": "decks/ss_mm_s20301_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20302_-40c_3.60v",
+      "deck": "decks/ss_mm_s20302_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20303_-40c_3.60v",
+      "deck": "decks/ss_mm_s20303_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20304_-40c_3.60v",
+      "deck": "decks/ss_mm_s20304_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20305_-40c_3.60v",
+      "deck": "decks/ss_mm_s20305_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20306_-40c_3.60v",
+      "deck": "decks/ss_mm_s20306_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20307_-40c_3.60v",
+      "deck": "decks/ss_mm_s20307_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20308_-40c_3.60v",
+      "deck": "decks/ss_mm_s20308_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20309_-40c_3.60v",
+      "deck": "decks/ss_mm_s20309_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20310_-40c_3.60v",
+      "deck": "decks/ss_mm_s20310_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20311_-40c_3.60v",
+      "deck": "decks/ss_mm_s20311_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20312_-40c_3.60v",
+      "deck": "decks/ss_mm_s20312_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20313_-40c_3.60v",
+      "deck": "decks/ss_mm_s20313_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20314_-40c_3.60v",
+      "deck": "decks/ss_mm_s20314_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20315_-40c_3.60v",
+      "deck": "decks/ss_mm_s20315_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20316_-40c_3.60v",
+      "deck": "decks/ss_mm_s20316_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20317_-40c_3.60v",
+      "deck": "decks/ss_mm_s20317_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20318_-40c_3.60v",
+      "deck": "decks/ss_mm_s20318_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20319_-40c_3.60v",
+      "deck": "decks/ss_mm_s20319_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20320_-40c_3.60v",
+      "deck": "decks/ss_mm_s20320_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20321_-40c_3.60v",
+      "deck": "decks/ss_mm_s20321_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20322_-40c_3.60v",
+      "deck": "decks/ss_mm_s20322_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20323_-40c_3.60v",
+      "deck": "decks/ss_mm_s20323_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20324_-40c_3.60v",
+      "deck": "decks/ss_mm_s20324_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20325_-40c_3.60v",
+      "deck": "decks/ss_mm_s20325_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20326_-40c_3.60v",
+      "deck": "decks/ss_mm_s20326_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20327_-40c_3.60v",
+      "deck": "decks/ss_mm_s20327_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20328_-40c_3.60v",
+      "deck": "decks/ss_mm_s20328_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20329_-40c_3.60v",
+      "deck": "decks/ss_mm_s20329_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20330_-40c_3.60v",
+      "deck": "decks/ss_mm_s20330_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20331_-40c_3.60v",
+      "deck": "decks/ss_mm_s20331_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20332_-40c_3.60v",
+      "deck": "decks/ss_mm_s20332_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20333_-40c_3.60v",
+      "deck": "decks/ss_mm_s20333_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20334_-40c_3.60v",
+      "deck": "decks/ss_mm_s20334_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20335_-40c_3.60v",
+      "deck": "decks/ss_mm_s20335_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20336_-40c_3.60v",
+      "deck": "decks/ss_mm_s20336_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20337_-40c_3.60v",
+      "deck": "decks/ss_mm_s20337_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20338_-40c_3.60v",
+      "deck": "decks/ss_mm_s20338_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20339_-40c_3.60v",
+      "deck": "decks/ss_mm_s20339_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20340_-40c_3.60v",
+      "deck": "decks/ss_mm_s20340_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20341_-40c_3.60v",
+      "deck": "decks/ss_mm_s20341_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20342_-40c_3.60v",
+      "deck": "decks/ss_mm_s20342_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20343_-40c_3.60v",
+      "deck": "decks/ss_mm_s20343_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20344_-40c_3.60v",
+      "deck": "decks/ss_mm_s20344_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20345_-40c_3.60v",
+      "deck": "decks/ss_mm_s20345_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20346_-40c_3.60v",
+      "deck": "decks/ss_mm_s20346_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20347_-40c_3.60v",
+      "deck": "decks/ss_mm_s20347_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20348_-40c_3.60v",
+      "deck": "decks/ss_mm_s20348_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20349_-40c_3.60v",
+      "deck": "decks/ss_mm_s20349_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20350_-40c_3.60v",
+      "deck": "decks/ss_mm_s20350_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20351_-40c_3.60v",
+      "deck": "decks/ss_mm_s20351_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20352_-40c_3.60v",
+      "deck": "decks/ss_mm_s20352_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20353_-40c_3.60v",
+      "deck": "decks/ss_mm_s20353_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20354_-40c_3.60v",
+      "deck": "decks/ss_mm_s20354_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20355_-40c_3.60v",
+      "deck": "decks/ss_mm_s20355_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20356_-40c_3.60v",
+      "deck": "decks/ss_mm_s20356_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20357_-40c_3.60v",
+      "deck": "decks/ss_mm_s20357_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20358_-40c_3.60v",
+      "deck": "decks/ss_mm_s20358_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20359_-40c_3.60v",
+      "deck": "decks/ss_mm_s20359_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20360_-40c_3.60v",
+      "deck": "decks/ss_mm_s20360_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20361_-40c_3.60v",
+      "deck": "decks/ss_mm_s20361_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20362_-40c_3.60v",
+      "deck": "decks/ss_mm_s20362_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20363_-40c_3.60v",
+      "deck": "decks/ss_mm_s20363_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20364_-40c_3.60v",
+      "deck": "decks/ss_mm_s20364_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20365_-40c_3.60v",
+      "deck": "decks/ss_mm_s20365_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20366_-40c_3.60v",
+      "deck": "decks/ss_mm_s20366_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20367_-40c_3.60v",
+      "deck": "decks/ss_mm_s20367_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20368_-40c_3.60v",
+      "deck": "decks/ss_mm_s20368_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20369_-40c_3.60v",
+      "deck": "decks/ss_mm_s20369_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20370_-40c_3.60v",
+      "deck": "decks/ss_mm_s20370_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20371_-40c_3.60v",
+      "deck": "decks/ss_mm_s20371_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20372_-40c_3.60v",
+      "deck": "decks/ss_mm_s20372_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20373_-40c_3.60v",
+      "deck": "decks/ss_mm_s20373_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20374_-40c_3.60v",
+      "deck": "decks/ss_mm_s20374_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20375_-40c_3.60v",
+      "deck": "decks/ss_mm_s20375_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20376_-40c_3.60v",
+      "deck": "decks/ss_mm_s20376_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20377_-40c_3.60v",
+      "deck": "decks/ss_mm_s20377_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20378_-40c_3.60v",
+      "deck": "decks/ss_mm_s20378_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20379_-40c_3.60v",
+      "deck": "decks/ss_mm_s20379_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20380_-40c_3.60v",
+      "deck": "decks/ss_mm_s20380_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20381_-40c_3.60v",
+      "deck": "decks/ss_mm_s20381_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20382_-40c_3.60v",
+      "deck": "decks/ss_mm_s20382_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20383_-40c_3.60v",
+      "deck": "decks/ss_mm_s20383_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20384_-40c_3.60v",
+      "deck": "decks/ss_mm_s20384_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20385_-40c_3.60v",
+      "deck": "decks/ss_mm_s20385_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20386_-40c_3.60v",
+      "deck": "decks/ss_mm_s20386_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20387_-40c_3.60v",
+      "deck": "decks/ss_mm_s20387_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20388_-40c_3.60v",
+      "deck": "decks/ss_mm_s20388_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20389_-40c_3.60v",
+      "deck": "decks/ss_mm_s20389_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20390_-40c_3.60v",
+      "deck": "decks/ss_mm_s20390_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20391_-40c_3.60v",
+      "deck": "decks/ss_mm_s20391_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20392_-40c_3.60v",
+      "deck": "decks/ss_mm_s20392_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20393_-40c_3.60v",
+      "deck": "decks/ss_mm_s20393_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20394_-40c_3.60v",
+      "deck": "decks/ss_mm_s20394_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20395_-40c_3.60v",
+      "deck": "decks/ss_mm_s20395_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20396_-40c_3.60v",
+      "deck": "decks/ss_mm_s20396_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20397_-40c_3.60v",
+      "deck": "decks/ss_mm_s20397_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20398_-40c_3.60v",
+      "deck": "decks/ss_mm_s20398_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20399_-40c_3.60v",
+      "deck": "decks/ss_mm_s20399_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    },
+    {
+      "id": "ss_mm_s20400_-40c_3.60v",
+      "deck": "decks/ss_mm_s20400_-40c_3.60v.spice",
+      "outputs": [
+        "rx_up.txt",
+        "rx_dn.txt",
+        "pads_act.txt",
+        "pads_sus.txt",
+        "seq.txt",
+        "rx_tran.txt"
+      ],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900,
+    "threads_per_worker": 1
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

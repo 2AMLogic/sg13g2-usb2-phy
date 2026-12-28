@@ -1,0 +1,9 @@
+{
+  "_comment": "Parameter check: mismatch disabled on the *_mismatch sections at the nominal and binding dies with the rppd instances at their nominal point, the same binding die with the PDK resistor subcircuit as shipped, and two enabled seeds of the binding population to show the model perturbs the devices. Small enough to keep every deck, log and waveform inline.",
+  "populations": [
+    {"label": "check-nominal", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 1, "first_seed": 1, "mm_en": 0, "res_nominal_point": true, "match_grid": "20261224-172951-e8c7630"},
+    {"label": "check-binding", "binding_record": "20261224-172951-e8c7630", "count": 1, "first_seed": 1, "mm_en": 0, "res_nominal_point": true, "match_grid": "20261224-172951-e8c7630"},
+    {"label": "check-as-shipped", "binding_record": "20261224-172951-e8c7630", "count": 1, "first_seed": 1, "mm_en": 0},
+    {"label": "draws", "binding_record": "20261224-172951-e8c7630", "count": 2, "first_seed": 40001, "require_variation": true}
+  ]
+}

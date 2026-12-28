@@ -1,0 +1,302 @@
+{
+  "name": "rx-se-stress",
+  "dut": "design/usb2_fs_rx_se.spice",
+  "netlist": "tb_rx_stress.spice",
+  "description": "Terminal stress of the pad-facing sg13_hv devices of the single-ended receivers: each pad forced 0 to 3.6 V and back (receive; the grid includes VDD33 = 3.0 V), and both pads held at 3.6 V while the rails sequence.",
+  "claim": "spec/target-spec.md row SUP for the single-ended receivers at the schematic level (design/usb2_fs_rx_se.spice): per-device terminal stress in receive, suspend-idle and rail sequencing",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "params": {
+    "mm_en": 1,
+    "n_scale": 1,
+    "vdd_lv_ovr": -1
+  },
+  "options": [
+    "method=gear"
+  ],
+  "analyses": [
+    "alter Vdp = 0",
+    "alter Vdm = 0",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 0 3.6 0.05",
+    "wrdata p_up_o0.txt v(padp) v(xdut.xch_p.a) v(vdd33)",
+    "alter Vdp = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 3.6 0 -0.05",
+    "wrdata p_dn_o0.txt v(padp) v(xdut.xch_p.a) v(vdd33)",
+    "alter Vdp = 0",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 0 3.6 0.05",
+    "wrdata m_up_o0.txt v(padm) v(xdut.xch_m.a) v(vdd33)",
+    "alter Vdm = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 3.6 0 -0.05",
+    "wrdata m_dn_o0.txt v(padm) v(xdut.xch_m.a) v(vdd33)",
+    "alter Vdm = 0",
+    "tran 20n 500n 0 20n",
+    "alter @Edp[gain] = 3.6",
+    "alter @Edm[gain] = 3.6",
+    "tran 2n 1.4u 0 2n uic",
+    "wrdata seq.txt v(vdd33) v(vdd) v(padp) v(padm) v(xdut.xch_p.a) v(xdut.xch_m.a) v(rxp) v(rxm)"
+  ],
+  "measure": {
+    "rx_p_n1_vgs_max": "python:rx_p_n1_vgs_max",
+    "rx_p_n1_vgs_min": "python:rx_p_n1_vgs_min",
+    "rx_p_n1_vgd_max": "python:rx_p_n1_vgd_max",
+    "rx_p_n1_vgd_min": "python:rx_p_n1_vgd_min",
+    "rx_p_n1_vds_max": "python:rx_p_n1_vds_max",
+    "rx_p_n1_vds_min": "python:rx_p_n1_vds_min",
+    "rx_p_p1_vgs_max": "python:rx_p_p1_vgs_max",
+    "rx_p_p1_vgs_min": "python:rx_p_p1_vgs_min",
+    "rx_p_p1_vgd_max": "python:rx_p_p1_vgd_max",
+    "rx_p_p1_vgd_min": "python:rx_p_p1_vgd_min",
+    "rx_p_p1_vds_max": "python:rx_p_p1_vds_max",
+    "rx_p_p1_vds_min": "python:rx_p_p1_vds_min",
+    "rx_m_n1_vgs_max": "python:rx_m_n1_vgs_max",
+    "rx_m_n1_vgs_min": "python:rx_m_n1_vgs_min",
+    "rx_m_n1_vgd_max": "python:rx_m_n1_vgd_max",
+    "rx_m_n1_vgd_min": "python:rx_m_n1_vgd_min",
+    "rx_m_n1_vds_max": "python:rx_m_n1_vds_max",
+    "rx_m_n1_vds_min": "python:rx_m_n1_vds_min",
+    "rx_m_p1_vgs_max": "python:rx_m_p1_vgs_max",
+    "rx_m_p1_vgs_min": "python:rx_m_p1_vgs_min",
+    "rx_m_p1_vgd_max": "python:rx_m_p1_vgd_max",
+    "rx_m_p1_vgd_min": "python:rx_m_p1_vgd_min",
+    "rx_m_p1_vds_max": "python:rx_m_p1_vds_max",
+    "rx_m_p1_vds_min": "python:rx_m_p1_vds_min",
+    "seq_p_n1_vgs_max": "python:seq_p_n1_vgs_max",
+    "seq_p_n1_vgs_min": "python:seq_p_n1_vgs_min",
+    "seq_p_n1_vgd_max": "python:seq_p_n1_vgd_max",
+    "seq_p_n1_vgd_min": "python:seq_p_n1_vgd_min",
+    "seq_p_n1_vds_max": "python:seq_p_n1_vds_max",
+    "seq_p_n1_vds_min": "python:seq_p_n1_vds_min",
+    "seq_p_p1_vgs_max": "python:seq_p_p1_vgs_max",
+    "seq_p_p1_vgs_min": "python:seq_p_p1_vgs_min",
+    "seq_p_p1_vgd_max": "python:seq_p_p1_vgd_max",
+    "seq_p_p1_vgd_min": "python:seq_p_p1_vgd_min",
+    "seq_p_p1_vds_max": "python:seq_p_p1_vds_max",
+    "seq_p_p1_vds_min": "python:seq_p_p1_vds_min",
+    "seq_m_n1_vgs_max": "python:seq_m_n1_vgs_max",
+    "seq_m_n1_vgs_min": "python:seq_m_n1_vgs_min",
+    "seq_m_n1_vgd_max": "python:seq_m_n1_vgd_max",
+    "seq_m_n1_vgd_min": "python:seq_m_n1_vgd_min",
+    "seq_m_n1_vds_max": "python:seq_m_n1_vds_max",
+    "seq_m_n1_vds_min": "python:seq_m_n1_vds_min",
+    "seq_m_p1_vgs_max": "python:seq_m_p1_vgs_max",
+    "seq_m_p1_vgs_min": "python:seq_m_p1_vgs_min",
+    "seq_m_p1_vgd_max": "python:seq_m_p1_vgd_max",
+    "seq_m_p1_vgd_min": "python:seq_m_p1_vgd_min",
+    "seq_m_p1_vds_max": "python:seq_m_p1_vds_max",
+    "seq_m_p1_vds_min": "python:seq_m_p1_vds_min",
+    "seq_pad_max": "python:seq_pad_max",
+    "seq_vdd33_max": "python:seq_vdd33_max",
+    "seq_vdd_max": "python:seq_vdd_max",
+    "seq_rx_p_final": "python:seq_rx_p_final",
+    "seq_rx_m_final": "python:seq_rx_m_final"
+  },
+  "checks": {
+    "rx_p_n1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGS above the model's 3.3 V maximum"
+    },
+    "rx_p_n1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGS below the model's 3.3 V maximum"
+    },
+    "rx_p_n1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGD above the model's 3.3 V maximum"
+    },
+    "rx_p_n1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGD below the model's 3.3 V maximum"
+    },
+    "rx_p_n1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VDS above the model's 3.3 V maximum"
+    },
+    "rx_p_n1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VDS below the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGS above the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGS below the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGD above the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGD below the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VDS above the model's 3.3 V maximum"
+    },
+    "rx_p_p1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VDS below the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGS above the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGS below the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGD above the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VGD below the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VDS above the model's 3.3 V maximum"
+    },
+    "rx_m_n1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input NMOS VDS below the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGS above the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGS below the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGD above the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VGD below the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VDS above the model's 3.3 V maximum"
+    },
+    "rx_m_p1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: receive, pad forced 0 to 3.6 V, input PMOS VDS below the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGS above the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGS below the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGD above the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGD below the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VDS above the model's 3.3 V maximum"
+    },
+    "seq_p_n1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VDS below the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGS above the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGS below the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGD above the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGD below the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VDS above the model's 3.3 V maximum"
+    },
+    "seq_p_p1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VDS below the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGS above the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGS below the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGD above the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VGD below the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VDS above the model's 3.3 V maximum"
+    },
+    "seq_m_n1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input NMOS VDS below the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vgs_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGS above the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vgs_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGS below the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vgd_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGD above the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vgd_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VGD below the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vds_max": {
+      "max": 3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VDS above the model's 3.3 V maximum"
+    },
+    "seq_m_p1_vds_min": {
+      "min": -3.3,
+      "description": "SUP sg13_hv terminal limit: rail sequencing, both pads at 3.6 V, input PMOS VDS below the model's 3.3 V maximum"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Fixture": "Each pad forced by an ideal source, 0 to 3.6 V in 0.05 V steps and back, other pad at 0 V; then both pads held at 3.6 V while VDD (100-500 ns) and VDD33 (600-1000 ns) ramp from zero.",
+      "Devices": "Per channel the input NMOS (source at VSS) and input PMOS (source at VDD33) of the Schmitt trigger; both drains share the first-stage output. The pad drives their gates only.",
+      "Idle states": "J, K and SE0 are points of the forced sweep, so the receive extrema bound the suspend-idle stresses.",
+      "Limit basis": "cornerMOShv.lib quotes 3.3 V maximum drain-source for sg13_hv; the PDK ships no separate gate limit, so the same 3.3 V is applied to VGS and VGD and any excess is reported as a failure."
+    }
+  }
+}

@@ -1,0 +1,56 @@
+* tb_rx_se.spice -- RX-SE / SE0 / wake / idle-current / power-up bench for
+* design/usb2_fs_rx_se.spice
+*
+* XDUT is the receiver under forced pads. Each pad is swept 0 to 3.6 V and
+* back with the other pad held at 0 V or at VDD33 (eight DC ramps; each is
+* preceded by a transient that parks the Schmitt trigger in its settled state
+* at the ramp's start, because a regenerative circuit also has a mid-rail DC
+* solution an operating-point solve can land on). The same instance is then
+* driven through idle J, resume K, J and reset SE0 (wake): the pads sit at
+* the levels the bus gives them, J = 15/16.5 of VDD33 through the 1.5 kOhm
+* pull-up and the 15 kOhm host pull-down, K = VDD33.
+*
+* XDUTS is a second instance on ramped rails with the bus bias of an
+* attached device, for the power-up and partial-rail record: VDD rises
+* first (10.1 to 10.5 us), so 10.5 to 10.6 us is VDD at its rail with VDD33
+* still at zero, and VDD33 follows from 10.6 to 11 us.
+*
+* Rails reach each DUT through 0 V sense sources: i(VS33) and i(VSLV) carry
+* the receiver's own current, i(VSPU) the external D+ pull-up branch.
+* VDD follows the mandated pairing with VDD33 unless vdd_lv_ovr is set
+* (opposing rail extremes).
+.param vdd_lv='vdd_lv_ovr >= 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+.param g_j=15/16.5
+.param r_host=15k
+.param r_pullup=1.5k
+
+V33R  v33r 0 {vdd_val}
+VDDR  vddr 0 {vdd_lv}
+VS33  vdd33 v33r 0
+VSLV  vdd   vddr 0
+XDUT  padp padm rxp rxm vdd33 vdd 0 usb2_fs_rx_se
++ mm_en={mm_en} n_scale={n_scale}
+VSPU  pu33 v33r 0
+RPU   pu33 padp {r_pullup}
+RHP   padp 0 {r_host}
+RHM   padm 0 {r_host}
+
+* Each pad is a VDD33-referenced level (the E source gain, altered per
+* analysis) plus the PWL offset of the wake sequence; a DC analysis sees the
+* gain level alone because the PWL starts at zero.
+Edp padp_d 0 vdd33 0 0
+Edm padm_d 0 vdd33 0 0
+Vdp padp padp_d PWL(0 0 2000n 0 2010n {-g_j*vdd_val} 2600n {-g_j*vdd_val} 2610n 0 3200n 0 3210n {-g_j*vdd_val} 3810n {-g_j*vdd_val} 3820n 0 4400n 0)
+Vdm padm padm_d PWL(0 0 2000n 0 2010n {vdd_val} 2600n {vdd_val} 2610n 0 4400n 0)
+
+* XDUTS stays unpowered until 10 us, beyond every conditioning and wake
+* window, so its power-up is simulated only by the power-up transient.
+V33RS v33rs 0 PWL(0 0 10.6u 0 11u {vdd_val} 11.4u {vdd_val})
+VDDRS vddrs 0 PWL(0 0 10.1u 0 10.5u {vdd_lv} 11.4u {vdd_lv})
+VSPUS vdd33s v33rs 0
+VSLVS vdds   vddrs 0
+XDUTS padps padms rxps rxms vdd33s vdds 0 usb2_fs_rx_se
++ mm_en={mm_en} n_scale={n_scale}
+RPUS  v33rs padps {r_pullup}
+RHPS  padps 0 {r_host}
+RHMS  padms 0 {r_host}

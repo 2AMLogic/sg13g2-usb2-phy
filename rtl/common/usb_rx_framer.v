@@ -37,6 +37,7 @@
 // encoding). Detect it independently from the live rising-edge synchronized
 // line state. The SE0 duration gives the data pipeline time to deliver
 // its final byte before the synchronized return to J completes reception.
+// J may follow the SE0 run by up to one bit time (see `eop_detected`).
 //
 // A bit-stuff violation (`usb_bit_destuffer.v`'s `stuff_err`) or a
 // missing-EOP watchdog timeout both assert `rx_error` (sticky for the
@@ -132,19 +133,31 @@ module usb_rx_framer #(
 
     // At 48 MHz, 82 ns includes at least three rising edges at every
     // permitted phase and period. A <=14 ns crossover transient can
-    // include only one. Require J immediately after the qualified run.
+    // include only one.
+    //
+    // J need not be the first sample after the qualified run. Leaving SE0,
+    // the line qualification hands the data level back to the differential
+    // receiver; one that rises later than rx_dp shows K until it does.
+    // Accept J up to EOP_J_WAIT_CYCLES (one bit time) after the first
+    // sample that follows the run.
     localparam [RUN_W-1:0] EOP_SE0_SAMPLES = 3;
-    wire eop_detected = rx_active && j_now && (se0_run >= EOP_SE0_SAMPLES);
+    localparam [2:0] EOP_J_WAIT_CYCLES = 4;
+    reg [2:0] eop_wait;
+    wire se0_qualified = (se0_run >= EOP_SE0_SAMPLES);
+    wire eop_detected = rx_active && j_now && (se0_qualified || eop_wait != 3'd0);
 
     always @(posedge clk_144 or negedge rst_144_n) begin
         if (!rst_144_n) begin
             se0_run <= {RUN_W{1'b0}};
             j_run   <= {RUN_W{1'b0}};
+            eop_wait <= 3'd0;
             bus_reset_detected <= 1'b0;
             suspend_detected   <= 1'b0;
         end else begin
             se0_run <= se0_now ? (&se0_run ? se0_run : se0_run + 1'b1) : {RUN_W{1'b0}};
             j_run   <= j_now   ? (&j_run   ? j_run   : j_run   + 1'b1) : {RUN_W{1'b0}};
+            if (se0_qualified)         eop_wait <= EOP_J_WAIT_CYCLES;
+            else if (eop_wait != 3'd0) eop_wait <= eop_wait - 3'd1;
             bus_reset_detected <= (se0_run >= RESET_DETECT_CYCLES[RUN_W-1:0]);
             suspend_detected   <= (j_run   >= SUSPEND_DETECT_CYCLES[RUN_W-1:0]);
         end

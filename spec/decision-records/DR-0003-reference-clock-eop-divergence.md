@@ -9,3 +9,17 @@ The framer uses the live rising-edge synchronized line for EOP, bus reset and id
 The smoke test checks 82 ns SE0 at three phases, a 14 ns transient at a K-to-J crossover and completion within the [FS-FRAME](../target-spec.md) allocation. The lock retains the upstream file hash. Re-pin when a shared framer revision supports receive EOP qualification at the reference-clock rate. The upstream sampler request leaves this integration to the consumer. [Sky130 issue #841](https://github.com/2AMLogic/sky130-usb2-phy/issues/841)
 
 Approval of PR #13 must cover this decision. The PR verdict records the disposition.
+
+## 2026-12-25: J may follow the SE0 run by up to one bit time ([issue #56](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/56))
+
+Status: proposed, in the pull request for issue #56. This supersedes "followed immediately by J" above. The SE0 qualification of three samples is unchanged. No specification row or bound changes.
+
+The top-level receiver qualification selects `rx_diff` again as soon as `rx_dp` and `rx_dm` differ. At the EOP's SE0→J a differential receiver that rises after `rx_dp` therefore shows K first, and the immediate-J rule missed the EOP. The level of `rx_diff` during SE0 is undefined, and the recorded receiver delays put it behind the single-ended pair.
+
+The framer now accepts J up to four 48 MHz samples (one bit time) after the first sample that follows a qualified SE0 run, while a packet is active. An SE0 shorter than three samples opens no window. The K can reach the data path as one extra bit after the last byte. It completes no byte.
+
+Alternatives not taken:
+
+- **A delay requirement on the differential receiver.** The recorded differential delays exceed the single-ended ones, and the bench failed from 1 ns of skew, so the requirement would exclude the receiver as recorded.
+- **Holding the single-ended selection after SE0 in the top.** The hold would be set from synchronized samples. With an 82 ns SE0 the pads can leave SE0 before it takes effect.
+

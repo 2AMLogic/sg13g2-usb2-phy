@@ -1,0 +1,52 @@
+{
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "netlist/sg13g2_usb_utmi_phy.v",
+  "hdl_toplevel": "sg13g2_usb_utmi_phy",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "slow_1p08V_125C",
+    "sweep_corners": [
+      "slow_1p08V_125C",
+      "typ_1p20V_25C",
+      "fast_1p32V_m40C"
+    ]
+  },
+  "floorplan": {
+    "method": "utilization",
+    "utilization_pct": 40,
+    "aspect_ratio": 1.0,
+    "core_margin_um": 4.0,
+    "site": "CoreSite"
+  },
+  "io": {
+    "layer_h": "Metal3",
+    "layer_v": "Metal2"
+  },
+  "power": {
+    "preset": "sg13g2",
+    "power_net": "VDD",
+    "ground_net": "VSS"
+  },
+  "constraints": {
+    "clock_port": "clk_48m",
+    "clock_period_ns": 20.53137,
+    "input_delay_ns": 2.0,
+    "output_delay_ns": 2.0,
+    "hold_margin_ns": 0.4
+  },
+  "seed": 1,
+  "target_stage": "route",
+  "post_route_spef": true,
+  "portable_paths": true,
+  "outputs": {
+    "dir": "route"
+  },
+  "_comment": {
+    "clock_period_ns": "1/48.12 MHz - 0.25 ns = 20.5313799 ns (spec/target-spec.md, Digital timing), rounded DOWN to 20.53137",
+    "pdk.corner": "the one deck repair_timing sees. Slow corner: it is where setup is tightest. A hold repair aimed at the fast corner stops at OpenROAD's hold-buffer limit (RSZ-0060); sweep_corners reports all three signoff corners and never feeds back into repair",
+    "power.preset": "klt's shipped sg13g2 PDN recipe (Metal1 followpins, TopMetal1/TopMetal2 straps); sg13g2_stdcell ships no tap or endcap cells",
+    "input_delay_ns/output_delay_ns": "ASSUMPTION, not a spec value: no ratified I/O timing budget exists for this macro; 2.0 ns on each side",
+    "hold_margin_ns": "implementation margin for repair_timing -hold so the routed block meets the signoff clock uncertainty on hold; it changes no reported slack. 0.7 is refused by OpenROAD at this corner (RSZ-0060, max buffer count after 157 hold buffers)"
+  }
+}

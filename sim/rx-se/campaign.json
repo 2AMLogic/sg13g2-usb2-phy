@@ -1,0 +1,37 @@
+{
+  "populations": [
+    {
+      "label": "nominal",
+      "corner": "tt",
+      "temp_c": 25,
+      "vdd33": 3.3,
+      "count": 400,
+      "first_seed": 10001
+    },
+    {
+      "label": "binding",
+      "binding": "RX-SE",
+      "count": 400,
+      "first_seed": 20001
+    },
+    {
+      "label": "one-draw",
+      "binding": "RX-SE",
+      "count": 1,
+      "first_seed": 20001
+    },
+    {
+      "label": "second-draw",
+      "binding": "RX-SE",
+      "count": 1,
+      "first_seed": 20002
+    },
+    {
+      "label": "parameter-check",
+      "binding": "RX-SE",
+      "count": 1,
+      "first_seed": 1,
+      "mm_en": 0
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Waveform extraction for the TX benches: pure functions over sample lists.
+"""Waveform extraction for the SG13G2 benches: pure functions over sample lists.
 
 The extractor is hermetic -- it reads nothing but the ``wrdata`` columns a
 deck emits and the stimulus schedule a bench declares -- so its behaviour is
@@ -182,6 +182,53 @@ def crossover(t, vp, vm, t_edge_ns: float, *, window_ns: float = 60.0) -> float:
     raise MeasurementError(f"crossover at {t_edge_ns:g} ns: no crossing sample")
 
 
+def trip_voltage(pad, out, half_rail: float) -> float:
+    """Pad voltage where ``out`` crosses ``half_rail`` on one monotone ramp.
+
+    ``pad`` rises or falls strictly monotonically and ``out`` follows it as a
+    regenerated logic level. The crossing is interpolated linearly between the
+    two samples that straddle it. A ramp whose output never crosses, or
+    crosses more than once (chatter on a monotone input), has no single trip
+    voltage and raises :class:`MeasurementError`.
+    """
+    if len(pad) != len(out) or len(pad) < 3:
+        raise MeasurementError("ramp needs equally long pad and output samples")
+    crossings = []
+    i = 0
+    while i < len(out) - 1:
+        before, after = out[i] - half_rail, out[i + 1] - half_rail
+        if before * after < 0 or (before != 0 and after == 0):
+            crossings.append(i + (half_rail - out[i]) / (out[i + 1] - out[i]))
+            while i + 1 < len(out) - 1 and out[i + 1] == half_rail:
+                i += 1
+        i += 1
+    if not crossings:
+        raise MeasurementError(f"output never reaches {half_rail:.4g} V on the ramp")
+    if len(crossings) > 1:
+        raise MeasurementError(f"output crosses {half_rail:.4g} V {len(crossings)} times on one ramp")
+    position = crossings[0]
+    i = int(position)
+    frac = position - i
+    return pad[i] + frac * (pad[i + 1] - pad[i])
+
+
+def first_crossing_after(t, v, start: float, target: float) -> float:
+    """Time where ``v`` first crosses ``target`` at or after ``start``.
+
+    Unlike :func:`edge` this needs no swing threshold: the wake path of a
+    receiver is a logic output that may start on either side of ``target``.
+    """
+    return _crossing(t, v, _indices_after(t, start), target)
+
+
+def window_median(t, v, start: float, end: float) -> float:
+    """Median of ``v`` over ``start <= t <= end``."""
+    indices = _window(t, start, end)
+    if len(indices) < 3:
+        raise MeasurementError(f"no settled samples between {start:g} and {end:g} ns")
+    return _median([v[i] for i in indices])
+
+
 def slope_ohms(current_a, volts) -> float:
     """Least-squares dV/dI of a driven-line pad sweep."""
     n = len(current_a)
@@ -197,9 +244,9 @@ def slope_ohms(current_a, volts) -> float:
 
 
 def value_at(x, y, target: float) -> float:
-    """``y`` interpolated at ``x == target``."""
+    """``y`` interpolated at ``x == target`` (``x`` in either order)."""
     for index in range(len(x) - 1):
-        if x[index] <= target <= x[index + 1] and x[index] != x[index + 1]:
+        if (x[index] - target) * (x[index + 1] - target) <= 0 and x[index] != x[index + 1]:
             frac = (target - x[index]) / (x[index + 1] - x[index])
             return y[index] + frac * (y[index + 1] - y[index])
     raise MeasurementError(f"sweep does not cover {target:g}")

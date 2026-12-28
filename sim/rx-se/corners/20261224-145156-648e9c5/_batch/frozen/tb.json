@@ -1,0 +1,343 @@
+{
+  "name": "rx-se",
+  "dut": "design/usb2_fs_rx_se.spice",
+  "netlist": "tb_rx_se.spice",
+  "description": "Single-ended receivers: each pad ramped up and down with the other low and high (trip voltages, hysteresis, levels at 0.8 V and 2.0 V), SE0, suspend wake on resume K and reset SE0, static rail current at J, K and SE0, and the power-up / partial-rail output state.",
+  "claim": "spec/target-spec.md rows RX-SE and IF-RX at the schematic level (design/usb2_fs_rx_se.spice), and the single-ended part of IF-CTRL / BUS-SUSP / PWR-SUSP: wake sensing retained, no static bias current",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "params": {
+    "mm_en": 1,
+    "n_scale": 1,
+    "vdd_lv_ovr": -1
+  },
+  "options": [
+    "method=gear"
+  ],
+  "analyses": [
+    "alter @Edp[gain] = 0",
+    "alter @Edm[gain] = 0",
+    "alter Vdp = 0",
+    "alter Vdm = 0",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 0 3.6 0.02",
+    "wrdata p_up_o0.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdp = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 3.6 0 -0.02",
+    "wrdata p_dn_o0.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdp = 0",
+    "alter @Edm[gain] = 1",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 0 3.6 0.02",
+    "wrdata p_up_o1.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdp = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdp 3.6 0 -0.02",
+    "wrdata p_dn_o1.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdp = 0",
+    "alter @Edm[gain] = 0",
+    "alter Vdm = 0",
+    "alter @Edp[gain] = 0",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 0 3.6 0.02",
+    "wrdata m_up_o0.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdm = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 3.6 0 -0.02",
+    "wrdata m_dn_o0.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdm = 0",
+    "alter @Edp[gain] = 1",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 0 3.6 0.02",
+    "wrdata m_up_o1.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdm = 3.6",
+    "tran 20n 500n 0 20n",
+    "dc Vdm 3.6 0 -0.02",
+    "wrdata m_dn_o1.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd)",
+    "alter Vdm = 0",
+    "alter @Edp[gain] = 0.9090909",
+    "alter @Edm[gain] = 0",
+    "tran 2n 4400n 0 2n",
+    "wrdata wake.txt v(padp) v(padm) v(rxp) v(rxm) v(vdd) v(vdd33) i(vs33) i(vslv) i(vspu)",
+    "tran 4n 11.4u 10u 4n",
+    "wrdata seq.txt v(vdd33s) v(vdds) v(padps) v(padms) v(rxps) v(rxms) i(vspus) i(vslvs)"
+  ],
+  "measure": {
+    "vt_p_rise_o0": "python:vt_p_rise_o0",
+    "vt_p_fall_o0": "python:vt_p_fall_o0",
+    "vt_p_rise_o1": "python:vt_p_rise_o1",
+    "vt_p_fall_o1": "python:vt_p_fall_o1",
+    "vt_m_rise_o0": "python:vt_m_rise_o0",
+    "vt_m_fall_o0": "python:vt_m_fall_o0",
+    "vt_m_rise_o1": "python:vt_m_rise_o1",
+    "vt_m_fall_o1": "python:vt_m_fall_o1",
+    "hyst_p_o0": "python:hyst_p_o0",
+    "hyst_p_o1": "python:hyst_p_o1",
+    "hyst_m_o0": "python:hyst_m_o0",
+    "hyst_m_o1": "python:hyst_m_o1",
+    "rxlo_p_0v8_rise_o0": "python:rxlo_p_0v8_rise_o0",
+    "rxlo_p_0v8_fall_o0": "python:rxlo_p_0v8_fall_o0",
+    "rxlo_p_0v8_rise_o1": "python:rxlo_p_0v8_rise_o1",
+    "rxlo_p_0v8_fall_o1": "python:rxlo_p_0v8_fall_o1",
+    "rxlo_m_0v8_rise_o0": "python:rxlo_m_0v8_rise_o0",
+    "rxlo_m_0v8_fall_o0": "python:rxlo_m_0v8_fall_o0",
+    "rxlo_m_0v8_rise_o1": "python:rxlo_m_0v8_rise_o1",
+    "rxlo_m_0v8_fall_o1": "python:rxlo_m_0v8_fall_o1",
+    "rxhi_p_2v0_rise_o0": "python:rxhi_p_2v0_rise_o0",
+    "rxhi_p_2v0_fall_o0": "python:rxhi_p_2v0_fall_o0",
+    "rxhi_p_2v0_rise_o1": "python:rxhi_p_2v0_rise_o1",
+    "rxhi_p_2v0_fall_o1": "python:rxhi_p_2v0_fall_o1",
+    "rxhi_m_2v0_rise_o0": "python:rxhi_m_2v0_rise_o0",
+    "rxhi_m_2v0_fall_o0": "python:rxhi_m_2v0_fall_o0",
+    "rxhi_m_2v0_rise_o1": "python:rxhi_m_2v0_rise_o1",
+    "rxhi_m_2v0_fall_o1": "python:rxhi_m_2v0_fall_o1",
+    "rxse0_p_frac": "python:rxse0_p_frac",
+    "rxse0_m_frac": "python:rxse0_m_frac",
+    "rxse1_p_frac": "python:rxse1_p_frac",
+    "rxse1_m_frac": "python:rxse1_m_frac",
+    "wake_k_p_frac": "python:wake_k_p_frac",
+    "wake_k_m_frac": "python:wake_k_m_frac",
+    "wake_j_p_frac": "python:wake_j_p_frac",
+    "wake_j_m_frac": "python:wake_j_m_frac",
+    "wake_se0_p_frac": "python:wake_se0_p_frac",
+    "wake_se0_m_frac": "python:wake_se0_m_frac",
+    "wake_j2_p_frac": "python:wake_j2_p_frac",
+    "wake_j2_m_frac": "python:wake_j2_m_frac",
+    "td_k_p": "python:td_k_p",
+    "td_k_m": "python:td_k_m",
+    "td_j_p": "python:td_j_p",
+    "td_j_m": "python:td_j_m",
+    "td_se0_p": "python:td_se0_p",
+    "td_j2_p": "python:td_j2_p",
+    "i33_k": "python:i33_k",
+    "i33_j": "python:i33_j",
+    "i33_se0": "python:i33_se0",
+    "i33_j2": "python:i33_j2",
+    "ivdd_k": "python:ivdd_k",
+    "ivdd_j": "python:ivdd_j",
+    "ivdd_se0": "python:ivdd_se0",
+    "ivdd_j2": "python:ivdd_j2",
+    "ipu_k": "python:ipu_k",
+    "ipu_j": "python:ipu_j",
+    "ipu_se0": "python:ipu_se0",
+    "ipu_j2": "python:ipu_j2",
+    "seq_vdd33_final": "python:seq_vdd33_final",
+    "seq_vdd_final": "python:seq_vdd_final",
+    "seq_partial_p_min_frac": "python:seq_partial_p_min_frac",
+    "seq_partial_p_max_frac": "python:seq_partial_p_max_frac",
+    "seq_partial_m_min_frac": "python:seq_partial_m_min_frac",
+    "seq_partial_m_max_frac": "python:seq_partial_m_max_frac",
+    "seq_p_final_frac": "python:seq_p_final_frac",
+    "seq_m_final_frac": "python:seq_m_final_frac",
+    "seq_pad_p_partial": "python:seq_pad_p_partial",
+    "seq_pad_m_partial": "python:seq_pad_m_partial"
+  },
+  "checks": {
+    "vt_p_rise_o0": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "vt_p_fall_o0": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "rxlo_p_0v8_rise_o0": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_p_2v0_rise_o0": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxlo_p_0v8_fall_o0": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_p_2v0_fall_o0": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "vt_p_rise_o1": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "vt_p_fall_o1": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "rxlo_p_0v8_rise_o1": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_p_2v0_rise_o1": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxlo_p_0v8_fall_o1": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_p_2v0_fall_o1": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxse0_p_frac": {
+      "max": 0.3,
+      "description": "RX-SE both pads low (SE0): both outputs low, fraction of VDD"
+    },
+    "wake_j_p_frac": {
+      "min": 0.7,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_k_p_frac": {
+      "max": 0.3,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_se0_p_frac": {
+      "max": 0.3,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_j2_p_frac": {
+      "min": 0.7,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "seq_partial_p_min_frac": {
+      "min": 0.7,
+      "description": "power-up with VDD at its rail and VDD33 at zero: rx output over the window, fraction of VDD"
+    },
+    "seq_p_final_frac": {
+      "min": 0.7,
+      "description": "power-up settled in idle J: rx_dp high, fraction of VDD"
+    },
+    "vt_m_rise_o0": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "vt_m_fall_o0": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "rxlo_m_0v8_rise_o0": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_m_2v0_rise_o0": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxlo_m_0v8_fall_o0": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_m_2v0_fall_o0": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "vt_m_rise_o1": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "vt_m_fall_o1": {
+      "min": 0.8,
+      "max": 2.0,
+      "description": "RX-SE trip voltage at half the output rail; must lie inside the 0.8 V / 2.0 V guaranteed window"
+    },
+    "rxlo_m_0v8_rise_o1": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_m_2v0_rise_o1": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxlo_m_0v8_fall_o1": {
+      "max": 0.3,
+      "description": "RX-SE valid low: rx output at a 0.8 V pad, as a fraction of VDD"
+    },
+    "rxhi_m_2v0_fall_o1": {
+      "min": 0.7,
+      "description": "RX-SE valid high: rx output at a 2.0 V pad, as a fraction of VDD"
+    },
+    "rxse0_m_frac": {
+      "max": 0.3,
+      "description": "RX-SE both pads low (SE0): both outputs low, fraction of VDD"
+    },
+    "wake_j_m_frac": {
+      "max": 0.3,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_k_m_frac": {
+      "min": 0.7,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_se0_m_frac": {
+      "max": 0.3,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "wake_j2_m_frac": {
+      "max": 0.3,
+      "description": "BUS-SUSP wake: settled rx output in the resume K, idle J and reset SE0 states, fraction of VDD"
+    },
+    "seq_partial_m_min_frac": {
+      "min": 0.7,
+      "description": "power-up with VDD at its rail and VDD33 at zero: rx output over the window, fraction of VDD"
+    },
+    "seq_m_final_frac": {
+      "max": 0.3,
+      "description": "power-up settled in idle J: rx_dm low, fraction of VDD"
+    },
+    "i33_j": {
+      "max": 5e-05,
+      "description": "VDD33 static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "i33_k": {
+      "max": 5e-05,
+      "description": "VDD33 static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "i33_se0": {
+      "max": 5e-05,
+      "description": "VDD33 static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "i33_j2": {
+      "max": 5e-05,
+      "description": "VDD33 static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "ivdd_j": {
+      "max": 5e-05,
+      "description": "VDD static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "ivdd_k": {
+      "max": 5e-05,
+      "description": "VDD static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "ivdd_se0": {
+      "max": 5e-05,
+      "description": "VDD static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    },
+    "ivdd_j2": {
+      "max": 5e-05,
+      "description": "VDD static current of the receiver at a settled pad state, A; the ceiling is the whole-PHY PWR-SUSP budget"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Fixture": "Receiver under ideal pad sources with the 15 kOhm host pull-downs and the 1.5 kOhm D+ pull-up on its own sense source; a second instance on ramped rails carries the same bus bias for the power-up record.",
+      "Stimulus": "Each pad 0 to 3.6 V and back in 0.01 V steps with the other pad at 0 V and at VDD33, each ramp preceded by 1.5 us at its start level; then idle J (0-2 us), K (2 us), J (2.6 us), SE0 (3.2 us), J (3.8 us). Power-up: VDD 100-500 ns, VDD33 600-1000 ns.",
+      "Trip definition": "Pad voltage where rx crosses half of VDD on a monotone ramp, linear interpolation; the output at 0.8 V and 2.0 V is read on both ramp directions.",
+      "Current sign": "i33_* and ivdd_* are the magnitude of the median receiver current over the settled window of each state; ipu_* is the external pull-up branch current, excluded from the PWR-SUSP budget.",
+      "PWR-SUSP": "The limit on i33_* and ivdd_* is the whole-PHY budget of 50 uA, not an allocated share: a leaf that alone consumed the whole budget would fail it. The 15 uA stretch figure is reported in the README.",
+      "Integration": "Gear integration in every analysis: the trapezoidal rule rings on the regenerative first-stage node at the resume edge and one mismatch seed collapses its timestep there."
+    }
+  }
+}

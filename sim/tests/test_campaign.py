@@ -1,5 +1,6 @@
 """Regression checks for per-unit provenance and binding-grid selection."""
 import csv
+import gzip
 import hashlib
 import json
 import shutil
@@ -15,12 +16,48 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
-from harness.testbench import freeze, load
+from harness.testbench import freeze
 from sg13g2 import campaign
-from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS
+from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.corners import register_corners
+from sg13g2.deck import dut_path, load
 from sg13g2.pdk import find_sg13g2_pdk
+
+
+def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -> None:
+    """A synthetic rpu-cal unit as a bundle retains it: the code sweep selects
+    ``code``, then the two setting extremes swept in D+, every row carrying
+    the trim switches' gate drives (switch 4 first)."""
+    def write(name: str, rows: list[list[float]]) -> None:
+        # wrdata repeats the scale (the first value of a row) before every vector.
+        text = "".join(" ".join(f"{row[0]:.10e} {value:.10e}" for value in row[1:]) + "\n" for row in rows)
+        if compress:
+            with gzip.open(unit_dir / f"{name}.gz", "wt") as handle:
+                handle.write(text)
+        else:
+            (unit_dir / name).write_text(text)
+
+    def drives(reached: int) -> list[float]:
+        return [-3.3 if reached >> bit & 1 else 0.01 for bit in range(4, -1, -1)]
+
+    unit_dir.mkdir(parents=True)
+    write("cal.txt", [[k, k, 3.3, *drives(k), -(2.2e-3 + 23e-6 * (k - code))] for k in range(32)])
+    sweep = [round(k * 0.05, 6) for k in range(73)]
+    for name, reached, ohms in (("ext0.txt", 0, 1800.0), ("ext31.txt", 31, 1290.0)):
+        write(name, [[dp, dp, 3.3, *drives(reached), (dp - 3.3) / ohms] for dp in sweep])
+
+
+#: A report-only measurement of each shipped bench that is not one of its
+#: graded checks: collect must treat its absence as a failed point, not
+#: silently drop it. The TX benches and rpu-attach print a terminal-stress
+#: value; rpu-cal derives the resistance at code 0 from its waveforms.
+REPORT_ONLY = {
+    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max",
+    "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms", "rpu-mismatch": "r_eff_ohms",
+}
 
 
 class CampaignTests(unittest.TestCase):
@@ -78,6 +115,19 @@ class CampaignTests(unittest.TestCase):
                         self.assertIsNone(env)
             self.assertEqual(os.environ["PDK_ROOT"], "/different/root")
 
+    def test_duplicate_points_are_refused_before_anything_is_written(self):
+        args = ["run", "tx-line-drive", "--corners", "tt", "--temps", "25,25", "--supplies", "3.3",
+                "--subset-reason", "test"]
+        with patch.object(campaign, "reserve_record_id") as reserve, \
+             patch.object(campaign, "write_decks") as decks, \
+             patch.object(campaign, "run_klt") as submit, \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+            self.assertEqual(campaign.main(args), 1)
+        self.assertIn("duplicate PVT artifact id(s) in grid: tt_25c_3.30v", errors.getvalue())
+        reserve.assert_not_called()
+        decks.assert_not_called()
+        submit.assert_not_called()
+
     def test_duplicate_and_unrequested_results_fail_in_both_modes(self):
         source = campaign.SIM_DIR / "tx-line-drive"
         nominal = source / "corners/20261220-044840-6df87bb"
@@ -129,7 +179,13 @@ class CampaignTests(unittest.TestCase):
             root = Path(tmp)
             experiment = root / "tx-line-drive"
             shutil.copytree(source / "testbench", experiment / "testbench")
-            dut = root / campaign.DUT_PATH.name
+            dut = root / "usb2_fs_tx.spice"
+            # The manifest names the design the bench simulates; here a copy
+            # that can be edited while the staged deck runs.
+            manifest_path = experiment / "testbench" / "tb.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["dut"] = str(dut)
+            manifest_path.write_text(json.dumps(manifest))
             original = (nominal / dut.name).read_bytes()
             modified = original.replace(b"0.77u*rser_scale", b"1.54u*rser_scale")
             self.assertNotEqual(original, modified)
@@ -150,7 +206,6 @@ class CampaignTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
                  patch.object(campaign, "SIM_DIR", root), \
-                 patch.object(campaign, "DUT_PATH", dut), \
                  patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
                  patch.object(campaign, "run_klt", side_effect=submit), \
                  redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -167,6 +222,96 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(archived, original)
             self.assertEqual(digest, unit["key"]["includes"][dut.name])
             self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
+
+    def test_metrics_csv_takes_its_columns_from_the_frozen_manifest(self):
+        """A report-only measurement declared when the run froze the bench
+        survives in ``metrics.csv`` after the live manifest drops it while the
+        decks run; one point exports a CSV only as a large population does."""
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment = root / "tx-line-drive"
+            shutil.copytree(source / "testbench", experiment / "testbench")
+            manifest_path = experiment / "testbench" / "tb.json"
+            manifest = json.loads(manifest_path.read_text())
+            self.assertIn("i33_drive_ma", manifest["measure"])
+            variant = root / "ihp-sg13g2"
+            library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                shutil.copytree(nominal / cid, outdir / cid)
+                shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                del manifest["measure"]["i33_drive_ma"]
+                manifest_path.write_text(json.dumps(manifest))
+                return {"units": [{"id": cid, "status": "pass"}]}
+
+            with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                 patch.object(campaign, "SIM_DIR", root), \
+                 patch.object(campaign, "MAX_INLINE_POINTS", 0), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", side_effect=submit), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+                self.assertEqual(campaign.run(
+                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point"), 0, errors.getvalue())
+
+            self.assertNotIn("i33_drive_ma", json.loads(manifest_path.read_text())["measure"])
+            record, = (experiment / "records").glob("*.md")
+            bundle = experiment / "corners" / record.stem
+            frozen = json.loads((bundle / "_batch/frozen/tb.json").read_text())
+            self.assertIn("i33_drive_ma", frozen["measure"])
+            with (bundle / "metrics.csv").open(newline="") as handle:
+                reader = csv.DictReader(handle)
+                self.assertEqual(reader.fieldnames, [
+                    "corner_id", "status", "verdict", *LINE_DRIVE_LIMITS,
+                    *(name for name in frozen["measure"] if name not in LINE_DRIVE_LIMITS)])
+                row, = reader
+            self.assertEqual((row["corner_id"], row["status"], row["verdict"]), (cid, "ok", "pass"))
+            self.assertEqual(float(row["i33_drive_ma"]), 28.28317599)
+
+    def test_record_states_the_resistor_model_of_the_installed_pdk(self):
+        source = campaign.SIM_DIR / "tx-line-drive"
+        nominal = source / "corners/20261220-044840-6df87bb"
+        cid = "tt_25c_3.30v"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment = root / "tx-line-drive"
+            shutil.copytree(source / "testbench", experiment / "testbench")
+            variant = root / "ihp-sg13g2"
+            models = variant / campaign.sg_corners.MODELS_DIR
+            models.mkdir(parents=True)
+            (models / "cornerMOSlv.lib").touch()
+            library = models / "cornerRES.lib"
+            library.write_text(
+                ".LIB res_bcs\n  .param rsh_rhigh = 1020\n  .param rsh_rppd  = 234.0\n.ENDL res_bcs\n"
+                ".LIB res_typ\n  .param rsh_rhigh = 1360\n  .param rsh_rppd  = 260.0\n.ENDL res_typ\n"
+                ".LIB res_wcs\n  .param rsh_rhigh = 1700\n  .param rsh_rppd  = 286.0\n.ENDL res_wcs\n")
+            (root / ".fetched-version").write_text("0.3.0\n")
+
+            def submit(request, backend, outdir, report_path, transcript, *, pdk):
+                shutil.copytree(nominal / cid, outdir / cid)
+                shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
+                return {"units": [{"id": cid, "status": "pass"}]}
+
+            with patch.dict(os.environ, {"SG13G2_PDK_PATH": str(variant)}), \
+                 patch.object(campaign, "SIM_DIR", root), \
+                 patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                 patch.object(campaign, "run_klt", side_effect=submit), \
+                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(campaign.run(
+                    "tx-line-drive", backend="local", corner_names=["tt"], temps=[25],
+                    supplies=[3.3], subset_reason="single nominal point"), 0)
+
+            record, = (experiment / "records").glob("*.md")
+            digest = hashlib.sha256(library.read_bytes()).hexdigest()
+            self.assertIn(f"**Resistor model**: `rppd` 234 / 260 / 286, `rhigh` 1020 / 1360 / 1700 ohm/sq "
+                          f"at res_bcs / res_typ / res_wcs, read from cornerRES.lib of ihp-sg13g2 0.3.0 "
+                          f"(sha256 {digest})", record.read_text())
 
     def test_matrix_requires_all_five_named_mos_corners(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
@@ -214,7 +359,7 @@ class CampaignTests(unittest.TestCase):
                     for destination in (None, bundle):
                         result, = campaign.collect(tb, points, [{"id": cid, "status": "pass"}], outdir, destination)
                         self.assertTrue(tb.measure.keys() - graded.keys() <= set(result.missing))
-                        self.assertIn("st_p_nd_vds_max", result.missing)
+                        self.assertIn(REPORT_ONLY.get(experiment, "st_p_nd_vds_max"), result.missing)
                         self.assertEqual(result.status, "failed")
                         self.assertEqual(analyze_results(tb, points, [result])["n_ok"], 0)
 
@@ -254,8 +399,8 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
-            campaign.export_metrics(bundle, tb.experiment, reversed(results))
+            (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
+            campaign.export_metrics(bundle, tb, reversed(results))
             populations = [{"binding": group} for group in groups]
             campaign.resolve_bindings(populations, bundle)
             for population, point in zip(populations, points):
@@ -265,7 +410,7 @@ class CampaignTests(unittest.TestCase):
 
             # A simulator can emit measurements before it exits with an error.
             results[0].status = "failed"
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual([r["corner_id"] for r in rows], [p.corner_id for p in points])
@@ -293,8 +438,8 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             freeze(tb, bundle / "_batch/frozen")
-            (bundle / campaign.DUT_PATH.name).write_bytes(campaign.DUT_PATH.read_bytes())
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            (bundle / dut_path(tb).name).write_bytes(dut_path(tb).read_bytes())
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 self.assertTrue(all(row["verdict"] == "pass" for row in csv.DictReader(handle)))
             populations = [{"binding": group} for group in groups]
@@ -307,7 +452,7 @@ class CampaignTests(unittest.TestCase):
             # and must bind ahead of an electrically passing corner.
             results[2].measurements["reversal_frac_max"] = 0.001
             results[3].measurements["iv_hi_p_excess"] = 0.001
-            path = campaign.export_metrics(bundle, tb.experiment, results)
+            path = campaign.export_metrics(bundle, tb, results)
             with path.open() as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(rows[2]["verdict"], "fail")
@@ -316,3 +461,329 @@ class CampaignTests(unittest.TestCase):
             for pop, point, metric in zip(populations, (points[2], points[3]),
                                           ("reversal_frac_max", "iv_hi_p_excess")):
                 self.assertIn(f"{point.corner_id}, {metric} max", pop["source"])
+
+
+class ReceiverCampaignTests(unittest.TestCase):
+    """Per-experiment DUT selection, the VDD override and the RX binding."""
+
+    def test_each_experiment_stages_its_own_dut_and_parameters(self):
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "tx-off")).name, "usb2_fs_tx.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "rx-mismatch")).name, "usb2_fs_rx.spice")
+        self.assertEqual(dut_path(load(campaign.SIM_DIR / "rpu-attach")).name, "usb2_fs_rpu.spice")
+        pdk = SharedFixtureTests.PDK
+        expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",),
+                        "rpu-cal": ("mm_en=1",)}
+        for experiment, parameters in expectations.items():
+            tb = load(campaign.SIM_DIR / experiment)
+            point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+            with TemporaryDirectory() as tmp, self.subTest(experiment=experiment):
+                decks = Path(tmp) / "decks"
+                campaign.write_decks(tb, pdk, [point], decks, style="klt")
+                deck = (decks / f"{point.corner_id}.spice").read_text()
+                self.assertIn(f'.include "{dut_path(load(campaign.SIM_DIR / experiment)).name}"', deck)
+                self.assertTrue((decks / dut_path(load(campaign.SIM_DIR / experiment)).name).is_file())
+                for parameter in parameters:
+                    self.assertIn(f".param {parameter}\n", deck)
+                for other in {"rser_scale", "ramp_scale", "vos_mv"} - {p.split("=")[0] for p in parameters}:
+                    self.assertNotIn(f".param {other}=", deck)
+
+    def test_lv_rail_override_reaches_every_deck_without_touching_the_grid(self):
+        tb = load(campaign.SIM_DIR / "rx-diff")
+        points = campaign.build_points(tb, ["tt"], [25], [3.0])
+        params = campaign.lv_rail_override(tb, points, 1.32)
+        self.assertEqual(params, {points[0].corner_id: {"vdd_lv": "1.32"}})
+        self.assertEqual(campaign.lv_rail_override(tb, points, None), {})
+        with TemporaryDirectory() as tmp:
+            deck_dir = Path(tmp) / "decks"
+            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            deck = (deck_dir / f"{points[0].corner_id}.spice").read_text()
+            # The override replaces the manifest's VDD-from-VDD33 expression.
+            self.assertIn(".param vdd_lv=1.32\n", deck)
+            self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
+            self.assertIn(".param vdd_val=3.0\n", deck)
+
+    def test_lv_rail_override_is_refused_by_a_bench_without_the_parameter(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        points = campaign.build_points(tb, ["tt"], [25], [3.0])
+        for flags in ({"lv_rail": 1.32}, {"lv_rails": {3.0: 1.32}}):
+            with self.subTest(flags=flags), self.assertRaisesRegex(campaign.CampaignError, "would not reach the deck"):
+                campaign.run("tx-line-drive", backend="local", points=points, no_write=True, **flags)
+
+    def test_superseding_a_population_needs_one_label_and_a_reason(self):
+        config = campaign.SIM_DIR / "rx-se" / "campaign.json"
+        for kwargs in ({"supersede_reason": "why"}, {"label": "nominal"}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(campaign.CampaignError, "replaces one record"):
+                campaign.mismatch("rx-se", config, backend="local", no_write=True, supersedes="old", **kwargs)
+
+    def test_negative_control_is_per_experiment(self):
+        self.assertEqual(campaign.negative_control("tx-mismatch", scale=1.6), {"rser_scale": "1.6"})
+        self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
+        self.assertEqual(campaign.negative_control("rx-mismatch"), {"vos_mv": "0.0"})
+
+    def test_rx_binding_selects_the_worst_trip_point(self):
+        tb = load(campaign.SIM_DIR / "rx-diff")
+        points = campaign.build_points(tb, None, None, None)
+        metrics = {name: (limits["min"] if "min" in limits else limits["max"] - 10.0)
+                   for name, limits in RX_DIFF_LIMITS.items()}
+        metrics.update(trip_hi_mv_max=-5.0, trip_lo_mv_max=5.0, v_hi_frac_min=1.0, v_lo_frac_max=0.0)
+        results = [PointResult(point, "ok", dict(metrics)) for point in points]
+        results[7].measurements["trip_lo_mv_max"] = 12.0
+        results[19].measurements["trip_hi_mv_max"] = 30.0
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            bundle.mkdir()
+            freeze(tb, bundle / "_batch/frozen")
+            (bundle / dut_path(load(campaign.SIM_DIR / "rx-diff")).name).write_bytes(dut_path(load(campaign.SIM_DIR / "rx-diff")).read_bytes())
+            campaign.export_metrics(bundle, tb, reversed(results))
+            population = [{"binding": "RX-DIFF"}]
+            campaign.resolve_bindings(population, bundle, "rx-diff")
+            self.assertEqual((population[0]["corner"], population[0]["temp_c"], population[0]["vdd33"]),
+                             (points[19].corner.name, points[19].temp_c, points[19].vdd))
+            self.assertIn(f"{points[19].corner_id}, trip_hi_mv_max max", population[0]["source"])
+            # A TX group cannot be resolved against an RX grid.
+            with self.assertRaisesRegex(campaign.CampaignError, "names no metric"):
+                campaign.resolve_bindings([{"binding": "TX-DC"}], bundle, "rx-diff")
+            # A mismatch bench selects its binding from a PVT record bundle:
+            # the PVT experiment comes from the bundle's path, not from the
+            # caller's differently named bench.
+            shutil.copytree(bundle, root / "rx-diff" / campaign.EVIDENCE_DIR / "grid-record")
+            population = [{"binding": "RX-DIFF"}]
+            campaign.resolve_bindings(population, root / "rx-diff" / campaign.EVIDENCE_DIR / "grid-record", "rx-mismatch")
+            self.assertEqual(population[0]["corner"], points[19].corner.name)
+
+
+class PullUpCampaignTests(unittest.TestCase):
+    """The ATTACH campaign: one held code per die, the opposing rails, and
+    the per-die gate."""
+
+    @staticmethod
+    def code_of(corner_name: str) -> int:
+        """The code a die's resistor section implies; the MOS corner does not
+        move it, as in the recorded calibration."""
+        if corner_name.endswith("_res_bcs"):
+            return 7
+        return 25 if corner_name.endswith("_res_wcs") else 16
+
+    def fake_execute(self, calls, margins=None):
+        """A stand-in for ``execute``: it records each run and grades every
+        point inside the envelope, with the code the die's name implies.
+        ``margins`` maps a corner id to the envelope margin to report."""
+        def rows(experiment, points):
+            if experiment == "rpu-cal":
+                return [PointResult(p, "ok", {"cal_code": float(self.code_of(p.corner.name)), "cal_min_step_a": 2e-5})
+                        for p in points]
+            return [PointResult(p, "ok", {"env_margin_min": (margins or {}).get(p.corner_id, 0.02), "t_attach_us": 0.1})
+                    for p in points]
+
+        def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, **kwargs):
+            results = rows(experiment, points)
+            calls.append({"experiment": experiment, "points": list(points), "params": point_params, "lv_rail": lv_rail,
+                          "verdict": result_notes(results) if result_notes else [], **kwargs})
+            failed = any(campaign.evaluate(experiment, row.measurements) for row in results)
+            record = None if kwargs.get("no_write") else {"record_id": f"{experiment}-record", "status": "fail" if failed else "pass"}
+            return int(failed), record, results
+        return execute
+
+    def test_attach_calibrates_once_then_holds_the_code_through_every_point(self):
+        calls = []
+        with patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()) as out:
+            self.assertEqual(campaign.attach(backend="batch", no_write=False), 0)
+        self.assertEqual([call["experiment"] for call in calls],
+                         ["rpu-cal", "rpu-attach", "rpu-attach", "rpu-attach"])
+        self.assertEqual([len(call["points"]) for call in calls], [15, 135, 45, 45],
+                         "a calibration per die, the 45-point grid at each of three resistor sections, then each opposing rail")
+        calibration, grid, low, high = calls
+        self.assertEqual({(p.temp_c, p.vdd) for p in calibration["points"]}, {(25.0, 3.3)}, "the declared condition")
+        self.assertIn("calibration record rpu-cal-record", grid["notes"][0])
+        for call in (grid, low, high):
+            codes = {p.corner_id: call["params"][p.corner_id]["rpu_code"] for p in call["points"]}
+            self.assertEqual(set(codes.values()), {7, 16, 25}, "the resistor corner picks the code")
+            self.assertEqual({cid: self.code_of(cid.rsplit("_", 2)[0]) for cid in codes}, codes,
+                             "and it is the same code on every point of a die")
+            self.assertEqual(set().union(*map(set, call["params"].values())) - {"rpu_code"}, set(),
+                             "no other parameter moves with the code")
+        self.assertEqual({p.vdd for p in grid["points"]}, {3.0, 3.3, 3.6})
+        self.assertEqual({p.temp_c for p in grid["points"]}, {-40.0, 25.0, 125.0})
+        self.assertEqual(grid["lv_rail"], None, "the paired rails derive VDD from VDD33")
+        self.assertEqual((low["lv_rail"], {p.vdd for p in low["points"]}), (1.32, {3.0}))
+        self.assertEqual((high["lv_rail"], {p.vdd for p in high["points"]}), (1.08, {3.6}))
+        for call in (low, high):
+            self.assertIn("Opposing rail extreme", call["subset_reason"])
+            self.assertEqual(call["notes"], grid["notes"], "the provenance and the held codes travel with every record")
+            self.assertEqual(len(call["verdict"]), 16, "a verdict line per die under the summary")
+        self.assertIn("15 of 15 dies pass", grid["verdict"][0])
+        self.assertEqual(next(line for line in grid["verdict"] if line.startswith("tt:")),
+                         "tt: pass, 9 points, worst envelope margin 2.000 % of the nominal current at tt_-40c_3.00v")
+        self.assertIn("ATTACH: 15 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_a_disposable_calibration_leaves_no_record_to_cite(self):
+        # --no-write is the documented way to probe one die on a host: the
+        # calibration then writes no record, and the campaign must still run.
+        for no_write in (True, False):
+            calls = []
+            with self.subTest(no_write=no_write), \
+                    patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()):
+                self.assertEqual(campaign.attach(backend="local", no_write=no_write, opposing=False, corner_names=["tt"]), 0)
+            self.assertEqual([call["experiment"] for call in calls], ["rpu-cal", "rpu-attach"])
+            self.assertEqual("calibration record rpu-cal-record" in calls[1]["notes"][0], not no_write)
+
+    def test_attach_fails_when_a_die_fails_at_one_point(self):
+        # ss / res_wcs at 125 C and 3.0 V: the binding point of the record.
+        calls = []
+        margins = {"ss_res_wcs_125c_3.00v": -0.002}
+        with patch.object(campaign, "execute", self.fake_execute(calls, margins)), redirect_stdout(StringIO()) as out:
+            self.assertEqual(campaign.attach(backend="batch", no_write=True, supersedes="old-grid"), 1)
+        grid = calls[1]
+        self.assertEqual(grid["supersedes"], "old-grid")
+        self.assertIn("14 of 15 dies pass", grid["verdict"][0])
+        failing = next(line for line in grid["verdict"] if line.startswith("ss_res_wcs:"))
+        self.assertEqual(failing, "ss_res_wcs: FAIL, 9 points, worst envelope margin -0.200 % of the nominal current "
+                                 "at ss_res_wcs_125c_3.00v")
+        self.assertIn("ATTACH: 14 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_negative_control_forces_one_code_and_skips_the_opposing_rails(self):
+        calls = []
+        with patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()) as out:
+            campaign.attach(backend="batch", no_write=True, fixed_code=16, temps=[25], supplies=[3.3])
+        self.assertEqual([call["experiment"] for call in calls], ["rpu-attach"], "no calibration is run")
+        control, = calls
+        self.assertEqual(len(control["points"]), 15)
+        self.assertEqual({p["rpu_code"] for p in control["params"].values()}, {16})
+        self.assertIn("must fail at the resistor corners", control["subset_reason"])
+        self.assertIn("negative control, code 16", out.getvalue())
+        with self.assertRaisesRegex(campaign.CampaignError, "0..31"):
+            campaign.attach(backend="batch", no_write=True, fixed_code=32)
+
+    def test_codes_come_from_a_recorded_calibration_or_every_die_fails_to_start(self):
+        calls = []
+        recorded = {"tt": 16, "tt_res_bcs": 7}
+        with patch.object(campaign, "codes_from_record", return_value=recorded) as read, \
+                patch.object(campaign, "execute", self.fake_execute(calls)), redirect_stdout(StringIO()):
+            campaign.attach(backend="batch", no_write=True, codes_from="cal-record", opposing=False,
+                            corner_names=["tt", "tt_res_bcs"])
+        read.assert_called_once_with("cal-record")
+        self.assertEqual([call["experiment"] for call in calls], ["rpu-attach"], "the calibration is not re-run")
+        with patch.object(campaign, "codes_from_record", return_value={"tt": 16}):
+            with self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
+                campaign.attach(backend="batch", no_write=True, codes_from="cal-record", corner_names=["tt", "tt_res_bcs"])
+        with self.assertRaisesRegex(campaign.CampaignError, "no retained calibration sweeps"):
+            campaign.codes_from_record("19700101-000000-0000000")
+
+    def test_codes_read_back_from_a_retained_calibration(self):
+        dies = campaign.resolve_corners(["tt", "tt_res_bcs", "ss_res_wcs"])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "rpu-cal" / campaign.EVIDENCE_DIR / "cal-record"
+            for index, die in enumerate(dies):
+                retained_calibration(root / f"{die.name}_25c_3.30v", self.code_of(die.name), compress=index == 1)
+            with patch.object(campaign, "SIM_DIR", Path(tmp)):
+                self.assertEqual(campaign.codes_from_record("cal-record"),
+                                 {die.name: self.code_of(die.name) for die in dies})
+            with patch.object(campaign, "SIM_DIR", root.parent.parent):
+                with self.assertRaisesRegex(campaign.CampaignError, "no retained calibration sweeps"):
+                    campaign.codes_from_record("19700101-000000-0000000")
+            # A die with no retained sweep is absent from the codes, and the
+            # campaign refuses to grade a die it has no code for.
+            (root / "tt_res_bcs_25c_3.30v" / "cal.txt.gz").unlink()
+            with patch.object(campaign, "SIM_DIR", Path(tmp)), \
+                    self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
+                campaign.attach_codes(dies, backend="batch", no_write=True, fixed_code=None, codes_from="cal-record",
+                                      allow_toolchain_drift=False)
+    def test_a_calibration_that_does_not_pass_stops_the_campaign(self):
+        calls = []
+        real_codes = self.code_of
+
+        def non_monotonic(experiment, *, points, **kwargs):
+            calls.append(experiment)
+            rows = [PointResult(p, "ok", {"cal_code": float(real_codes(p.corner.name)), "cal_min_step_a": -1e-6})
+                    for p in points]
+            return 1, {"record_id": "cal", "status": "fail"}, rows
+
+        with patch.object(campaign, "execute", non_monotonic):
+            with self.assertRaisesRegex(campaign.CampaignError, "calibration record cal is fail"):
+                campaign.attach(backend="batch", no_write=True)
+        self.assertEqual(calls, ["rpu-cal"], "nothing is graded on a failed calibration")
+
+    def test_lv_rail_override_reaches_the_pull_up_decks_beside_the_code(self):
+        tb = load(campaign.SIM_DIR / "rpu-attach")
+        points, params = campaign.attach_points(campaign.resolve_corners(["tt", "ss"]), [25], [3.0], {"tt": 16, "ss": 25})
+        self.assertEqual([p.corner_id for p in points], ["tt_25c_3.00v", "ss_25c_3.00v"])
+        self.assertEqual(params, {"tt_25c_3.00v": {"rpu_code": 16}, "ss_25c_3.00v": {"rpu_code": 25}})
+        for point in points:
+            params[point.corner_id].update(campaign.lv_rail_override(tb, [point], 1.32)[point.corner_id])
+        with TemporaryDirectory() as tmp:
+            deck_dir = Path(tmp) / "decks"
+            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            deck = (deck_dir / "tt_25c_3.00v.spice").read_text()
+            self.assertIn(".param vdd_lv=1.32\n", deck)
+            self.assertIn(".param rpu_code=16\n", deck)
+            self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
+            self.assertIn(".param vdd_val=3.0\n", deck)
+
+
+class SharedFixtureTests(unittest.TestCase):
+    PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
+              model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
+    FRAGMENT = "tb_line_drive.spice"
+
+    def test_mismatch_fragment_links_to_the_line_drive_fixture(self):
+        link = campaign.SIM_DIR / "tx-mismatch" / "testbench" / self.FRAGMENT
+        self.assertTrue(link.is_symlink(), "the mismatch bench must share, not copy, the line-drive fixture")
+        self.assertEqual(os.readlink(link), f"../../tx-line-drive/testbench/{self.FRAGMENT}")
+        self.assertEqual(load(campaign.SIM_DIR / "tx-mismatch").netlist_sha256,
+                         load(campaign.SIM_DIR / "tx-line-drive").netlist_sha256)
+
+    def test_mismatch_manifests_extend_their_source_benches(self):
+        # A twin states only what differs from its source: the fragment by
+        # the symlink above, and the stimulus, measures, parameters and
+        # limits by ``extends``, so they are edited once, in the source.
+        for twin, source in (("rx-mismatch", "rx-diff"), ("tx-mismatch", "tx-line-drive")):
+            with self.subTest(twin=twin):
+                declared = json.loads((campaign.SIM_DIR / twin / "testbench" / "tb.json").read_text())
+                self.assertEqual((campaign.SIM_DIR / twin / "testbench" / declared["extends"]).resolve(),
+                                 (campaign.SIM_DIR / source / "testbench" / "tb.json").resolve())
+                self.assertLessEqual(set(declared), {"extends", "name", "description", "claim", "evidence"})
+                derived, base = load(campaign.SIM_DIR / twin), load(campaign.SIM_DIR / source)
+                self.assertEqual(derived.name, twin)
+                for key in ("analyses", "measure", "params", "checks", "corners",
+                            "netlist_provenance", "netlist_sha256"):
+                    self.assertEqual(getattr(derived, key), getattr(base, key), key)
+
+    def test_mismatch_decks_are_the_source_decks_under_another_name(self):
+        for twin, source in (("rx-mismatch", "rx-diff"), ("tx-mismatch", "tx-line-drive")):
+            with self.subTest(twin=twin), TemporaryDirectory() as tmp:
+                decks = []
+                for bench in (twin, source):
+                    tb = load(campaign.SIM_DIR / bench)
+                    point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+                    directory = Path(tmp) / bench
+                    campaign.write_decks(tb, self.PDK, [point], directory, style="klt",
+                                         seeds={point.corner_id: 10001})
+                    decks.append((directory / f"{point.corner_id}.spice").read_text())
+                header = f"* {twin} @ {point.corner_id} -- GENERATED"
+                self.assertTrue(decks[0].startswith(header), decks[0].splitlines()[0])
+                self.assertEqual(decks[0].replace(header, f"* {source} @ {point.corner_id} -- GENERATED", 1), decks[1])
+
+    def test_shared_fragment_freezes_and_stages_as_a_regular_file(self):
+        tb = load(campaign.SIM_DIR / "tx-mismatch")
+        self.assertEqual(tb.netlist.name, self.FRAGMENT)
+        point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frozen = freeze(tb, root / "frozen")
+            campaign.write_decks(tb, self.PDK, [point], root / "decks", style="klt",
+                                 seeds={point.corner_id: 10001})
+            for path in (frozen / self.FRAGMENT, root / "decks" / self.FRAGMENT):
+                self.assertTrue(path.is_file() and not path.is_symlink(), path)
+                self.assertEqual(path.read_bytes(), tb.captured_netlist())
+            # The frozen manifest is the merged one, so it needs no source.
+            frozen_manifest = json.loads((frozen / "tb.json").read_bytes())
+            self.assertNotIn("extends", frozen_manifest)
+            self.assertEqual(frozen_manifest["checks"], tb.checks)
+            reloaded = load(frozen)
+            self.assertEqual((reloaded.manifest_sha256, reloaded.netlist_sha256),
+                             (tb.manifest_sha256, tb.netlist_sha256))
+            self.assertEqual(reloaded.checks, load(campaign.SIM_DIR / "tx-line-drive").checks)
+            deck = (root / "decks" / f"{point.corner_id}.spice").read_text()
+            self.assertIn(f'.include "{self.FRAGMENT}"', deck)
+            self.assertIn("setseed 10001", deck)

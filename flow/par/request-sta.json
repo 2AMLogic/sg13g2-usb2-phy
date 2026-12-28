@@ -1,0 +1,54 @@
+{
+  "schema": "klt.sta.request/1",
+  "def": "route/sg13g2_usb_utmi_phy.def",
+  "hdl_toplevel": "sg13g2_usb_utmi_phy",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corners": [
+      "slow_1p08V_125C",
+      "typ_1p20V_25C",
+      "fast_1p32V_m40C"
+    ]
+  },
+  "constraints": {
+    "clock_port": "clk_48m",
+    "clock_period_ns": 20.53137,
+    "propagated_clock": true,
+    "clock_uncertainty_ns": {
+      "setup_ns": 0.1,
+      "hold_ns": 0.1
+    },
+    "input_delay_ns": 2.0,
+    "output_delay_ns": 2.0,
+    "report_instances": [
+      "_1279_",
+      "_1280_",
+      "_1281_",
+      "_1282_",
+      "_1283_",
+      "_1284_",
+      "_1285_",
+      "_1286_",
+      "_1287_",
+      "_1288_",
+      "_1289_",
+      "_1290_",
+      "_1294_",
+      "_1295_",
+      "_1296_",
+      "_1298_",
+      "_1303_",
+      "_1304_"
+    ],
+    "report_path_stages": true,
+    "max_violating_endpoints": 40
+  },
+  "spef": "route/sg13g2_usb_utmi_phy_route.spef",
+  "_comment": {
+    "clock_period_ns": "signoff period, as request-par.json",
+    "propagated_clock": "the routed clock tree's latency and skew are in every check",
+    "clock_uncertainty_ns": "ASSUMPTION, not a spec value: no uncertainty number is specified, and the IF-CLK period tolerance is already counted once in the shortened period and half period (the spec counts it once, in the edge separation). 0.10 ns on setup and hold stands in for clock-tree variation between launch and capture that single-corner STA does not model, about half of the routed tree's 0.21-0.48 ns insertion delay. request-sta-unc025.json repeats the signoff run at 0.25 ns on both sides as a sensitivity",
+    "input_delay_ns/output_delay_ns": "ASSUMPTION as request-par.json",
+    "report_instances": "the four flip-flops clocked through an inverter (the falling-edge sampler of usb_bit_sync), whose into/out_of paths separate rising-to-falling from falling-to-rising, and the synchronizer registers of the audit in flow/README.md (reset, attach_req, single-ended and differential input synchronizers, the sampler and the capture-index counter)"
+  }
+}

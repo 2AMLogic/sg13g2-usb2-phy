@@ -1,0 +1,438 @@
+Warning: Model issue on line 2019 :
+  .model xdut.xact.xlp:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=103 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2041 :
+  .model xdut.xact.xlp:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=103 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2043 :
+  .model xdut.xact.xlp:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 s ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1908 :
+  .model xdut.xact.xln:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=103 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1930 :
+  .model xdut.xact.xln:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=103 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1932 :
+  .model xdut.xact.xln:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 s ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xact.xhn1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xact.xhn1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xact.xhn2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xact.xhn2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xact.xhp1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xact.xhp1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xact.xhp2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xact.xhp2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=10 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xs:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 tr ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xs:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 tr ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xbn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xbn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xpbn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xpbn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xpb:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xpb:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xtn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xtn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xtp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xtp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xnn_d:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xnn_d:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xnn_dp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.6 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xnn_dp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.6 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xnp_d:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xnp_d:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xnp_dp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.6 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xnp_dp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.6 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xswp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xswp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xf1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xf1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xf2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xf2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xmf1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xmf1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xmf2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xmf2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xqu1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xqu1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xqu2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xqu2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xqd1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xqd1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xqd2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xqd2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xqm1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xqm1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xqm2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xqm2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xmn1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xmn1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xmn2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xmn2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xs2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xs2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60 t ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xktn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xktn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xktp:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xktp:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xup1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xup1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1713 :
+  .model xdut.xup2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1734 :
+  .model xdut.xup2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xun1:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xun1:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xun2:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xun2:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1604 :
+  .model xdut.xlvn:sg13g2_hv_nmos_psp_rf pspnqs103va type=+1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1625 :
+  .model xdut.xlvn:sg13g2_hv_pmos_psp_rf pspnqs103va type=-1 level=103.60  ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2019 :
+  .model xdut.xlo1p:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2041 :
+  .model xdut.xlo1p:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 2043 :
+  .model xdut.xlo1p:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 swge ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1908 :
+  .model xdut.xlo1n:sg13g2_lv_nmos_psp_rf pspnqs103va type=+1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1930 :
+  .model xdut.xlo1n:sg13g2_lv_pmos_psp_rf pspnqs103va type=-1 level=103.60 ...
+Unknown model type pspnqs103va - ignored
+
+Warning: Model issue on line 1932 :
+  .model xdut.xlo1n:nmoscl_psp_rf pspnqs103va type=+1 tr=27.0 dta=0.0 swge ...
+Unknown model type pspnqs103va - ignored
+
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vdm: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: Starting dynamic gmin stepping
+Note: Dynamic gmin stepping completed
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.
+Note: vddlv: dc value used for op instead of transient time=0 value.
+Note: v33: dc value used for op instead of transient time=0 value.

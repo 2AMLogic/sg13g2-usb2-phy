@@ -16,7 +16,9 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_LIMITS
-from sg13g2.parameter_check import compare, main, perturbation, sample
+from sg13g2.deck import DUT_NETLIST
+from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
+from tests.test_rx import unit
 
 PVT = {name: 1.0 for name in LINE_DRIVE_LIMITS}
 PVT.update({"vol_p": 0.09, "voh_p": 3.0, "z_hi_p": 34.0, "t_p_jk": 7.5, "xc_jk": 1.65, "rf_ratio_p_min": 1.0})
@@ -59,11 +61,36 @@ class RecordedReplayTests(unittest.TestCase):
     second = param / "20261220-034939-1c2a9a2/ss_mm_s20002_125c_3.00v"
     negative = sim / "tx-mismatch/corners/20261220-035148-1c2a9a2/tt_mm_s30001_25c_3.30v"
 
-    def replay(self, pvt, second, *options):
-        args = [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
+    def argv(self, pvt, second, *options):
+        return [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
                 "--draws", str(self.first), str(second), *options]
+
+    def replay(self, pvt, second, *options):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            return main(args)
+            return main(self.argv(pvt, second, *options))
+
+    def refusal(self, pvt, second, message: str) -> None:
+        """``second`` must be refused with exit code 2 and ``message`` on stderr."""
+        stderr = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            main(self.argv(pvt, second))
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn(message, stderr.getvalue())
+
+    def draw_copy(self, tmp: str) -> Path:
+        """A copy of ``second``'s bundle under ``tmp``: returns the copied unit."""
+        root = Path(tmp) / "draw"
+        shutil.copytree(self.second.parent, root)
+        return root / self.second.name
+
+    @staticmethod
+    def edit_deck(unit: Path, old: str, new: str) -> None:
+        """Replace ``old`` by ``new`` in ``unit``'s deck and record the new digest."""
+        deck = unit.parent / (unit.name + ".spice")
+        deck.write_text(deck.read_text().replace(old, new))
+        meta = json.loads((unit / "unit.json").read_text())
+        meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+        (unit / "unit.json").write_text(json.dumps(meta))
 
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
@@ -92,18 +119,47 @@ class RecordedReplayTests(unittest.TestCase):
 
     def test_same_corner_draw_with_a_different_termination_is_rejected(self):
         with TemporaryDirectory() as tmp:
-            root = Path(tmp) / "draw"
-            shutil.copytree(self.second.parent, root)
-            unit = root / self.second.name
-            deck = root / (unit.name + ".spice")
-            deck.write_text(deck.read_text().replace("rser_scale=1.0", "rser_scale=1.6"))
-            meta = json.loads((unit / "unit.json").read_text())
-            meta["key"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
-            meta["result"]["deck_sha256"] = meta["key"]["deck_sha256"]
-            (unit / "unit.json").write_text(json.dumps(meta))
+            unit = self.draw_copy(tmp)
+            self.edit_deck(unit, "rser_scale=1.0", "rser_scale=1.6")
             with self.assertRaises(SystemExit) as error:
                 self.replay(self.pvt, unit)
             self.assertEqual(error.exception.code, 2)
+
+    def test_changed_frozen_input_is_rejected(self):
+        for name in ("_batch/frozen/tb_param_check.spice", DUT_NETLIST):
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                unit = self.draw_copy(tmp)
+                frozen = unit.parent / name
+                frozen.write_bytes(frozen.read_bytes() + b"* edited\n")
+                self.refusal(self.pvt, unit, "frozen DUT or stimulus differs")
+
+    def test_substituted_dut_name_is_rejected_even_with_matching_metadata(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            shutil.copyfile(unit.parent / DUT_NETLIST, unit.parent / "usb2_fs_rx.spice")
+            self.edit_deck(unit, f'.include "{DUT_NETLIST}"', '.include "usb2_fs_rx.spice"')
+            meta = json.loads((unit / "unit.json").read_text())
+            meta["key"]["includes"]["usb2_fs_rx.spice"] = meta["key"]["includes"].pop(DUT_NETLIST)
+            (unit / "unit.json").write_text(json.dumps(meta))
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
+
+    def test_fixture_before_the_dut_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            dut, fixture = (f'.include "{name}"' for name in (DUT_NETLIST, "tb_param_check.spice"))
+            self.edit_deck(unit, f"{dut}\n{fixture}", f"{fixture}\n{dut}")
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
+
+    def test_fixture_path_is_rejected_even_when_the_file_is_there(self):
+        with TemporaryDirectory() as tmp:
+            unit = self.draw_copy(tmp)
+            frozen = unit.parent / "_batch/frozen"
+            (frozen / "tb_param_check.spice").rename(frozen.parent / "tb_param_check.spice")
+            self.edit_deck(unit, '.include "tb_param_check.spice"', '.include "../tb_param_check.spice"')
+            manifest = json.loads((frozen / "tb.json").read_text())
+            manifest["netlist"] = "../tb_param_check.spice"
+            (frozen / "tb.json").write_text(json.dumps(manifest))
+            self.refusal(self.pvt, unit, "generated deck and frozen inputs disagree")
 
     def test_substituted_waveform_is_rejected(self):
         with TemporaryDirectory() as tmp:
@@ -171,6 +227,134 @@ class PerturbationTests(unittest.TestCase):
         with gzip.open(self.b / "wave_main.txt.gz", "wt") as handle:
             handle.writelines(lines)
         self.assertAlmostEqual(perturbation(self.a, self.b), 0.01, places=6)
+
+class RxParameterCheckCliTests(unittest.TestCase):
+    """The ``--rx`` gate: its verdict sets the exit code and what may be
+    appended to the evidence tree; nothing unreadable can pass."""
+
+    def run_check(self, root: Path, pvt, check, draws=(), out=True):
+        target = root / "records" / "check.parameter-check.txt"
+        argv = ["--rx", str(pvt), str(check), "-"]
+        if draws:
+            argv += ["--draws", *(str(unit_dir) for unit_dir in draws)]
+        if out:
+            argv += ["--out", str(target)]
+        stdout = StringIO()
+        with redirect_stdout(stdout):
+            code = main(argv)
+        return code, stdout.getvalue(), target
+
+    def test_clean_pass_exits_zero_and_writes_the_pass_verdict(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            first, second = unit(root / "first"), unit(root / "second", offset_mv=8.0)
+            code, report, target = self.run_check(root, pvt, check, (first, second))
+            self.assertEqual(code, 0, report)
+            self.assertTrue(report.endswith("PARAMETER CHECK: PASS\n"), report)
+            self.assertIn("Enabled draws: largest trip-point gap", report)
+            self.assertEqual(target.read_text(), report)
+            for name in RX_CHECK_METRICS:
+                self.assertIn(f"{name:18s}", report)
+
+    def assert_fails_without_writing(self, root, pvt, check, draws=()):
+        code, report, target = self.run_check(root, pvt, check, draws)
+        self.assertEqual(code, 1, report)
+        self.assertTrue(report.endswith("PARAMETER CHECK: FAIL\n"), report)
+        self.assertTrue(any(line.startswith("FAIL") for line in report.splitlines()), report)
+        self.assertFalse(target.exists(), "a failing check must not enter the evidence tree")
+        return report
+
+    def test_disagreement_fails_and_keeps_the_table(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = self.assert_fails_without_writing(root, unit(root / "pvt"), unit(root / "check", offset_mv=220.0))
+            self.assertIn("trip_hi_mv_max: PVT 5.5 vs", report)
+            self.assertIn("metric", report.splitlines()[0])
+
+    def test_missing_or_truncated_unit_fails_with_its_diagnostic(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt = unit(root / "pvt")
+            for broken in (root / "absent", pvt):
+                with self.subTest(unit=broken.name):
+                    if broken == pvt:
+                        (pvt / "rx_up.txt").unlink()
+                    report = self.assert_fails_without_writing(root, pvt, broken, ())
+                    self.assertIn("cannot judge the units", report)
+                    self.assertTrue(report.endswith("PARAMETER CHECK: FAIL\n"))
+
+    def test_unit_without_every_metric_fails(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            lines = [line for line in (check / "stdout.bin").read_text().splitlines()
+                     if not line.startswith("m_i33_act ")]
+            (check / "stdout.bin").write_text("\n".join(lines) + "\n")
+            report = self.assert_fails_without_writing(root, pvt, check)
+            self.assertIn("FAIL: i33_act:", report)
+
+    def test_population_spread_can_show_the_perturbation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            spread = root / "population"
+            spread.mkdir()
+            (spread / "metrics.csv").write_text(
+                "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                "ss_s1_27c,ok,pass,-5.0,5.0\nss_s2_27c,ok,pass,3.0,9.0\nss_s3_27c,failed,error,,\n")
+            code, report, target = self.run_check(root, pvt, check)
+            self.assertEqual(code, 0, report)
+            self.assertNotIn("spread", report)
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 0)
+            self.assertIn("trip-point spread: trip_hi_mv_max 8 mV, trip_lo_mv_max 4 mV", stdout.getvalue())
+            (spread / "metrics.csv").write_text("corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                                                "ss_s1_27c,ok,pass,5.0,5.0\nss_s2_27c,ok,pass,5.0,5.0\n")
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 1)
+            self.assertIn("FAIL: population_spread", stdout.getvalue())
+
+    def test_population_across_pvt_points_cannot_show_the_perturbation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            mixed = root / "population"
+            mixed.mkdir()
+            for second, reason in (("ss_s2_125c", "several PVT points"), ("ss_27c", "not a seeded unit")):
+                with self.subTest(second=second):
+                    (mixed / "metrics.csv").write_text(
+                        "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
+                        f"ss_s1_27c,ok,pass,-5.0,5.0\n{second},ok,pass,3.0,9.0\n")
+                    stdout = StringIO()
+                    with redirect_stdout(stdout):
+                        self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(mixed)]), 1)
+                    self.assertIn(reason, stdout.getvalue())
+
+    def test_committed_layout_compares_every_metric(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            expected = rx_metrics(check)
+            for unit_dir in (pvt, check):
+                (unit_dir / "stdout.bin").rename(root / (unit_dir.name + ".log"))
+            self.assertEqual(sorted(expected), sorted(RX_CHECK_METRICS))
+            self.assertEqual(rx_metrics(check), expected)
+            code, report, _ = self.run_check(root, pvt, check)
+            self.assertEqual(code, 0, report)
+            (root / "check.log").unlink()
+            report = self.assert_fails_without_writing(root / "gone", pvt, check)
+            self.assertIn("no stdout.bin or check.log", report)
+
+    def test_identical_draws_fail_the_perturbation_check(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, check = unit(root / "pvt"), unit(root / "check")
+            same_a, same_b = unit(root / "a"), unit(root / "b")
+            report = self.assert_fails_without_writing(root, pvt, check, (same_a, same_b))
+            self.assertIn("FAIL: seed_perturbation", report)
 
 
 if __name__ == "__main__":

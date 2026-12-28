@@ -1,0 +1,6 @@
+{
+  "_comment": "Negative control: the binding die with mismatch on and the trim fixed at mid code 16, no calibration. It must fail the envelope.",
+  "populations": [
+    {"label": "negative-control", "binding_record": "20261224-172951-e8c7630", "count": 4, "first_seed": 40001, "fixed_code": 16}
+  ]
+}

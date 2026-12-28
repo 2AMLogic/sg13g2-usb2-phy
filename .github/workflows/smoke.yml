@@ -3,7 +3,8 @@
 # Elaborates rtl/sg13g2_usb_utmi_phy.v with the vendored rtl/common/ modules
 # and runs verification/tb_sg13g2_usb_utmi_phy_smoke.v. The bench exits
 # nonzero on any failed check. It is the nominal-rate replay only; the rate,
-# jitter and duty-corner regression is a separate deliverable.
+# jitter, duty-cycle, turnaround and reset regression is the cocotb bench
+# test_usb_protocol_limits.py, run by ci.yml.
 
 name: smoke
 
