@@ -73,6 +73,7 @@ C {lab_pin.sym} 460 870 0 0 {name=l35 lab=vbp}
 C {lab_pin.sym} 460 900 0 0 {name=l36 lab=vbn}
 C {lab_pin.sym} 620 750 0 0 {name=l37 lab=vdd33}
 C {lab_pin.sym} 620 930 0 0 {name=l38 lab=vss}
+C {lab_pin.sym} 780 900 0 0 {name=l51 lab=nen}
 C {usb2_fs_tx_slewstage.sym} 0 1120 0 0 {name=XDRV_M mm_en=\{mm_en\}}
 C {lab_pin.sym} 160 1120 0 0 {name=l39 lab=pad_m}
 C {lab_pin.sym} -160 1060 0 0 {name=l40 lab=d_m}
@@ -82,6 +83,7 @@ C {lab_pin.sym} -160 1150 0 0 {name=l43 lab=vbp}
 C {lab_pin.sym} -160 1180 0 0 {name=l44 lab=vbn}
 C {lab_pin.sym} 0 1030 0 0 {name=l45 lab=vdd33}
 C {lab_pin.sym} 0 1210 0 0 {name=l46 lab=vss}
+C {lab_pin.sym} 160 1180 0 0 {name=l52 lab=nen}
 C {sg13g2_pr/rppd.sym} 620 1120 0 0 {name=RS_P model=rppd w=10.0u l=\{0.77u*rser_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 620 1090 0 0 {name=l47 lab=pad_p}
 C {lab_pin.sym} 620 1150 0 0 {name=l48 lab=dp}
