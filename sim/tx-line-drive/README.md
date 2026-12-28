@@ -40,6 +40,9 @@ and (3.6, 1.08) V and the PDK resistor corners are separate subset
 records of the same bench: `--lv-rails 3.0:1.32,3.6:1.08` and
 `--corners <die>_res_<bcs|wcs>` with `--subset-reason`. VDD follows the
 mandated pairing from VDD33 unless `vdd_lv_ovr` names one of those rails.
+The fragment ends with `.nodeset v(xdut.vbp)='vdd_val-1.6' v(xdut.vbn)=1.2`,
+first guesses for the two ramp-bias diodes without which the transient at
+TT / 125 °C / 3.0 V found no operating point (see the grid records below).
 Records: `records/`.
 
 ## Resistor-corner regression
@@ -58,10 +61,49 @@ The earlier two columns refer to netlists `15f57f96` and `e608f56d`.
 
 At the opposite resistor extreme, FF / `res_wcs` / −40 °C / 3.6 V,
 the minimum D+ ratio is 0.93279 against the 0.900 floor. The opposing-rail
-SS / −40 °C / (3.0, 1.32) V J→K crossover is 1.375 V. Full paired,
-opposing-rail and resistor-corner grids on this DUT remain pending.
+SS / −40 °C / (3.0, 1.32) V J→K crossover is 1.375 V.
 [FF ratio](records/20261228-093611-21851b1.md) and
 [opposing-rail crossover](records/20261228-093701-21851b1.md).
+The grids below supersede these single-deck replays.
+
+## Grid records on the revised slew bias (`436e59d3`)
+
+All three ran on the fleet from `d153ac8` on the same DUT and pass at
+every point. The first grid attempt on this DUT
+([`20261228-121349-aea9fc6`](records/20261228-121349-aea9fc6.md)) completed
+44 of 45 points: at TT / 125 °C / (3.0, 1.08) V the transient found no
+operating point from the preceding enabled-state solution (`timestep too
+small`, every node at NaN, `trouble with node xdut.vbp`). The fragment now
+carries a `.nodeset` on the two ramp-bias diodes, a first guess the solver
+still converges; at three passing corners every metric moved by at most
+2.4e-6 relative. The records below supersede the `922a212` records on
+`e608f56d` and the error record.
+
+- `20261228-122405-d153ac8`: the 45-point grid, pass. V_OH 2.992–3.592 V,
+  V_OL 0.077–0.091 V (0.095 V under the table-note loads), 32.8–40.6 Ω,
+  every normalized I–V trace inside the Fig. 7-4 envelope (worst excess
+  −0.066), edges 5.462–7.587 ns, rise/fall 0.923–1.084 on D+ and
+  0.940–1.083 on D−, crossovers 1.423–1.921 V, zero reversal. Supersedes
+  `20261228-121349-aea9fc6`.
+- `20261228-122712-d153ac8`: opposing rail extremes (3.0, 1.32) and
+  (3.6, 1.08) V, 45 points, pass; the 3.3 V column repeats the mandated
+  pair. Crossovers 1.375–1.980 V (SS / −40 °C / (3.0, 1.32) V J→K is
+  1.375 V against the 1.3 V floor; SF / 125 °C / (3.6, 1.08) V K→J is
+  1.980 V against the 2.0 V ceiling), rise/fall 0.924–1.086. Supersedes
+  `20261228-082316-922a212`.
+- `20261228-123022-d153ac8`: PDK resistor corners `res_bcs` / `res_wcs`,
+  90 points, pass; 31.0–42.6 Ω, V_OL at most 0.1003 V under the note
+  loads, edges 5.180–7.890 ns, rise/fall 0.902–1.106 (the floor is
+  0.900 at FF / `res_wcs` / 125 °C / 3.6 V, the ceiling 1.1111 at
+  SS / `res_bcs` / −40 °C / 3.6 V), crossovers 1.415–1.938 V. The twelve
+  rise/fall failures of `20261228-082738-922a212` are gone. Supersedes
+  `20261228-082738-922a212`.
+
+The 45-point bundle is the binding grid for the mismatch populations
+(`sim/tx-mismatch/README.md`). Replays of the superseding records are the
+commands in `sim/README.md`; the opposing-rail and resistor-corner
+records name their `--lv-rails` / `--corners` selection in their
+Justification line.
 
 ## Earlier grid records
 
