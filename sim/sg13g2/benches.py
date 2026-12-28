@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_right
 from pathlib import Path
 
 from harness.testbench import LIMIT_KEYS
@@ -63,7 +64,13 @@ LINE_DRIVE_OUTPUTS: tuple[str, ...] = (
     "wave_main.txt", "dc_j.txt", "dc_k.txt", "dc_j_note.txt", "dc_k_note.txt",
     "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt",
 )
-TX_OFF_OUTPUTS: tuple[str, ...] = ("off_p.txt", "off_m.txt", "seq.txt")
+TX_OFF_OUTPUTS: tuple[str, ...] = ("off_p.txt", "off_m.txt", "seq.txt", "rec.txt")
+#: The TX-OFF transient: sequencing with the pads at 3.6 V ends at
+#: SEQ_END_NS; the pad stress ramps off by RECOVERY_START_NS and the
+#: released driver recovers over the rest of the trace.
+SEQ_END_NS = 1000.0
+RECOVERY_START_NS = 1060.0
+RECOVERY_END_NS = 2990.0
 
 
 def _ratio_metrics(metrics: dict, rises: tuple[str, ...], falls: tuple[str, ...], tag: str) -> None:
@@ -145,9 +152,13 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
             out[f"vdd_{tag}"] = value_at(volts, series[4], 3.6)
         out[f"rin_{tag}"] = worst_pad_impedance(volts, i_pad)
         out[f"rin_{tag}_above_rail"] = incremental_impedance_ohms(volts, i_pad, 3.4, 3.6)
-    _, (v33, vdd, i_p, i_m, i_33) = read_wrdata(unit_dir / "seq.txt", 1e9)
-    out["seq_vdd33_final"] = v33[-1]
-    out["seq_vdd_final"] = vdd[-1]
+    t, (v33, vdd, i_p, i_m, i_33, i_vdd) = read_wrdata(unit_dir / "seq.txt", 1e9)
+    seq_end = bisect_right(t, SEQ_END_NS)
+    if seq_end < 3:
+        raise MeasurementError(f"seq.txt: no sequencing samples up to {SEQ_END_NS:g} ns")
+    i_p, i_m, i_33, i_vdd = (trace[:seq_end] for trace in (i_p, i_m, i_33, i_vdd))
+    out["seq_vdd33_final"] = v33[seq_end - 1]
+    out["seq_vdd_final"] = vdd[seq_end - 1]
     out["seq_pad_p_forced_v"] = 3.6
     # Positive SPICE source current flows out of the DUT into the forcing source.
     out["seq_leak_p_min"] = -max(i_p)
@@ -158,7 +169,25 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     out["seq_leak_m_end"] = -i_m[-1]
     out["seq_backpower_33_min"] = min(i_33)
     out["seq_backpower_33_max"] = max(i_33)
+    out["seq_backpower_vdd_max"] = max(i_vdd)
     out["seq_backpower_33_end"] = i_33[-1]
+    t, (v33, v_p, v_m, i_p, i_m, i_33, mx_p, wp_p, gp_p, enp_p, mx_m, wp_m, gp_m, enp_m) = (
+        read_wrdata(unit_dir / "rec.txt", 1e9))
+    drivers = (
+        ("p", v_p, i_p, mx_p, wp_p, gp_p, enp_p),
+        ("m", v_m, i_m, mx_m, wp_m, gp_m, enp_m),
+    )
+    for name, when in (("start", RECOVERY_START_NS), ("end", RECOVERY_END_NS)):
+        rail = level(t, v33, when)
+        for tag, v_pad, i_pad, mx, wp, gp, enp in drivers:
+            if abs(level(t, v_pad, when) - rail) > 1e-3:
+                raise MeasurementError(f"rec.txt: pad {tag} is not at VDD33 at {when:g} ns")
+            out[f"rec_leak_{tag}_{name}"] = -level(t, i_pad, when)
+            out[f"rec_mx_excess_{tag}_{name}"] = level(t, mx, when) - rail
+            out[f"rec_wp_excess_{tag}_{name}"] = level(t, wp, when) - rail
+            out[f"rec_gp_excess_{tag}_{name}"] = level(t, gp, when) - rail
+            out[f"rec_enp_err_{tag}_{name}"] = level(t, enp, when) - rail
+        out[f"rec_i33_{name}"] = level(t, i_33, when)
     return out
 
 

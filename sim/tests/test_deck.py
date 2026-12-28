@@ -4,6 +4,8 @@ netlist whose subcircuits consume every parameter they declare."""
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import Corner, PvtPoint
 from harness.pdk import Pdk
+from harness.runner import parse_measurements
 from harness.testbench import Testbench, _logical_lines
 from sg13g2 import campaign
 from sg13g2.benches import EXTRACTORS
@@ -90,6 +93,51 @@ class ComposeDeckTests(unittest.TestCase):
                 self.assertEqual(len(definitions), len(set(definitions)))
                 self.assertEqual(len(prints), len(set(prints)))
                 self.assertEqual(set(prints), set(definitions))
+
+    def test_tx_off_measures_sequencing_on_the_transient_that_stops_before_recovery(self):
+        tb = load(campaign.SIM_DIR / "tx-off")
+        commands = control_commands(compose_deck(tb, PDK, POINT))
+        short, long = (i for i, cmd in enumerate(commands) if cmd.startswith("tran "))
+        sequence = next(i for i, cmd in enumerate(commands) if cmd.startswith("wrdata seq.txt "))
+        recovery = next(i for i, cmd in enumerate(commands) if cmd.startswith("wrdata rec.txt "))
+        save_sequence = commands.index("set tx_off_seq_plot = $curplot")
+        back_to_sequence = commands.index("setplot $tx_off_seq_plot")
+        self.assertEqual(commands[short], "tran 1n 1u 0 1n")
+        self.assertEqual(commands[long], "tran 1n 3u 0 1n")
+        self.assertLess(short, save_sequence)
+        self.assertLess(save_sequence, sequence)
+        self.assertLess(sequence, long)
+        self.assertLess(long, recovery)
+        self.assertLess(recovery, back_to_sequence)
+        self.assertIn("v(xdut.xdrv_p.enp)", commands[recovery].split())
+        self.assertIn("v(xdut.xdrv_m.enp)", commands[recovery].split())
+        stress_names = {f"m_{name}" for name in tb.measure if name.startswith("seq_st_")}
+        self.assertTrue(stress_names)
+        self.assertTrue(stress_names.isdisjoint(metric_names(commands[:back_to_sequence], "let")))
+        self.assertTrue(stress_names.issubset(metric_names(commands[back_to_sequence:], "let")))
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_tx_off_restores_the_sequencing_plot_after_two_dc_sweeps_and_recovery(self):
+        tb = load(campaign.SIM_DIR / "tx-off")
+        schedule = [cmd for cmd in tb.analyses if cmd.startswith(("tran ", "set ", "setplot "))]
+        deck = "\n".join([
+            "TX-OFF sequencing plot test",
+            "Vdrive drive 0 0",
+            "Vout out 0 PWL(0 0 1u 1 3u 3)",
+            "Rload out 0 1k",
+            ".control",
+            "dc Vdrive 0 1 1",
+            "dc Vdrive 0 1 1",
+            *schedule,
+            "let m_seq_st_probe = vecmax(v(out))",
+            "print m_seq_st_probe",
+            "quit",
+            ".endc",
+            ".end",
+            "",
+        ])
+        run = subprocess.run(["ngspice", "-b"], input=deck, capture_output=True, text=True, check=True)
+        self.assertEqual(parse_measurements(run.stdout)["seq_st_probe"], 1.0, run.stderr)
 
 
 class DutNetlistTests(unittest.TestCase):

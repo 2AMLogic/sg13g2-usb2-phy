@@ -58,7 +58,7 @@ stress record that says so:
 |---|---|---|
 | The 45-point grid | the default axes of a bench manifest | the bench's main record |
 | Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
-| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | on an `rx-*` bench, `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither | a separate record, labelled a subset. The `tx-*` fragments still derive VDD from VDD33 inside the fragment and cannot take the override | `campaign attach` runs both crossings for `rpu-attach`, whose manifest declares `vdd_lv`.
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither; the `tx-*` manifests declare `vdd_lv_ovr` | a separate record, labelled a subset | `campaign attach` runs both crossings for `rpu-attach`, whose manifest declares `vdd_lv` |
 | Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
 
 ## Benches
@@ -66,7 +66,7 @@ stress record that says so:
 | Experiment | Rows | Fixture |
 |---|---|---|
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
-| `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
+| `tx-off/` | TX-OFF, terminal stress in disable and sequencing, recovery after the pad stress | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V, then each pad ramped back to VDD33 and the released driver watched to 3.0 µs |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
 | `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |
