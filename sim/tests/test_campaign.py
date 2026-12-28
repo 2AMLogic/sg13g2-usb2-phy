@@ -96,7 +96,7 @@ def metrics_of(row: dict) -> dict:
 #: silently drop it. The TX benches and rpu-attach print a terminal-stress
 #: value; rpu-cal derives the resistance at code 0 from its waveforms.
 REPORT_ONLY = {
-    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max",
+    "rx-diff": "st_a_nnd", "rx-mismatch": "st_a_nnd", "rx-se": "hyst_p_o0", "rx-se-stress": "seq_pad_max", "tx-powerup": "en_h_max_fast",
     "rpu-attach": "st_on_sw_vds_abs_max", "rpu-cal": "r_code0_ohms", "rpu-mismatch": "r_eff_ohms",
 }
 
