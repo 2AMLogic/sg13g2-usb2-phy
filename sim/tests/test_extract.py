@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2 import benches
+from sg13g2.tx_stress import peak
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -215,13 +216,25 @@ class PadSweepTests(unittest.TestCase):
             for pad in ("p", "m"):
                 (unit / f"off_{pad}.txt").write_text(sweep)
             (unit / "seq.txt").write_text(
-                "0 0 0 0 0 -0.06 0 -0.04 0 0\n"
+                "0 0 0 0 0 -0.06 0 -0.04 0 1e-6\n"
                 "1e-7 0 1e-7 0 1e-7 0.08 1e-7 -0.05 1e-7 0\n"
-                "9e-7 3 9e-7 1.08 9e-7 -0.001 9e-7 -0.002 9e-7 0\n"
+                "9e-7 3 9e-7 1.08 9e-7 -0.001 9e-7 -0.002 9e-7 -2e-4\n"
             )
             metrics = benches.extract_tx_off(unit)
         self.assertEqual(metrics["seq_leak_p_max"], 0.06)
         self.assertEqual(metrics["seq_leak_m_max"], 0.05)
+        self.assertEqual(metrics["seq_leak_p_min"], -0.08)
+        self.assertEqual(metrics["seq_leak_m_min"], 0.002)
+        self.assertEqual(metrics["seq_backpower_33_max"], 1e-6)
+        self.assertEqual(metrics["seq_backpower_33_min"], -2e-4)
+
+    def test_stress_summary_includes_negative_extrema_and_both_pad_stages(self):
+        row = {"st_p_pd_vds_min": -3.59, "st_p_pd_vds_max": 0.60,
+               "st_m_pd_vds_min": -3.60, "st_m_pd_vds_max": 0.60}
+        self.assertEqual(peak([row], "", "pd", "vds"), 3.60)
+        del row["st_m_pd_vds_min"]
+        with self.assertRaises(KeyError):
+            peak([row], "", "pd", "vds")
 
     def test_worst_released_impedance_catches_a_local_clamp(self):
         v = [i / 10 for i in range(37)]

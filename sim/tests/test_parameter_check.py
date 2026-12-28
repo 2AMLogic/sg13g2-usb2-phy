@@ -95,6 +95,13 @@ class RecordedReplayTests(unittest.TestCase):
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
 
+    def test_tx_rail_override_fixture_matches_recorded_pvt(self):
+        pvt = self.sim / "tx-line-drive/corners/20261228-093439-21851b1/ss_125c_3.00v"
+        disabled = self.param / "20261228-093433-21851b1/ss_mm_s1_125c_3.00v"
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main([str(pvt), str(disabled), str(disabled) + ".log",
+                                   "--temp-c", "125"]), 0)
+
     def test_grounded_reference_and_current_outputs_pass(self):
         pvt = self.sim / "tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v"
         baseline = self.param / "20261220-055104-d56fd7d/ss_mm_s1_125c_3.00v"

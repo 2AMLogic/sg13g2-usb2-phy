@@ -22,8 +22,10 @@ from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.campaign import lv_rail_override
 from sg13g2.corners import register_corners
 from sg13g2.deck import dut_path, load
+from sg13g2.parameter_check import spice_lines
 from sg13g2.pdk import find_sg13g2_pdk
 
 
@@ -143,7 +145,7 @@ class CampaignTests(unittest.TestCase):
             with self.subTest(units=units), TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 experiment = root / "tx-line-drive"
-                shutil.copytree(source / "testbench", experiment / "testbench")
+                shutil.copytree(nominal / "_batch/frozen", experiment / "testbench")
                 variant = root / "ihp-sg13g2"
                 library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
                 library.parent.mkdir(parents=True)
@@ -178,7 +180,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = root / "tx-line-drive"
-            shutil.copytree(source / "testbench", experiment / "testbench")
+            shutil.copytree(nominal / "_batch/frozen", experiment / "testbench")
             dut = root / "usb2_fs_tx.spice"
             # The manifest names the design the bench simulates; here a copy
             # that can be edited while the staged deck runs.
@@ -233,7 +235,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = root / "tx-line-drive"
-            shutil.copytree(source / "testbench", experiment / "testbench")
+            shutil.copytree(nominal / "_batch/frozen", experiment / "testbench")
             manifest_path = experiment / "testbench" / "tb.json"
             manifest = json.loads(manifest_path.read_text())
             self.assertIn("i33_drive_ma", manifest["measure"])
@@ -281,7 +283,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = root / "tx-line-drive"
-            shutil.copytree(source / "testbench", experiment / "testbench")
+            shutil.copytree(nominal / "_batch/frozen", experiment / "testbench")
             variant = root / "ihp-sg13g2"
             models = variant / campaign.sg_corners.MODELS_DIR
             models.mkdir(parents=True)
@@ -502,12 +504,34 @@ class ReceiverCampaignTests(unittest.TestCase):
             self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
             self.assertIn(".param vdd_val=3.0\n", deck)
 
+    def test_lv_rail_override_reaches_the_transmitter_decks_through_vdd_lv_ovr(self):
+        # The TX fragments derive VDD from VDD33 themselves; an opposing rail
+        # reaches them only through the vdd_lv_ovr parameter they declare.
+        for experiment in ("tx-line-drive", "tx-off", "tx-param-check"):
+            tb = load(campaign.SIM_DIR / experiment)
+            self.assertEqual(tb.params["vdd_lv_ovr"], campaign.LV_RAIL_DEFAULT)
+            points = campaign.build_points(tb, ["tt"], [25, 25], [3.0, 3.6])
+            params = campaign.lv_rail_override(tb, points, None, {3.0: 1.32, 3.6: 1.08})
+            self.assertEqual({cid: p for cid, p in params.items()}, {
+                points[0].corner_id: {"vdd_lv_ovr": "1.32"}, points[1].corner_id: {"vdd_lv_ovr": "1.08"}})
+            with TemporaryDirectory() as tmp:
+                deck_dir = Path(tmp) / "decks"
+                campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+                for point, rail in zip(points, ("1.32", "1.08")):
+                    text = (deck_dir / f"{point.corner_id}.spice").read_text()
+                    self.assertIn(f".param vdd_lv_ovr={rail}\n", text)
+                    # The paired expression stays in the fragment; the parameter selects it.
+                    self.assertIn("vdd_lv_ovr >= 0 ? vdd_lv_ovr :", tb.include_path.read_text())
+                    self.assertIn('.include "tb_', text)
+
     def test_lv_rail_override_is_refused_by_a_bench_without_the_parameter(self):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
+        tb.params.pop("vdd_lv_ovr")
+        self.assertEqual(lv_rail_override(tb, campaign.build_points(tb, ["tt"], [25], [3.0]), None), {})
         points = campaign.build_points(tb, ["tt"], [25], [3.0])
         for flags in ({"lv_rail": 1.32}, {"lv_rails": {3.0: 1.32}}):
             with self.subTest(flags=flags), self.assertRaisesRegex(campaign.CampaignError, "would not reach the deck"):
-                campaign.run("tx-line-drive", backend="local", points=points, no_write=True, **flags)
+                lv_rail_override(tb, points, **flags)
 
     def test_superseding_a_population_needs_one_label_and_a_reason(self):
         config = campaign.SIM_DIR / "rx-se" / "campaign.json"
@@ -725,6 +749,18 @@ class SharedFixtureTests(unittest.TestCase):
     PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
               model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
     FRAGMENT = "tb_line_drive.spice"
+
+    def test_parameter_check_adds_only_the_reference_divider_to_line_drive(self):
+        drive = load(campaign.SIM_DIR / "tx-line-drive")
+        check = load(campaign.SIM_DIR / "tx-param-check")
+        self.assertEqual(check.params, drive.params)
+        self.assertEqual(check.analyses, drive.analyses)
+        self.assertEqual(check.checks, drive.checks)
+        self.assertEqual(check.measure.keys() - drive.measure.keys(), {"ref_rppd_ohm"})
+        self.assertEqual({key: check.measure[key] for key in drive.measure}, drive.measure)
+        circuit = spice_lines(check.include_path.read_text())
+        self.assertEqual([line for line in circuit if line.split()[0] not in ("XREF", "RREF")],
+                         spice_lines(drive.include_path.read_text()))
 
     def test_mismatch_fragment_links_to_the_line_drive_fixture(self):
         link = campaign.SIM_DIR / "tx-mismatch" / "testbench" / self.FRAGMENT

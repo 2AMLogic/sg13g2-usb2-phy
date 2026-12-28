@@ -35,7 +35,17 @@ python3 -m sg13g2.parameter_check \
     tx-param-check/corners/20261220-055115-d56fd7d/ss_mm_s20002_125c_3.00v
 ```
 
-The grounded-reference runs at SS / 125 °C / 3.0 V used the corrected
+On the revised TX (`436e59d3`), a fresh PVT unit and a mismatch-disabled
+unit at SS / 125 °C / 3.0 V agree on all graded metrics. Both fixtures
+use the same `vdd_lv_ovr` parameter and expression. The reference measures
+271.768 Ω against 272.3 Ω expected. This one-point comparison supports
+the fixture repair. Binding-corner selection and enabled mismatch evidence
+for the revised DUT remain open.
+[PVT reference](../tx-line-drive/records/20261228-093439-21851b1.md),
+[disabled unit](records/20261228-093433-21851b1.md) and
+[comparison](records/20261228-093433-21851b1.parameter-check.txt).
+
+The earlier grounded-reference runs at SS / 125 °C / 3.0 V used the corrected
 isolated-load TX fixtures, ngspice 47 and IHP-Open-PDK 0.3.0. The
 parameter comparison passes. The enabled draws differ by 70.17 mV and
 the disabled reference measures 271.768 Ω against 272.3 Ω expected.

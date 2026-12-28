@@ -10,7 +10,7 @@
 *   XDRV_*   per-line tri-state NAND gates and slew-controlled gate drivers
 *   output   complementary sg13_hv stage behind a poly series termination;
 *            the low side is a two-device series stack and the high side
-*            is one pmos in a pad-referenced well (XWP)
+*            is one pmos in a well that follows the pad when released (XWPX)
 *   bias     two resistor-referenced current sources that set the gate ramps
 *
 * Each output device is turned on by a gate that ramps linearly at
@@ -28,9 +28,11 @@
 + mm_en=1 rser_scale=1 ramp_scale=1
 
 * ---- bias: resistor-referenced gate-ramp current sources ----------------
-XRBP vbp vss vss rhigh w=0.93u l={14u*ramp_scale} m=1 mm_ok={mm_en}
+* rppd keeps the two ramps and the XRA3 hold delay on the same +/-10%
+* resistor sections; rhigh in PDK 0.3.0 moves +/-25% across those sections.
+XRBP vbp vss vss rppd w=0.93u l={73u*ramp_scale} m=1 mm_ok={mm_en}
 XBP  vbp vbp vdd33 vdd33 sg13_hv_pmos w=2u  l=0.45u ng=1 m=1 mm_ok={mm_en}
-XRBN vdd33 vbn vss rhigh w=0.93u l={14u*ramp_scale} m=1 mm_ok={mm_en}
+XRBN vdd33 vbn vss rppd w=0.93u l={73u*ramp_scale} m=1 mm_ok={mm_en}
 XBN  vbn vbn vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 
 * ---- balanced level shifters -------------------------------------------
@@ -68,11 +70,12 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * so with en = 0 every gate rests at its off rail whatever d holds.
 *
 * High side: XPD sits in its own n-well wp, which XWP (4.7 MOhm) ties to the
-* pad and XWV (200 kOhm) to VDD33. The resistor-tied well was tried to limit
-* released-pad leakage and back-power. With VDD33 = 3.0 V and the released
-* D+ at 3.6 V, the TT / 25 C sweep still draws 1.380 mA into the pad and
-* returns 1.232 mA into VDD33. The saved pad and rail currents cannot
-* resolve the contributions of the PMOS channel and body junctions.
+* pad and XWV (200 kOhm) to VDD33 so the pmos body bias barely moves over
+* the edges, and its gate is pulled up to the pad-referenced rail mx (built
+* below), not to VDD33. With the released pad above VDD33 the gate follows
+* the pad, and XWPX moves the well to mx as well: a gate resting at VDD33
+* turns the channel on (pad-side terminal as source) and a well held below
+* the pad forward-biases the drain-well junction.
 *
 * Turn-on: each output device is driven by a gate that ramps linearly at
 * I_bias / C_gate (a current-limited inverter: the ON edge ramps, the OFF
@@ -92,12 +95,15 @@ XHP2 b   a   vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 + mm_en=1
 
 * output devices: low side is a two-device series stack whose pad-side gate
-* is the enable, high side one pmos in the pad-referenced well wp
+* is the enable, high side one pmos in the well wp, which the XWP / XWV
+* divider holds at 0.96 of vdd33 while the TX drives and XWPX ties to the
+* pad-referenced rail mx while the TX is released
 XND nmid gn  vss vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
 XNC pad  en nmid vss sg13_hv_nmos w=360u l=0.45u ng=36 m=1 mm_ok={mm_en}
 XPD pad  gp  vdd33 wp sg13_hv_pmos w=630u l=0.45u ng=63 m=1 mm_ok={mm_en}
 XWP wp pad vss rhigh w=0.93u l=3076u m=1 mm_ok={mm_en}
-XWV wp vdd33 vss rhigh w=0.93u l=127u m=1 mm_ok={mm_en}
+XWV wp wvx vss rhigh w=0.93u l=127u m=1 mm_ok={mm_en}
+XWVX wvx enp vdd33 mx sg13_hv_pmos w=24u l=0.45u ng=12 m=1 mm_ok={mm_en}
 
 * gn = db & en : NAND, inverter pair, then the current-limited inverter
 XNA1 n1 db vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
@@ -110,7 +116,7 @@ XNA6 na2 n1 vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * na3 falls fast (XNA8) and rises through XRA3 into XNA3C (XNA7 is the
 * switch): the low-side release waits for the pmos ramp, its turn-on does not
 XNA7 nrx na2 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XRA3 na3 nrx vss rhigh w=0.93u l=20u m=1 mm_ok={mm_en}
+XRA3 na3 nrx vss rppd w=0.93u l=100u m=1 mm_ok={mm_en}
 XNA3C na3 vss vss vss sg13_hv_nmos w=600u l=0.45u ng=60 m=1 mm_ok={mm_en}
 XNA8 na3 na2 vss vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGNS gnb na3 gn vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
@@ -122,11 +128,41 @@ XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB2 n2 en vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB3 n2 d  nb    vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB4 nb en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.02u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB6 n3 n2 vss   vss sg13_hv_nmos w=0.5u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XN3C n3 vss vss vss sg13_hv_nmos w=1200u l=0.45u ng=120 m=1 mm_ok={mm_en}
-XGPB gpb vbn vss vss sg13_hv_nmos w=5.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XGPB gpb vbn vss vss sg13_hv_nmos w=5.42u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XGPS gp n3 gpb vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
-XGPP gp n3 vdd33 vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
+
+* pad-referenced rail mx = max(vdd33, pad), the pull-up rail of the XPD
+* gate driver and, through XWPX, the XPD well while the TX is released.
+* Three crossed pmos passes, each bidirectional and so gated on its own side
+* of its gap: XMX2 (gate enp) ties mx to vdd33 while the TX is enabled, so
+* the rail is stiff through a release edge, whatever the pad does; XMX2B
+* (gate on the pad) ties it to vdd33 while the pad is more than a pmos
+* threshold below vdd33, released or not; XMX1 (gate on vdd33) ties it to
+* the pad once the released pad is more than a pmos threshold above vdd33
+* and, through its subthreshold current, across the band where it alone is
+* on. A pass gated at a fixed low voltage would pull a released low pad up
+* to vdd33. enp is the enable copied into the pad domain by the
+* mx-referenced inverter XMP / XMN and enx its complement, so neither the
+* passes nor XWPX need a vdd33-powered control: unpowered, en_h is low and
+* both rest as released.
+* With the released pad above vdd33, XGPP brings gp to mx and XPD rests at
+* VGS = 0; XWPX brings its well to mx and its drain-well junction to zero
+* bias. Sense-source evidence on the previous high side (TT / 25 C,
+* VDD33 = 3.0 V, pad 3.6 V) put its 1.380 mA released-pad current in the XPD
+* channel, gate at vdd33 and the pad as its source, against 9.6 nA in its
+* well. The intact FF / 125 C circuit returned 0.582 uA through the well
+* at the same external bias (see sim/tx-off/diagnostics/xpd_release.py).
+XMP  enp en   mx   mx  sg13_hv_pmos w=2u  l=0.45u ng=1  m=1 mm_ok={mm_en}
+XMN  enp en   vss  vss sg13_hv_nmos w=4u  l=0.45u ng=2  m=1 mm_ok={mm_en}
+XMP2 enx enp  mx   mx  sg13_hv_pmos w=2u  l=0.45u ng=1  m=1 mm_ok={mm_en}
+XMN2 enx enp  vss  vss sg13_hv_nmos w=4u  l=0.45u ng=2  m=1 mm_ok={mm_en}
+XMX1 mx  vdd33 pad  mx  sg13_hv_pmos w=24u l=0.45u ng=12 m=1 mm_ok={mm_en}
+XMX2 mx  enp   vdd33 mx sg13_hv_pmos w=36u l=0.45u ng=18 m=1 mm_ok={mm_en}
+XMX2B mx pad   vdd33 mx sg13_hv_pmos w=36u l=0.45u ng=18 m=1 mm_ok={mm_en}
+XWPX wp  enx   mx   wp sg13_hv_pmos w=24u l=0.45u ng=12 m=1 mm_ok={mm_en}
+XGPP gp  n3    mx   mx sg13_hv_pmos w=6u  l=0.45u ng=3  m=1 mm_ok={mm_en}
 
 .ends

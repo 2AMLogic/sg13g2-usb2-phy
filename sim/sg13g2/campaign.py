@@ -490,11 +490,14 @@ def execute(
     outdir = work_root / "units"
     entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds,
                           prelude=prelude)
+    # ``threads_per_worker`` is deliberately absent: every deck pins
+    # ``set num_threads=1`` itself, and the fleet runner image (klt 0.10.0)
+    # refuses a request that carries the option (batch_runner_feature_unsupported).
     request = {
         "backend": backend,
         "models": {"pdk": pdk.variant},
         "decks": entries,
-        "options": {"max_workers": MAX_WORKERS, "timeout_s": UNIT_TIMEOUT_S, "threads_per_worker": 1},
+        "options": {"max_workers": MAX_WORKERS, "timeout_s": UNIT_TIMEOUT_S},
         "batch": {"capacity_wait_s": CAPACITY_WAIT_S,
                   **({"max_units_per_job": max_units_per_job, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}
                      if max_units_per_job and len(entries) > max_units_per_job else {})},

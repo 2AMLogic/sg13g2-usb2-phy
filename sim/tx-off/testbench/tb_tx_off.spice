@@ -4,7 +4,10 @@
 * force each pad across the bus range 0 to 3.6 V (dc sweeps) and hold it at
 * 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). Data pins
 * are (1,1) during the D+ sweep, (0,0) during the D- sweep and (1,1) during sequencing.
-.param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+* vdd_lv, the 1.2 V rail of the data and enable inputs, is the mandated pair
+* for the swept VDD33 unless the manifest's vdd_lv_ovr names an opposing
+* rail extreme (an opposing-rail run sets it per VDD33 through --lv-rails).
+.param vdd_lv='vdd_lv_ovr >= 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
 .param pad_max=3.6
 
 V33   vdd33 0 DC {vdd_val} PWL(0 0 100n 0 900n {vdd_val} 1u {vdd_val})
