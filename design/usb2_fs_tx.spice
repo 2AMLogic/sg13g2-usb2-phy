@@ -12,6 +12,7 @@
 *            the low side is a two-device series stack and the high side
 *            is one pmos in a well that follows the pad when released (XWPX)
 *   bias     two resistor-referenced current sources that set the gate ramps
+*   XDE*/XDPD  vdd detector that holds the enable off while vdd is absent
 *
 * Each output device is turned on by a gate that ramps linearly at
 * I_bias / C_gate. The opposite device of the line is released only after
@@ -39,6 +40,17 @@ XBN  vbn vbn vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XLS_P  tx_dp d_p  db_p vdd33 vdd vss usb2_fs_lvlshev mm_en={mm_en}
 XLS_M  tx_dm d_m  db_m vdd33 vdd vss usb2_fs_lvlshev mm_en={mm_en}
 XLS_EN tx_en en_h nen vdd33 vdd vss usb2_fs_lvlshev mm_en={mm_en}
+
+* ---- disabled default of the enable while vdd is absent ----------------
+* With vdd at 0 V both pull-downs of XLS_EN are off and its cross-coupled
+* pmos pair holds whichever state it woke up in. XDEP (long channel, gate at
+* vss) pulls voff to vdd33 and XDEN, gated by vdd, pulls it back to vss once
+* the 1.2 V rail is up. While vdd is down, XDPD holds en_h at vss against
+* XHP1, so nen is high and every output gate is at its off rail. XDEP draws
+* a static current from vdd33 while vdd is up.
+XDEP voff vss vdd33 vdd33 sg13_hv_pmos w=0.3u l=10u ng=1 m=1 mm_ok={mm_en}
+XDEN voff vdd vss vss sg13_hv_nmos w=4u l=0.45u ng=2 m=1 mm_ok={mm_en}
+XDPD en_h voff vss vss sg13_hv_nmos w=4u l=0.45u ng=2 m=1 mm_ok={mm_en}
 
 * ---- per-line slew-controlled complementary output stages --------------
 XDRV_P pad_p d_p db_p en_h vbp vbn vdd33 vss nen usb2_fs_tx_slewstage

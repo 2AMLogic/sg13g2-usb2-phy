@@ -6,7 +6,7 @@ from pathlib import Path
 
 from harness.runner import parse_measurements
 
-DEVICES = ("nd", "npd", "nc", "pd", "mp", "mn", "mp2", "mn2", "mx1", "mx2", "mx2b", "wpx", "wvx", "gpp", "cbp", "cbn")
+DEVICES = ("nd", "npd", "nc", "pd", "mp", "mn", "mp2", "mn2", "mx1", "mx2", "mx2b", "wpx", "wvx", "gpp", "cbp", "cbn", "dep", "den", "dpd")
 TERMS = ("vds", "vgs", "vgd")
 
 
