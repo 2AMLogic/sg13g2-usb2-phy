@@ -144,7 +144,7 @@ XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB2 n2 en vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB3 n2 d  nb    vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB4 nb en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.02u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=0.98u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB6 n3 n2 vss   vss sg13_hv_nmos w=0.5u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XN3C n3 vss vss vss sg13_hv_nmos w=1200u l=0.45u ng=120 m=1 mm_ok={mm_en}
 XGPB gpb vbn vss vss sg13_hv_nmos w=5.42u l=0.45u ng=1 m=1 mm_ok={mm_en}

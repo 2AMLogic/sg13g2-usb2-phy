@@ -139,7 +139,7 @@ C {lab_pin.sym} 380 920 0 0 {name=l79 lab=nb}
 C {lab_pin.sym} 340 950 0 0 {name=l80 lab=en}
 C {lab_pin.sym} 380 980 0 0 {name=l81 lab=vss}
 C {lab_pin.sym} 380 950 0 0 {name=l82 lab=vss}
-C {sg13g2_pr/sg13_hv_pmos.sym} 720 950 0 0 {name=NB5 model=sg13_hv_pmos w=1.02u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/sg13_hv_pmos.sym} 720 950 0 0 {name=NB5 model=sg13_hv_pmos w=0.98u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 740 980 0 0 {name=l83 lab=n3}
 C {lab_pin.sym} 700 950 0 0 {name=l84 lab=n2}
 C {lab_pin.sym} 740 920 0 0 {name=l85 lab=vdd33}
