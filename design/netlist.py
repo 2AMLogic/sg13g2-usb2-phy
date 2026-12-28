@@ -34,8 +34,8 @@ headers, so for them the netlist itself is compared.
 
 The symbol, sheet and port invariants are checked too: ``design/`` holds only
 the three cells' sheets and symbols, each ``.sym`` pin list
-equals its sheet's pin order and the committed port order, and every template
-parameter of a symbol is forwarded by its ``format``.
+equals its sheet's pin order and the committed port order, and each symbol's
+``format`` passes every template parameter to the argument of the same name.
 
 The PDK is resolved through ``sim/pdk.json`` (``harness.pdk.find_pdk``), the
 one resolution every deck under sim/ uses; ``klt`` must be on PATH.
@@ -126,19 +126,28 @@ def parse_netlist(text: str) -> dict[str, Subckt]:
     Nothing is skipped: each device card inside a subcircuit, whatever its
     prefix, becomes an instance to be compared, and a card that cannot be one
     (a dot-card, a repeated instance name, anything outside a subcircuit) is
-    an error.
+    an error. So is an unbalanced library: the cells are flat, so a nested
+    ``.subckt``, an unmatched ``.ends`` or a subcircuit left open at the end
+    is rejected, as ngspice would reject it.
     """
     subckts: dict[str, Subckt] = {}
     current: Subckt | None = None
     for card in _fold(text):
         match = SUBCKT_RE.match(card)
         if match:
+            if current is not None:
+                raise CheckError(f".subckt {match.group(1)} opens inside {current.name}, which has no .ends")
             positional, params = _split(match.group(2).split())
             current = Subckt(match.group(1), positional, params, [])
             if current.name in subckts:
                 raise CheckError(f".subckt {current.name} is defined twice")
             subckts[current.name] = current
         elif card.lower().split()[0] == ".ends":
+            if current is None:
+                raise CheckError(f"{card} closes no open subcircuit")
+            named = card.split()[1:]
+            if named and [n.lower() for n in named] != [current.name.lower()]:
+                raise CheckError(f"{card} does not close .subckt {current.name}")
             current = None
         elif current is None:
             if card.lower() != ".end":
@@ -153,6 +162,8 @@ def parse_netlist(text: str) -> dict[str, Subckt]:
             if any(inst.name.lower() == tokens[0].lower() for inst in current.instances):
                 raise CheckError(f"{current.name}: instance {tokens[0]} appears twice")
             current.instances.append(Instance(tokens[0], tuple(positional[:-1]), positional[-1], params))
+    if current is not None:
+        raise CheckError(f".subckt {current.name} has no .ends")
     return subckts
 
 
@@ -257,11 +268,35 @@ def check_symbols(committed: dict[str, Subckt]) -> list[str]:
         if want is not None and pins != want:
             failures.append(f"{cell}: symbol pin order is not the committed port order.\n"
                             f"    {cell}.sym: {pins}\n    committed: {want}")
-        attributes = symbol_attributes(cell)
-        forwarded = attributes.get("format", "")
-        for key in template_params(cell):
-            if f"@{key}" not in forwarded:
-                failures.append(f"{cell}.sym: template parameter {key} is not forwarded by the format string")
+        failures.extend(_check_format(cell))
+    return failures
+
+
+def _check_format(cell: str) -> list[str]:
+    """The symbol's ``format`` passes each template parameter to its own name.
+
+    The expected card is exactly ``@name @pinlist @symname`` followed by one
+    ``key=@key`` per template parameter (in any order), so a crossed, literal,
+    repeated or additional argument is a failure.
+    """
+    tokens = symbol_attributes(cell).get("format", "").split()
+    head = ["@name", "@pinlist", "@symname"]
+    failures = []
+    if tokens[:len(head)] != head:
+        failures.append(f"{cell}.sym: the format string does not start with {' '.join(head)}")
+    arguments = tokens[len(head):]
+    expected = [f"{key}=@{key}" for key in template_params(cell)]
+    for want in expected:
+        key = want.split("=")[0]
+        have = [token for token in arguments if token.split("=")[0] == key]
+        if not have:
+            failures.append(f"{cell}.sym: template parameter {key} is not forwarded by the format string")
+        elif have != [want]:
+            failures.append(f"{cell}.sym: the format string passes {' '.join(have)}; expected {want}")
+    keys = {want.split("=")[0] for want in expected}
+    for token in arguments:
+        if token.split("=")[0] not in keys:
+            failures.append(f"{cell}.sym: the format string passes {token}, which is no template parameter")
     return failures
 
 
@@ -286,7 +321,17 @@ def run_klt_netlist(pdk: Pdk, out: Path, verbose: bool = False) -> str:
     return out.read_text()
 
 
+def _refuse_reference(export: Path) -> None:
+    """Never let an export overwrite the netlist of record, under any path to it."""
+    same = export.resolve() == COMMITTED.resolve() or (
+        export.exists() and COMMITTED.exists() and export.samefile(COMMITTED))
+    if same:
+        raise CheckError(f"--export {export} is the committed netlist of record; choose another file")
+
+
 def check(pdk: Pdk, verbose: bool = False, export: Path | None = None) -> list[str]:
+    if export is not None:
+        _refuse_reference(export)
     committed = parse_netlist(_read(COMMITTED))
     with tempfile.TemporaryDirectory(prefix="sg13g2-usb2-phy-netlist-") as tmp:
         text = run_klt_netlist(pdk, Path(tmp) / f"{TOP_CELL}.spice", verbose)

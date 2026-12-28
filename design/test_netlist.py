@@ -133,6 +133,39 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(list(nl.parse_netlist(".subckt s a\n.ends\n.end\n")), ["s"])
 
 
+    def test_parse_rejects_unbalanced_subcircuits(self):
+        first_ends_removed = COMMITTED.replace(".ends\n", "", 1)
+        final_ends_removed = COMMITTED[:COMMITTED.rindex(".ends")]
+        for text in (first_ends_removed, final_ends_removed,
+                     ".subckt s a\n.subckt t a\n.ends\n.ends\n",
+                     ".subckt s a\n.ends\n.ends\n",
+                     ".ends\n.subckt s a\n.ends\n",
+                     ".subckt s a\n.ends t\n"):
+            with self.subTest(text=text), self.assertRaises(nl.CheckError):
+                nl.parse_netlist(text)
+        self.assertEqual(list(nl.parse_netlist(".subckt s a\n.ENDS S\n")), ["s"])
+
+
+class ExportGuardTests(unittest.TestCase):
+    def test_export_never_overwrites_the_reference_netlist(self):
+        with tempfile.TemporaryDirectory(prefix="netlist-test-") as tmp:
+            root = pathlib.Path(tmp)
+            reference = root / "ref.spice"
+            reference.write_text(COMMITTED)
+            (root / "sub").mkdir()
+            (root / "symlink.spice").symlink_to(reference)
+            (root / "hardlink.spice").hardlink_to(reference)
+            aliases = (reference, root / "sub" / ".." / "ref.spice",
+                       root / "symlink.spice", root / "hardlink.spice")
+            with (mock.patch.object(nl, "COMMITTED", reference),
+                  mock.patch.object(nl, "run_klt_netlist", return_value=NETLISTED) as run):
+                for alias in aliases:
+                    with self.subTest(alias=alias.name), self.assertRaises(nl.CheckError):
+                        nl.check(None, export=alias)
+                    self.assertEqual(reference.read_text(), COMMITTED)
+                run.assert_not_called()
+
+
 class CompareTests(unittest.TestCase):
     def test_matches_despite_comments_order_and_continuations(self):
         committed = nl.parse_netlist(COMMITTED)
@@ -233,6 +266,24 @@ class SymbolTests(unittest.TestCase):
         (self.dir / "orphan.sym").write_text(sym(["x"]))
         failures = nl.check_symbols({})
         self.assertTrue(any("holds symbols" in f and "orphan" in f for f in failures))
+
+    def test_check_symbols_rejects_wrong_argument_bindings(self):
+        template = "name=x1 rser_scale=1 ramp_scale=1"
+        good = "@name @pinlist @symname ramp_scale=@ramp_scale rser_scale=@rser_scale"
+        for cell in nl.CELLS:
+            self.write(cell, ["a"], template, good)
+        self.assertEqual(nl.check_symbols({}), [])
+        head = "@name @pinlist @symname "
+        for fmt in (head + "rser_scale=@ramp_scale ramp_scale=@rser_scale",
+                    head + "rser_scale=1 ramp_scale=@ramp_scale",
+                    good + " rser_scale=2",
+                    good + " extra=1",
+                    "@name @symname @pinlist rser_scale=@rser_scale ramp_scale=@ramp_scale"):
+            with self.subTest(fmt=fmt):
+                self.write("usb2_fs_tx", ["a"], template, fmt)
+                failures = nl.check_symbols({})
+                self.assertTrue(failures)
+                self.assertTrue(all(f.startswith("usb2_fs_tx.sym:") for f in failures), failures)
 
     def test_check_symbols_reports_every_invariant(self):
         for cell in ("usb2_fs_lvlshev", "usb2_fs_tx_slewstage"):

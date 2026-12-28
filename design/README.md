@@ -119,12 +119,13 @@ xschem's ERC on, the PDK resolved through `sim/pdk.json`) and compares every
 `.subckt` with the committed file: the same ports, parameters and instances
 (name, nets, model or value, instance parameters), ignoring comments, `+`
 continuations and instance order. Every device card counts, not only `X`
-cards, and a repeated instance name or a card outside any subcircuit fails
-the check. One xschem limit is handled explicitly:
+cards, and a repeated instance name, a card outside any subcircuit or an
+unbalanced `.subckt`/`.ends` fails the check. Each symbol's `format` must
+pass every template parameter to the argument of the same name. One xschem limit is handled explicitly:
 `top_is_subckt` writes the top sheet's `.subckt` without parameters, so the
 `usb2_fs_tx` parameters are read from its symbol's `template`, the values an
 instantiation receives. `--export FILE` writes the xschem netlist for a
-side-by-side diff, and `python3 -m unittest discover -s design -p
+side-by-side diff (it refuses to write over `usb2_fs_tx.spice`), and `python3 -m unittest discover -s design -p
 'test_*.py'` covers the comparison (offline) and the live check (where klt
 and the PDK are installed).
 
