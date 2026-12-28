@@ -22,6 +22,7 @@ B 5 -162.5 27.5 -157.5 32.5 {name=vbp dir=in}
 B 5 -162.5 57.5 -157.5 62.5 {name=vbn dir=in}
 B 5 -2.5 -92.5 2.5 -87.5 {name=vdd33 dir=inout}
 B 5 -2.5 87.5 2.5 92.5 {name=vss dir=inout}
+B 5 157.5 57.5 162.5 62.5 {name=nen dir=in}
 T {pad} 150 5 0 0 0.15 0.15 {layer=7}
 T {d} -150 -55 0 0 0.15 0.15 {layer=7}
 T {db} -150 -25 0 0 0.15 0.15 {layer=7}
@@ -30,5 +31,6 @@ T {vbp} -150 35 0 0 0.15 0.15 {layer=7}
 T {vbn} -150 65 0 0 0.15 0.15 {layer=7}
 T {vdd33} 0 -65 0 0 0.15 0.15 {layer=7}
 T {vss} 0 80 0 0 0.15 0.15 {layer=7}
+T {nen} 150 65 0 0 0.15 0.15 {layer=7}
 T {@symname} 0 -30 0 1 0.25 0.25 {}
 T {@name} 0 30 0 1 0.2 0.2 {}

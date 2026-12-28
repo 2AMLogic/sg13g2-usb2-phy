@@ -6,7 +6,7 @@ from pathlib import Path
 
 from harness.runner import parse_measurements
 
-DEVICES = ("nd", "nc", "pd", "mp", "mn", "mp2", "mn2", "mx1", "mx2", "mx2b", "wpx", "wvx", "gpp")
+DEVICES = ("nd", "npd", "nc", "pd", "mp", "mn", "mp2", "mn2", "mx1", "mx2", "mx2b", "wpx", "wvx", "gpp")
 TERMS = ("vds", "vgs", "vgd")
 
 
@@ -33,14 +33,21 @@ def peak(units, prefix, device, term):
     return max(map(abs, values))
 
 
+def devices_in(netlist):
+    """The probed devices that the frozen DUT instantiates, in table order."""
+    instances = {line.split()[0].upper() for line in netlist.splitlines() if line[:1] in ("x", "X")}
+    return [device for device in DEVICES if f"X{device.upper()}" in instances]
+
+
 def table(drive, off):
-    if len({(bundle / "usb2_fs_tx.spice").read_bytes() for bundle in [*drive, *off]}) != 1:
+    netlists = {(bundle / "usb2_fs_tx.spice").read_text() for bundle in [*drive, *off]}
+    if len(netlists) != 1:
         raise ValueError("expected bundles with the same frozen TX netlist")
     driven = measurements(drive, "tx-line-drive")
     released = measurements(off, "tx-off")
     rows = [f"| Device | Drive transient ({len(driven)} units) | Released DC sweep ({len(released)} units) "
             f"| Rail sequencing ({len(released)} units) |", "|---|---|---|---|"]
-    for device in DEVICES:
+    for device in devices_in(netlists.pop()):
         columns = [" / ".join(f"{peak(units, prefix, device, term):.3f}" for term in TERMS)
                    for units, prefix in ((driven, ""), (released, ""), (released, "seq_"))]
         rows.append("| " + " | ".join([f"`X{device.upper()}`", *columns]) + " |")

@@ -43,7 +43,10 @@ the fixture repair. Binding-corner selection and enabled mismatch evidence
 for the revised DUT remain open.
 [PVT reference](../tx-line-drive/records/20261228-093439-21851b1.md),
 [disabled unit](records/20261228-093433-21851b1.md) and
-[comparison](records/20261228-093433-21851b1.parameter-check.txt).
+[comparison](records/20261228-093433-21851b1.parameter-check.txt). This
+comparison predates `86a9716a` (the `XNPD` change) and has not been
+repeated on that DUT; the binding grid to check against is
+`tx-line-drive/corners/20261228-160649-081697c`.
 
 The earlier grounded-reference runs at SS / 125 °C / 3.0 V used the corrected
 isolated-load TX fixtures, ngspice 47 and IHP-Open-PDK 0.3.0. The
