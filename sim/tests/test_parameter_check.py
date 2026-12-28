@@ -15,26 +15,30 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.benches import LINE_DRIVE_LIMITS
-from sg13g2.deck import DUT_NETLIST
+from sg13g2.deck import DUT_NETLIST, load
 from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
 from tests.test_rx import unit
 
-PVT = {name: 1.0 for name in LINE_DRIVE_LIMITS}
+#: The graded metrics of the TX benches, as their manifest names them.
+NAMES = list(load(Path(__file__).resolve().parents[1] / "tx-line-drive").checks)
+PVT = {name: 1.0 for name in NAMES}
 PVT.update({"vol_p": 0.09, "voh_p": 3.0, "z_hi_p": 34.0, "t_p_jk": 7.5, "xc_jk": 1.65, "rf_ratio_p_min": 1.0})
 
 
 class CompareTests(unittest.TestCase):
+    def compare(self, check):
+        return compare(PVT, check, NAMES)
+
     def test_identical_metrics_agree(self):
-        self.assertEqual(compare(PVT, dict(PVT)), [])
+        self.assertEqual(self.compare(dict(PVT)), [])
 
     def test_small_offsets_are_within_tolerance(self):
         check = dict(PVT, vol_p=0.0905, z_hi_p=34.3, t_p_jk=7.6, xc_jk=1.60)
-        self.assertEqual(compare(PVT, check), [])
+        self.assertEqual(self.compare(check), [])
 
     def test_row_sized_offsets_disagree(self):
         check = dict(PVT, z_hi_p=36.0, t_p_jk=8.5, xc_jk=1.9)
-        self.assertEqual(sorted(name for name, *_ in compare(PVT, check)), ["t_p_jk", "xc_jk", "z_hi_p"])
+        self.assertEqual(sorted(name for name, *_ in self.compare(check)), ["t_p_jk", "xc_jk", "z_hi_p"])
 
     def test_levels_have_an_absolute_five_mv_tolerance(self):
         for name, ref, crossing in (("voh_p", 2.84, 2.77), ("vol_m_note", 0.29, 0.31)):
@@ -49,7 +53,12 @@ class CompareTests(unittest.TestCase):
     def test_missing_metric_disagrees(self):
         check = dict(PVT)
         del check["xc_kj"]
-        self.assertEqual([name for name, *_ in compare(PVT, check)], ["xc_kj"])
+        self.assertEqual([name for name, *_ in self.compare(check)], ["xc_kj"])
+
+    def test_only_the_named_metrics_are_compared(self):
+        check = dict(PVT, z_hi_p=36.0)
+        self.assertEqual([name for name, *_ in compare(PVT, check, ["xc_jk"])], [])
+        self.assertEqual([name for name, *_ in compare(PVT, check, ["z_hi_p", "xc_kj"])], ["z_hi_p"])
 
 
 class RecordedReplayTests(unittest.TestCase):
@@ -94,6 +103,13 @@ class RecordedReplayTests(unittest.TestCase):
 
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
+
+    def test_tx_rail_override_fixture_matches_recorded_pvt(self):
+        pvt = self.sim / "tx-line-drive/corners/20261228-093439-21851b1/ss_125c_3.00v"
+        disabled = self.param / "20261228-093433-21851b1/ss_mm_s1_125c_3.00v"
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main([str(pvt), str(disabled), str(disabled) + ".log",
+                                   "--temp-c", "125"]), 0)
 
     def test_grounded_reference_and_current_outputs_pass(self):
         pvt = self.sim / "tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v"

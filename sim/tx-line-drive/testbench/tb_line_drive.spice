@@ -4,7 +4,10 @@
 * All four controls at zero isolate the driver for the TX-Z sweep.
 * Vnote selects the Table 7-7 note values (95% of the nominal resistance).
 * VDD is derived from the swept VDD33 (vdd_val) on the mandated rail pairs.
-.param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+* vdd_lv, the 1.2 V rail of the data and enable inputs, is the mandated pair
+* for the swept VDD33 unless the manifest's vdd_lv_ovr names an opposing
+* rail extreme (an opposing-rail run sets it per VDD33 through --lv-rails).
+.param vdd_lv='vdd_lv_ovr >= 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
 .param vpu_val=3.6
 .param r_host=15k
 .param r_pullup=1.5k
@@ -38,3 +41,10 @@ Een tx_en_d 0 vdd 0 {dc_en}
 Vdp tx_dp tx_dp_d PWL(0 0 20n 0 20.1n {vdd_lv} 150n {vdd_lv} 150.1n 0 300n 0 300.1n {vdd_lv} 450n {vdd_lv} 450.1n 0 560n 0 560.1n {vdd_lv} 670n {vdd_lv} 670.1n 0 1000n 0)
 Vdm tx_dm tx_dm_d PWL(0 0 150n 0 150.1n {vdd_lv} 300n {vdd_lv} 300.1n 0 670n 0 670.1n {vdd_lv} 783n {vdd_lv} 783.1n 0 900n 0 900.1n {vdd_lv} 1000n {vdd_lv} 1000.1n 0 1100n 0)
 Ven tx_en tx_en_d PWL(0 0 20n 0 20.1n {vdd_lv} 1000n {vdd_lv} 1000.1n 0 1100n 0)
+
+* The released D+ pad rests above VDD33 through the 1.5 kOhm pull-up while
+* the transient finds its operating point; at TT / 125 C / 3.0 V that point
+* did not converge from the preceding enabled-state solution. The nodesets
+* are first-guess values for the two ramp-bias diodes only: the solver still
+* converges them, and every other node starts from the preceding analysis.
+.nodeset v(xdut.vbp)='vdd_val-1.6' v(xdut.vbn)=1.2

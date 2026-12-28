@@ -35,16 +35,30 @@ python3 -m sg13g2.parameter_check \
     tx-param-check/corners/20261225-142736-1ec245c/ss_mm_s20002_125c_3.00v
 ```
 
-The current runs at SS / 125 °C / 3.0 V used ngspice 47 and
+On the revised TX (`436e59d3`), a fresh PVT unit and a mismatch-disabled
+unit at SS / 125 °C / 3.0 V agree on all graded metrics. Both fixtures
+use the same `vdd_lv_ovr` parameter and expression. The reference measures
+271.768 Ω against 272.3 Ω expected. This one-point comparison supports
+the fixture repair. Binding-corner selection and enabled mismatch evidence
+for the revised DUT remain open.
+[PVT reference](../tx-line-drive/records/20261228-093439-21851b1.md),
+[disabled unit](records/20261228-093433-21851b1.md) and
+[comparison](records/20261228-093433-21851b1.parameter-check.txt).
+That unit was run before this branch's resistor re-centring
+([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)),
+so its counts are as shipped (one standard deviation high). It is not a
+check of the re-centred deck, which remains to be re-run on `436e59d3`.
+
+The re-centred runs on the earlier TX netlist (`20927fb6`), at SS / 125 °C / 3.0 V, used ngspice 47 and
 IHP-Open-PDK 0.3.0 on this host. With mismatch disabled every graded TX
 metric equals the PVT unit's to the printed digits, and the disabled
 reference measures 271.370 Ω against 272.3 Ω expected. The enabled draws
 differ by 69.6 mV. Their electrical verdicts are FAIL because D− rise/fall
 matching is below 0.9, as it is in the PVT unit.
 
-| Input | Current record | Superseded |
+| Input | Re-centred record (`20927fb6`) | Superseded |
 |---|---|---|
-| PVT reference | [20261225-142753-1ec245c](../tx-line-drive/records/20261225-142753-1ec245c.md) (single point on the current DUT) | 20261220-055100-d56fd7d (older DUT netlist) |
+| PVT reference | [20261225-142753-1ec245c](../tx-line-drive/records/20261225-142753-1ec245c.md) (single point on the same DUT) | 20261220-055100-d56fd7d (older DUT netlist) |
 | Mismatch disabled | [20261225-142722-1ec245c](records/20261225-142722-1ec245c.md) | 20261220-055104-d56fd7d |
 | Seed 20001 | [20261225-142729-1ec245c](records/20261225-142729-1ec245c.md) | 20261220-055109-d56fd7d |
 | Seed 20002 | [20261225-142736-1ec245c](records/20261225-142736-1ec245c.md) | 20261220-055115-d56fd7d |
@@ -54,6 +68,7 @@ all graded TX metrics.
 
 ## Resistor centring
 
-The three current records re-centre the PDK resistor mismatch counts
-(drawn − 1), per [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md). **Every earlier record here ran the model as
-shipped**, one standard deviation high.
+The three `20261225` records re-centre the PDK resistor mismatch counts
+(drawn − 1), per [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md). **Every other record here, including
+`20261228-093433-21851b1`, ran the model as shipped**, one standard
+deviation high.

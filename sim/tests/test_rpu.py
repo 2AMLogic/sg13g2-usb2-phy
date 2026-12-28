@@ -18,6 +18,9 @@ from sg13g2.corners import register_corners
 from sg13g2.extract import MeasurementError, value_at
 
 SIM_DIR = Path(__file__).resolve().parents[1]
+#: The captured checks of the ATTACH grid and calibration benches.
+ATTACH = campaign.load(SIM_DIR / "rpu-attach").checks
+CAL = campaign.load(SIM_DIR / "rpu-cal").checks
 
 
 def sweep(rail, ohms, step=0.05, limit_a=None):
@@ -115,12 +118,13 @@ class CalibrationTests(unittest.TestCase):
 
 
 class DieGateTests(unittest.TestCase):
-    def test_a_die_passes_only_when_every_point_passes(self):
-        self.assertTrue(rpu.die_verdict([0.04, 0.01, 0.03]))
-        self.assertFalse(rpu.die_verdict([0.04, -0.001, 0.03]))
-        self.assertFalse(rpu.die_verdict([0.04, float("nan")]))
-        with self.assertRaises(MeasurementError):
-            rpu.die_verdict([])
+    def test_die_requires_a_finite_margin_even_when_it_is_report_only(self):
+        register_corners()
+        point = PvtPoint(CORNERS["tt"], 25.0, RAIL)
+        for margin in ({}, {"env_margin_min": float("nan")}):
+            with self.subTest(margin=margin):
+                row = PointResult(point, "ok", {**margin, "t_attach_us": 0.1})
+                self.assertFalse(campaign.die_verdicts([row], {"t_attach_us": {"max": 2.5}})[0]["pass"])
 
     @staticmethod
     def graded_die(shift_by_temp_c: dict[float, float]):
@@ -151,12 +155,12 @@ class DieGateTests(unittest.TestCase):
                          "codes pass at every temperature, a different band each time")
         self.assertEqual(set.intersection(*map(set, inside.values())), set(), "no single code passes the full sweep")
         self.assertEqual([temp for temp in margins if margins[temp][held] >= 0.0], [25.0], "the held code passes at 25 C only")
-        self.assertFalse(campaign.die_verdicts(results)[0]["pass"])
+        self.assertFalse(campaign.die_verdicts(results, ATTACH)[0]["pass"])
 
     def test_a_code_held_over_every_point_passes(self):
         held, margins, results = self.graded_die({-40.0: -40.0, 25.0: 0.0, 125.0: 40.0})
         self.assertTrue(all(by_code[held] >= 0.0 for by_code in margins.values()), "the held code passes at every temperature")
-        self.assertTrue(campaign.die_verdicts(results)[0]["pass"])
+        self.assertTrue(campaign.die_verdicts(results, ATTACH)[0]["pass"])
 
 
 class NetlistTests(unittest.TestCase):
@@ -289,8 +293,8 @@ class ExtractorTests(unittest.TestCase):
             self.assertAlmostEqual(metrics["leak_off_source_max"], LEAK_OUT, places=18)
             self.assertAlmostEqual(metrics["backpower_33_3v6"], LEAK, places=15)
             self.assertAlmostEqual(metrics["ivdd_off_3v6"], 1e-11, places=15)
-            self.assertEqual(evaluate("rpu-attach", metrics), [])
-            self.assertTrue(campaign.die_verdicts([result])[0]["pass"])
+            self.assertEqual(evaluate(ATTACH, metrics), [])
+            self.assertTrue(campaign.die_verdicts([result], ATTACH)[0]["pass"])
 
     def test_a_current_limited_source_passes_near_idle_and_fails_the_sweep(self):
         with TemporaryDirectory() as tmp:
@@ -302,16 +306,16 @@ class ExtractorTests(unittest.TestCase):
             self.assertTrue(low <= idle <= high, "near idle J the capped source is inside the envelope")
             self.assertLess(metrics["env_margin_min"], -0.2)
             self.assertLess(metrics["env_margin_at_v"], 1.0, "the failure is at a low D+ voltage")
-            failures = {f["measurement"] for f in evaluate("rpu-attach", metrics)}
+            failures = {f["measurement"] for f in evaluate(ATTACH, metrics)}
             self.assertEqual(failures, {"env_margin_min"})
-            self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+            self.assertFalse(campaign.die_verdicts([result], ATTACH)[0]["pass"])
 
     def test_an_untrimmed_resistor_fails_at_the_resistor_corners(self):
         for ohms in (1350.0, 1650.0):
             with self.subTest(ohms=ohms), TemporaryDirectory() as tmp:
                 _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", ohms=ohms))
                 self.assertLess(result.measurements["env_margin_min"], 0.0)
-                self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+                self.assertFalse(campaign.die_verdicts([result], ATTACH)[0]["pass"])
 
     def test_a_point_whose_switches_reached_another_code_is_refused(self):
         # 24 of the 135 points of the first ATTACH grid were simulated one code
@@ -321,7 +325,7 @@ class ExtractorTests(unittest.TestCase):
             self.assertEqual(result.status, "failed")
             self.assertIn("trim setting reached is code 15, not code 16", result.message)
             self.assertNotIn("env_margin_min", result.measurements, "nothing of the point is graded")
-            self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+            self.assertFalse(campaign.die_verdicts([result], ATTACH)[0]["pass"])
 
     def test_a_switch_that_changes_state_over_the_sweep_is_refused(self):
         with TemporaryDirectory() as tmp:
@@ -340,7 +344,7 @@ class ExtractorTests(unittest.TestCase):
                 _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", drop=drop))
                 self.assertEqual(result.status, "failed")
                 self.assertIn("measurements missing", result.message)
-                self.assertFalse(campaign.die_verdicts([result])[0]["pass"])
+                self.assertFalse(campaign.die_verdicts([result], ATTACH)[0]["pass"])
         with TemporaryDirectory() as tmp:
             _, result = collected(unit(Path(tmp) / "units" / "tt_25c_3.30v", stdout_drop="m_st_off_sw_vds_abs_max"))
             self.assertEqual(result.status, "failed", "a lost report-only stress value is a failed point")
@@ -382,7 +386,7 @@ class CalibrationBenchTests(unittest.TestCase):
         self.assertAlmostEqual(metrics["r_code31_ohms"], 1290.0, places=3)
         self.assertLess(metrics["env_margin_code0"], 0.0)
         self.assertLess(metrics["env_margin_code31"], 0.0)
-        self.assertEqual(evaluate("rpu-cal", metrics), [])
+        self.assertEqual(evaluate(CAL, metrics), [])
 
     def test_a_code_read_at_another_setting_is_refused(self):
         with TemporaryDirectory() as tmp:
@@ -393,7 +397,7 @@ class CalibrationBenchTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             metrics = extract_rpu_cal(self.cal_unit(Path(tmp) / "unit", step=-23e-6))
         self.assertEqual(metrics["cal_monotonic"], 0.0)
-        self.assertIn("cal_min_step_a", {f["measurement"] for f in evaluate("rpu-cal", metrics)})
+        self.assertIn("cal_min_step_a", {f["measurement"] for f in evaluate(CAL, metrics)})
 
 
 class TrimDecodeTests(unittest.TestCase):

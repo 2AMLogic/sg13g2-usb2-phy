@@ -16,6 +16,8 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2 import benches
+from sg13g2.deck import load
+from sg13g2.tx_stress import peak
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -33,6 +35,10 @@ T = [i * T_STEP for i in range(int(1200 / T_STEP) + 1)]
 VDD = 3.3
 EDGE_NS = 8.0
 DELAY_NS = 5.0
+SIM_DIR = Path(__file__).resolve().parents[1]
+#: The captured checks of the shipped benches these gates exercise.
+LINE_DRIVE = load(SIM_DIR / "tx-line-drive").checks
+TX_OFF = load(SIM_DIR / "tx-off").checks
 
 
 def cubic_edge(t, start, v0, v1, width=EDGE_NS, delay=DELAY_NS):
@@ -133,14 +139,23 @@ class CrossoverTests(unittest.TestCase):
 
 def limit_failures(metrics):
     """Limit failures only, ignoring the metrics a partial dict omits."""
-    return [f for f in benches.evaluate("tx-line-drive", metrics) if f["kind"] != "missing"]
+    return [f for f in benches.evaluate(LINE_DRIVE, metrics) if f["kind"] != "missing"]
 
 
 class GateTests(unittest.TestCase):
     def test_missing_metric_fails(self):
-        failures = benches.evaluate("tx-line-drive", {})
-        self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": benches.LINE_DRIVE_LIMITS["xc_jk"], "value": None}, failures)
-        self.assertEqual(len(failures), len(benches.LINE_DRIVE_LIMITS))
+        failures = benches.evaluate(LINE_DRIVE, {})
+        self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": {"min": 1.3, "max": 2.0}, "value": None},
+                      failures)
+        graded = {name for name, spec in LINE_DRIVE.items() if "min" in spec or "max" in spec}
+        self.assertEqual({failure["measurement"] for failure in failures}, graded)
+
+    def test_only_captured_limits_grade(self):
+        self.assertEqual(benches.evaluate({"voh_p": {"min": 2.8, "max": 3.6, "description": "TX-DC"}}, {"voh_p": 2.7}),
+                         [{"measurement": "voh_p", "kind": "min", "limit": 2.8, "value": 2.7}])
+        self.assertEqual(benches.evaluate({"voh_p": {"description": "recorded only"}}, {}), [], "prose is no limit")
+        self.assertEqual(benches.evaluate({}, {"voh_p": 2.7}), [])
+        self.assertGreater(TX_OFF["rin_p"]["min"], 300_000.0, "TX-OFF is strictly above 300 kOhm")
 
     def test_complete_valid_metrics_pass(self):
         vp = line(STATES_P, VDD)
@@ -153,7 +168,7 @@ class GateTests(unittest.TestCase):
         for name in ("z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m"):
             metrics[name] = 34.0
             metrics[name.replace("z_", "iv_") + "_excess"] = -0.1
-        self.assertEqual(benches.evaluate("tx-line-drive", metrics), [])
+        self.assertEqual(benches.evaluate(LINE_DRIVE, metrics), [])
 
     def test_other_pad_high_during_either_se0_fails(self):
         for start, stop, stuck_pad in ((450, 560, "m"), (783, 900, "p")):
@@ -214,14 +229,62 @@ class PadSweepTests(unittest.TestCase):
             sweep = "\n".join(f"{i / 10} {-i * 1e-9} {i / 10} 0 {i / 10} 0" for i in range(37))
             for pad in ("p", "m"):
                 (unit / f"off_{pad}.txt").write_text(sweep)
-            (unit / "seq.txt").write_text(
-                "0 0 0 0 0 -0.06 0 -0.04 0 0\n"
-                "1e-7 0 1e-7 0 1e-7 0.08 1e-7 -0.05 1e-7 0\n"
-                "9e-7 3 9e-7 1.08 9e-7 -0.001 9e-7 -0.002 9e-7 0\n"
-            )
+            def wrdata(name, rows):
+                (unit / name).write_text("".join(
+                    "".join(f"{x:g} {y:g} " for x, y in zip([t] * len(ys), ys)) + "\n" for t, ys in rows))
+
+            # The trace runs past 1 us into the recovery phase; the sequencing
+            # extrema must still come from the first 1.0 us alone.
+            wrdata("seq.txt", [
+                (0.0, [0, 0, -0.06, -0.04, 1e-6, 0]),
+                (1e-7, [0, 0, 0.08, -0.05, 0, 0]),
+                (9e-7, [3, 1.08, -0.001, -0.002, -2e-4, 0]),
+                (1e-6, [3, 1.08, -0.0005, -0.003, 5e-7, 0]),
+                (1.5e-6, [3, 1.08, 5.0, -9.0, 9.0, 4.0]),
+            ])
+            wrdata("rec.txt", [
+                (t, [3.0, 3.0, 3.0, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2,
+                     3.2 if t < 2e-6 else 3.1])
+                for t, i in ((1.058e-6, 40e-9), (1.06e-6, 40e-9), (1.062e-6, 40e-9), (1.1e-6, 30e-9),
+                             (2.988e-6, 1e-9), (2.99e-6, 1e-9), (2.992e-6, 1e-9), (3e-6, 1e-9))
+            ])
             metrics = benches.extract_tx_off(unit)
-        self.assertEqual(metrics["seq_leak_p_max"], 0.06)
-        self.assertEqual(metrics["seq_leak_m_max"], 0.05)
+            self.assertEqual(metrics["seq_leak_p_max"], 0.06)
+            self.assertEqual(metrics["seq_leak_m_max"], 0.05)
+            self.assertEqual(metrics["seq_leak_p_min"], -0.08)
+            self.assertEqual(metrics["seq_leak_m_min"], 0.002)
+            self.assertEqual(metrics["seq_backpower_33_max"], 1e-6)
+            self.assertEqual(metrics["seq_backpower_33_min"], -2e-4)
+            self.assertEqual(metrics["seq_backpower_vdd_max"], 0.0)
+            self.assertEqual(metrics["seq_leak_p_end"], 0.0005)
+            self.assertEqual(metrics["rec_leak_p_start"], 40e-9)
+            self.assertEqual(metrics["rec_leak_m_end"], 1e-9)
+            self.assertAlmostEqual(metrics["rec_mx_excess_p_start"], 0.2)
+            self.assertAlmostEqual(metrics["rec_enp_err_p_start"], 0.0)
+            self.assertAlmostEqual(metrics["rec_enp_err_p_end"], 0.0)
+            self.assertAlmostEqual(metrics["rec_enp_err_m_start"], 0.2)
+            self.assertAlmostEqual(metrics["rec_enp_err_m_end"], 0.1)
+            self.assertEqual(metrics["rec_i33_end"], -1.5e-4)
+            # A pad that never comes back to VDD33 is not a recovery reading.
+            wrdata("rec.txt", [
+                (t, [3.0, 3.0, 3.6, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2, 3.2])
+                for t, i in ((1.058e-6, 40e-9), (1.06e-6, 40e-9), (1.062e-6, 40e-9),
+                             (2.988e-6, 1e-9), (2.99e-6, 1e-9), (2.992e-6, 1e-9))
+            ])
+            with self.assertRaises(MeasurementError):
+                benches.extract_tx_off(unit)
+            # A trace that stops before the recovery window has no end reading.
+            wrdata("rec.txt", [(1e-9, [3.0, 3.0, 3.0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3])] * 3)
+            with self.assertRaises(MeasurementError):
+                benches.extract_tx_off(unit)
+
+    def test_stress_summary_includes_negative_extrema_and_both_pad_stages(self):
+        row = {"st_p_pd_vds_min": -3.59, "st_p_pd_vds_max": 0.60,
+               "st_m_pd_vds_min": -3.60, "st_m_pd_vds_max": 0.60}
+        self.assertEqual(peak([row], "", "pd", "vds"), 3.60)
+        del row["st_m_pd_vds_min"]
+        with self.assertRaises(KeyError):
+            peak([row], "", "pd", "vds")
 
     def test_worst_released_impedance_catches_a_local_clamp(self):
         v = [i / 10 for i in range(37)]
@@ -230,7 +293,7 @@ class PadSweepTests(unittest.TestCase):
         self.assertGreater(incremental_impedance_ohms(v, current, 0.5, 2.5), 300000)
         with self.assertRaises(MeasurementError):
             worst_pad_impedance(v[:-1], current[:-1])
-        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 300000, "rin_m": 300000}))
+        self.assertTrue(benches.evaluate(TX_OFF, {"rin_p": 300000, "rin_m": 300000}))
 
     def test_iv_envelope_checks_interior_points_and_coverage(self):
         i = [k * 0.00025 for k in range(161)]
@@ -258,7 +321,7 @@ class PadSweepTests(unittest.TestCase):
         forced = [0.1 * i for i in range(37)]
         leak = [v / 1e6 for v in forced]
         self.assertAlmostEqual(incremental_impedance_ohms(forced, leak, 0.5, 2.5), 1e6)
-        self.assertTrue(benches.evaluate("tx-off", {"rin_p": 1e6, "rin_m": 2e5}))
+        self.assertTrue(benches.evaluate(TX_OFF, {"rin_p": 1e6, "rin_m": 2e5}))
 
 
 if __name__ == "__main__":

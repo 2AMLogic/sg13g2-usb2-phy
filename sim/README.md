@@ -10,14 +10,14 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/corners.py` | IHP-Open-PDK corner families (`cornerMOSlv.lib`, `cornerMOShv.lib`, `cornerRES.lib`), the corner-matched `*_mismatch` twins, the mandated rail pairs and the OSDI model list. |
 | `sg13g2/deck.py` | Deck composition for `klt sim`: three per-family `.lib` lines, `pre_osdi` control lines and `$PDK_ROOT` spelling for the fleet's deck transport. Reuses the harness's reserved-name checks. A manifest names the design it simulates with a top-level `dut` key (absent means the transmitter); the DUT instance parameters and the negative-control parameter follow from that design. |
 | `sg13g2/extract.py` | Hermetic waveform extraction (edges, crossover, pad sweeps). |
-| `sg13g2/benches.py` | Per-experiment extractors, the limits each bench grades, and the gate the Monte-Carlo campaign reuses. |
+| `sg13g2/benches.py` | Per-experiment extractors and the point grader (`evaluate(checks, metrics)`), which grades a unit against the `checks` of the manifest a run captured. No limit is kept in Python: the Markdown record, `metrics.csv`, the binding selection and the ATTACH and seed gates all read the same captured `checks`. |
 | `sg13g2/rx.py` | RX-DIFF sensitivity extraction (trip points to the 1 mV step, valid-level fractions), propagation delay and the suspend / stress summaries of the printed operating points. |
 | `sg13g2/campaign.py` | `run` (one experiment's PVT grid, with an optional LV-rail override, `--lv-rail` or `--lv-rails`, for the opposing rail extremes) and `mismatch` (seeded populations) and `attach` (the ATTACH campaign: calibrate each die, hold its code, grade every point): composes the decks, ships them as one `klt sim` deck-list request, reads the units back and mints the harness record. |
-| `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep, the fixed-trim calibration and the per-die gate. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
+| `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep and the fixed-trim calibration. The campaign grades each die against its grid’s captured checks. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
 | `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. The single-ended receivers use `sg13g2/rx_parameter_check.py`. |
 | `sg13g2/resistor_probe.py` | The recorded probe of the resistor mismatch centring (`res-centring/`, DR-0006). `deck.py` re-centres the PDK's resistor mismatch counts on every `*_mismatch` deck. |
-| `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
+| `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, the harness check schema and limit evaluator, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
 
 ## Configuration this slice owns
 
@@ -59,7 +59,7 @@ stress record that says so:
 |---|---|---|
 | The 45-point grid | the default axes of a bench manifest | the bench's main record |
 | Resistor corners (`res_bcs`, `res_wcs`) | `--corners tt_res_bcs,tt_res_wcs,ss_res_wcs,ff_res_bcs` | a separate record, labelled a subset with its reason |
-| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | on an `rx-*` bench, `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--supplies 3.0,3.6 --lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither | a separate record, labelled a subset. The `tx-*` fragments still derive VDD from VDD33 inside the fragment and cannot take the override | `campaign attach` runs both crossings for `rpu-attach`, whose manifest declares `vdd_lv`.
+| Opposing rail extremes (3.0 V / 1.32 V, 3.6 V / 1.08 V) | `--supplies 3.0 --lv-rail 1.32` (or `3.6` / `1.08`), or both at once with `--lv-rails 3.0:1.32,3.6:1.08`. The campaign fills the override parameter the manifest declares (`vdd_lv` or `vdd_lv_ovr`) and refuses a bench that declares neither; the `tx-*` manifests declare `vdd_lv_ovr` | a separate record, labelled a subset | `campaign attach` runs both crossings for `rpu-attach`, whose manifest declares `vdd_lv` |
 | Literal ±10 % on VDD33 (2.97 / 3.63 V) | a manifest with `supply_tolerance: 0.10` | a separate record, labelled a subset; VDD saturates at its window edge |
 
 ## Benches
@@ -67,7 +67,7 @@ stress record that says so:
 | Experiment | Rows | Fixture |
 |---|---|---|
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
-| `tx-off/` | TX-OFF, terminal stress in disable and sequencing | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V |
+| `tx-off/` | TX-OFF, terminal stress in disable and sequencing, recovery after the pad stress | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V, then each pad ramped back to VDD33 and the released driver watched to 3.0 µs |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
 | `res-centring/` | "Mismatch": resistor draws centred on the corner (DR-0006) | one deck: every design resistor geometry at 0.1 V on `res_typ_mismatch`, against the plain model (`sw_mman = 0`) |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |

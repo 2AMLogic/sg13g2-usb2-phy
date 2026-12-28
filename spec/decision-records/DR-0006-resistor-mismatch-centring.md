@@ -48,6 +48,7 @@ Records are not edited or deleted. "Needs re-run" means the record remains a tru
 |---|---|
 | `tx-param-check` 20261220-034926, -034932, -034939 | already superseded by the -0551xx records |
 | `tx-param-check` 20261220-055104, -055109, -055115 | replaced by new records in this pull request |
+| `tx-param-check` 20261228-093433 (mismatch disabled, TX netlist `436e59d3`, on `main`) | **needs re-run**: ran as shipped before this decision; the records replacing -0551xx are on the earlier TX netlist `20927fb6` |
 | `tx-mismatch` 20261220-040517 (nominal, 400 seeds) and its reconciliation | **needs re-run** |
 | `tx-mismatch` 20261220-035148, -045328 (negative controls, `rser_scale` 1.6) | stand: they show the gate fails on a 1.6× termination, which a shift below 1 % does not decide |
 | `rx-mismatch` 20261224-142715 (parameter check) | replaced by a new record in this pull request |

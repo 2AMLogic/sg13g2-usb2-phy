@@ -10,8 +10,8 @@ corner-matched mismatch sections (`mos_*_mismatch` for both MOS families,
 | `nominal` | TT, 25 °C, 3.3 V | 10001–10400 |
 | `binding-dc` | smallest voltage margin across both loads, states and pads | 20001–20400 |
 | `binding-z` | smallest relative impedance or normalized I–V envelope margin | 20401–20800 |
-| `binding-edge-upper` | tightest upper edge limit, historically SS, −40 °C, 3.0 V | 20801–21200 |
-| `binding-edge-lower` | tightest lower edge limit, historically FS, +125 °C, 3.0 V | 21201–21600 |
+| `binding-edge-upper` | tightest upper edge limit | 20801–21200 |
+| `binding-edge-lower` | tightest lower edge limit | 21201–21600 |
 | `parameter-check` | SS, 125 °C, 3.0 V, mismatch disabled | 1–2 |
 
 The stimulus is one file: `testbench/tb_line_drive.spice` is a
@@ -28,8 +28,8 @@ depends on the link or on the source manifest.
 
 Grid `20261220-040132-1c2a9a2` measured the two rise/fall ratio extrema
 at 1.26130 and 0.869437. Its mixed DC loads prevent binding TX-DC or TX-Z.
-Supply a corrected, completed 45-point line-drive bundle with `--binding-grid`
-to resolve all four bindings before launch. Selection checks the fixture,
+Supply a completed 45-point line-drive bundle with `--binding-grid` to
+resolve all four bindings before launch. Selection checks the fixture,
 DUT, original point IDs and completion status. For TX-EDGE it divides the
 distance to each limit by that limit. TX-Z uses relative distance from the
 28 Ω and 44 Ω limits and fractional current clearance to Fig. 7-4.
@@ -37,6 +37,23 @@ Zero reversal and zero envelope excess satisfy their respective limits, so
 the other margins determine the binding corner among passing points.
 Positive reversal or envelope excess contributes a negative margin. Each
 population record identifies its source grid and limiting measurement.
+
+On the `436e59d3` grid (`tx-line-drive/corners/20261228-122405-d153ac8`)
+the four bindings resolve to:
+
+| Population | Point | Limiting measurement | Relative margin |
+|---|---|---|---:|
+| `binding-dc` | FF / −40 °C / 3.6 V | `voh_m` against 3.6 V | 0.0079 |
+| `binding-z` | SS / 125 °C / 3.0 V | `iv_hi_m_excess` against the Fig. 7-4 envelope | 0.066 |
+| `binding-edge-upper` | SS / −40 °C / 3.6 V | `rf_ratio_p_max` against 1.1111 | 0.024 |
+| `binding-edge-lower` | FF / 125 °C / 3.6 V | `rf_ratio_p_min` against 0.900 | 0.025 |
+
+`campaign.json` carries these points and their source so a run without
+`--binding-grid` selects the same corners; the earlier selections (SS /
+−40 °C / 3.0 V and FS / 125 °C / 3.0 V from `1c2a9a2`) are stale. The
+final populations, the parameter check and the enabled draws on this
+binding grid wait on #60 (the PDK resistor mismatch centring fix, PR #65);
+the records below predate it and this DUT.
 
 The gate is the TX-DC / TX-Z / TX-EDGE limit set, unchanged: a trial passes
 only if every limit holds, and the record's summary gives the extrema and

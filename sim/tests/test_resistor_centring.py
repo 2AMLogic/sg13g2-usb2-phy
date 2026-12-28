@@ -61,7 +61,8 @@ class DesignTests(unittest.TestCase):
                       resistor_instances(dut_path(tb).read_text(), tb.captured_netlist().decode()))
 
     def test_instances_per_bench(self):
-        self.assertEqual(self.devices("tx-mismatch"), ["xdut.xrbn", "xdut.xrbp", "xdut.xrs_m", "xdut.xrs_p"])
+        drivers = [f"xdut.xdrv_{line}.{n}" for line in "mp" for n in ("xra3", "xwp", "xwv")]
+        self.assertEqual(self.devices("tx-mismatch"), [*drivers, "xdut.xrbn", "xdut.xrbp", "xdut.xrs_m", "xdut.xrs_p"])
         self.assertIn("xref", self.devices("tx-param-check"))
         self.assertEqual(self.devices("rx-mismatch"), ["xdut.xr", "xdut.xrpo"])
         self.assertEqual(self.devices("rpu-attach"),
@@ -74,7 +75,8 @@ class DesignTests(unittest.TestCase):
             written = [line for line in text.splitlines()
                        if line.startswith("X") and {"rsil", "rhigh", "rppd"} & set(line.split())]
             tops = [f"Xtop {design.stem}"]
-            self.assertEqual(len(resistor_instances(text, *tops)), len(written), design.name)
+            # A card in a repeated subcircuit is one device per instantiation.
+            self.assertEqual({card for _, card in resistor_instances(text, *tops)}, set(written), design.name)
 
     def test_only_mismatch_decks_are_recentred_and_after_reset(self):
         lines = mismatch_decks("rx-mismatch").splitlines()

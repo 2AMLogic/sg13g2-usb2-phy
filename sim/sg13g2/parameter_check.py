@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.benches import LINE_DRIVE_LIMITS, LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
+from sg13g2.benches import LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
 from sg13g2.corners import FAMILY_LIBS
 from sg13g2.deck import DUT_NETLIST, strip_resistor_centring
 from sg13g2.extract import level, read_wrdata, slope_ohms
@@ -61,8 +61,9 @@ def _tolerances(name: str) -> tuple[float, float, float]:
     return (0.05, 0.1, 1.0)
 
 
-def compare(pvt: dict, check: dict, names=LINE_DRIVE_LIMITS) -> list[tuple[str, float, float, float]]:
-    """``(metric, pvt, check, allowed gap)`` for every metric that disagrees."""
+def compare(pvt: dict, check: dict, names) -> list[tuple[str, float, float, float]]:
+    """``(metric, pvt, check, allowed gap)`` for every metric of ``names``
+    that disagrees; the TX replay takes them from the frozen fixture."""
     rows = []
     for name in names:
         if name not in pvt or name not in check:

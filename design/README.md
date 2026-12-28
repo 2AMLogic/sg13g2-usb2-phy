@@ -1,9 +1,12 @@
 # design
 
 Transistor-level schematics (xschem) and the netlists the `sim/` records were
-taken on. The xschem capture of the TX, receiver and pull-up slices is not drawn yet:
-the committed SPICE subcircuits below are the simulated source of every
-record, and the schematic sheets are a follow-up (see "Open items").
+taken on. The transmitter is captured in xschem (`usb2_fs_tx.sch` and its two
+sub-sheets, below); the hand-written `usb2_fs_tx.spice` stays the netlist of
+record and `design/netlist.py --check` holds the sheets to it. The xschem
+capture of the receiver and pull-up slices is not drawn yet: their committed
+SPICE subcircuits are the simulated source of every record, and the
+schematic sheets are a follow-up (see "Open items").
 
 ## SG13G2 USB 2.0 Full-Speed line driver — `usb2_fs_tx.spice`
 
@@ -32,29 +35,34 @@ at their defaults.
 | Block | Instances | What it does |
 |---|---|---|
 | `usb2_fs_lvlshev` | `XLS_P`, `XLS_M`, `XLS_EN` | Balanced LV-to-HV level shifter: an `sg13_lv` inverter makes the complement of the input, two `sg13_hv` NMOS pull down the two output nodes and two cross-coupled `sg13_hv` PMOS latch them. Both phases come from identical halves, so the D+/D− data skew is mismatch only. |
-| `usb2_fs_tx_slewstage` | `XDRV_P`, `XDRV_M` | One line: tri-state NAND gates, two current-limited gate drivers and the complementary output stage. |
-| Bias | `XRBP`, `XBP`, `XRBN`, `XBN` | Two resistor-referenced current sources (`rhigh` + diode-connected device) that set the gate-ramp currents. |
+| `usb2_fs_tx_slewstage` | `XDRV_P`, `XDRV_M` | One line: tri-state NAND gates, two current-limited gate drivers, the complementary output stage and the pad-referenced rail `mx` = max(VDD33, pad) that its gate pull-up and released well sit on. |
+| Bias | `XRBP`, `XBP`, `XRBN`, `XBN` | Two resistor-referenced current sources (`rppd` + diode-connected device) that set the gate-ramp currents. |
 
 ### Output stage and slew control
 
 Each output device is turned on by a gate that ramps linearly at
-`I_bias / C_gate` and reaches its rail about 35 ns later. The current-limited
-inverter that drives it (a switch in series with a current source, with a
-plain switch for the opposite edge) gives a linear ramp, so the device
-delivers most of the edge in saturation with a current that rises as the
-square of the ramp. The pad swing is then cubic in time and its 10–90 % width
-scales as the cube root of drive strength and ramp rate, which keeps
-rise/fall matching and the D+/D− crossover near mid-scale when the NMOS and
-PMOS drives differ by a corner.
+`I_bias / C_gate` (a current-limited inverter: a switch in series with a
+current source, with a plain switch for the opposite edge). The pad swing is
+then cubic in time and its 10–90 % width scales as the cube root of drive
+strength and ramp rate.
 
-The low side is a two-device series stack whose pad-side gate is the
-level-shifted enable; the high side is one PMOS. Gate logic on the 3.3 V
-rails: `gn = ~tx_dp & tx_en` (low side on) and `gp = ~(tx_dp & tx_en)` (PMOS
-on when `gp` = 0), so with `tx_en` = 0 both output gates rest at their off
-rails whatever the data pins hold. The high-side logic path carries a
-capacitive load (`XN3C`) on the inverter input `n3` that delays it onto the
-low-side start time. Without the load the crossover sits about 0.2 V above
-mid-scale.
+The opposite device of the line stays on until that ramp is under way, so
+both edges start from a held pad:
+
+- high side: `n3` falls through `XN3C` discharged by the small `XNB6`, so
+  `XGPP` releases the pmos only after the low-side stack has begun to ramp;
+- low side: `na3` falls fast (`XNA8`) and rises through `XRA3` into
+  `XNA3C` (`XNA7` is the switch), so the stack releases only after the pmos
+  ramp has begun.
+
+The D+ pull-up can then charge the pad during no dead time ahead of a rise,
+and the rise/fall ratio no longer follows temperature: before this change the
+ratio tracked the ramp-start asymmetry between the single pmos and the
+cascoded stack and passed at 24 of 45 points. `XNB5` (the `n3` rise) sets
+where the two edges of a differential transition cross. Gate logic on the
+3.3 V rails: `gn = ~tx_dp & tx_en` (low side on) and `gp = ~(tx_dp & tx_en)`
+(pmos on when `gp` = 0), so with `tx_en` = 0 both output gates rest at their
+off rails whatever the data pins hold.
 
 ### Transistor sizing
 
@@ -62,10 +70,15 @@ mid-scale.
 |---|---|---|
 | `XND`, `XNC` (low-side stack) | 360 µm / 0.45 µm, 36 fingers each | About 4.1 Ω each at `VDD33` = 3.3 V, 8.2 Ω in series. The poly resistor supplies most of the nominal output impedance. |
 | `XPD` (high side) | 630 µm / 0.45 µm, 63 fingers | About 8.2 Ω, matched to the stack at the typical corner. |
-| `XGNB`, `XGPB` (ramp current sources) | 2 µm and 5.0 µm | Mirror ratios that put the PMOS gate ramp (about 1.8 pF) on the same duration as the NMOS ramp (about 1 pF). |
-| `XRBP`, `XRBN` | `rhigh`, 0.93 µm × 14 µm | About 21 kΩ, roughly 100 µA of ramp bias. |
-| `XGNS`, `XGND`, `XGPS`, `XGPP` | 6 µm / 0.45 µm | Fast OFF-edge switches. |
-| `XN3C` | 1500 µm / 0.45 µm | Drain at `n3` with gate, source and body tied to VSS. The drain capacitance delays the high-side path. |
+| `XGNB`, `XGPB` (ramp current sources) | 2 µm and 5.42 µm | Mirror ratios that put the PMOS gate ramp (about 1.8 pF) on the same duration as the NMOS ramp (about 1 pF). |
+| `XRBP`, `XRBN` | `rppd`, 0.93 µm × 73 µm | About 21 kΩ, roughly 100 µA of ramp bias. |
+| `XGNS`, `XGND`, `XGPS`, `XGPP` | 6 µm / 0.45 µm | OFF-edge switches and the ON-edge switch of each current-limited inverter. |
+| `XN3C`, `XNB6` | 1200 µm / 0.45 µm; 0.5 µm | The `n3` load and its small pull-down: the pmos release waits for the low-side ramp (high-side hold). |
+| `XNA3C`, `XRA3`, `XNA7`, `XNA8` | 600 µm / 0.45 µm; `rppd` 0.93 µm × 100 µm; 2 µm; 6 µm | The `na3` RC release: `na3` falls fast through `XNA8` and rises through `XRA3`, so the stack release waits for the pmos ramp (low-side hold). |
+| `XWP`, `XWV`, `XWVX` | `rhigh`, 0.93 µm × 3076 µm and 0.93 µm × 127 µm; 24 µm / 0.45 µm, 12 fingers | 4.7 MΩ from the pad to the pmos well and 200 kΩ from the well to VDD33 through `XWVX`, which is on while the TX is enabled: the divider rests the well at 0.96 of VDD33 in drive. `XWVX` opens the divider when the TX is released so the well can follow the pad. |
+| `XMX1`, `XMX2`, `XMX2B` | 24 µm, 36 µm, 36 µm / 0.45 µm (12, 18, 18 fingers) | The crossed pmos passes that build `mx`: `XMX2` (gate `enp`) ties it to VDD33 while enabled, `XMX2B` (gate on the pad) while the pad is a threshold below VDD33, `XMX1` (gate on VDD33) to the pad while the pad is a threshold above VDD33. `XMX2` and `XMX2B` are six times `XGPP` so the gate pull-up sees a stiff rail. |
+| `XWPX` | 24 µm / 0.45 µm, 12 fingers | Ties the XPD well to `mx` while the TX is released. |
+| `XMP`/`XMN`, `XMP2`/`XMN2` | 2 µm; 4 µm, 2 fingers | Two `mx`-referenced inverters that copy the enable into the pad domain (`enp`, `enx`), so no pass or well switch needs a VDD33-powered control; unpowered they rest as released. |
 | Logic | 2 µm / 0.45 µm | NAND, inverter and level-shifter devices. |
 
 ### Series termination
@@ -79,28 +92,158 @@ The resistor corners are 234 Ω/□ (best) and 286 Ω/□ (worst), so the body
 moves ±10 %. Including both fixed ends gives 25.01–29.01 Ω at the
 reference temperature.
 With the driver at 8.2 Ω nominal that gives the TX-Z budget
-28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with per-corner verification pending the corrected grid.
+28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with the historical per-corner simulation results below.
+
+### xschem sheets
+
+`usb2_fs_tx.sch`, `usb2_fs_lvlshev.sch` and `usb2_fs_tx_slewstage.sch`, each
+with a symbol whose pin order is the committed `.subckt` port order, are the
+transistor-level capture of the three subcircuits. Connectivity is
+label-driven, as in the sibling SG13G2 canaries: a `lab_pin` on every
+terminal names the net, the ports are `ipin`/`opin`/`iopin` symbols, and the
+devices are the PDK's own `sg13g2_pr` symbols. The PDK symbols carry
+`spiceprefix=X`, so a device is named `ND` on the sheet and netlists as
+`XND`; each device instance sets a `format` that adds `mm_ok={mm_en}` to the
+PDK's own card, which is the only departure from the stock symbols.
+
+`design/usb2_fs_tx.spice` is not generated from the sheets. It is
+hand-written and every TX record depends on its bytes: the 45-point grid
+bundle freezes it, and `resolve_bindings` refuses a binding grid whose copy
+differs from the current file. The sheets are therefore checked against the
+netlist instead, and the netlist is edited by hand when the design changes:
+
+```sh
+source sim/env.sh
+python3 design/netlist.py --check
+```
+
+This netlists `usb2_fs_tx.sch` through `klt netlist` (headless, bounded,
+xschem's ERC on, the PDK resolved through `sim/pdk.json`) and compares every
+`.subckt` with the committed file: the same ports, parameters and instances
+(name, nets, model or value, instance parameters), ignoring comments, `+`
+continuations and instance order. Every device card counts, not only `X`
+cards, and a repeated instance name, a card outside any subcircuit or an
+unbalanced `.subckt`/`.ends` fails the check. Each symbol's `format` must
+pass every template parameter to the argument of the same name. One xschem limit is handled explicitly:
+`top_is_subckt` writes the top sheet's `.subckt` without parameters, so the
+`usb2_fs_tx` parameters are read from its symbol's `template`, the values an
+instantiation receives. `--export FILE` writes the xschem netlist for a
+side-by-side diff (it refuses to write over `usb2_fs_tx.spice`), and `python3 -m unittest discover -s design -p
+'test_*.py'` covers the comparison (offline) and the live check (where klt
+and the PDK are installed).
+
+On the current sheets the check passes, ERC is clean, and the netlist
+reproduces all 54 instances (11 + 6 + 37) of the committed
+`usb2_fs_tx.spice` (sha256 `436e59d3…`). Six negative controls on the real
+sheets each fail the gate: a device width, a `lab_pin` moved to another net,
+a deleted device, a symbol whose pin direction disagrees with its sheet
+(xschem ERC), a template default and a symbol `format` that drops a
+parameter.
 
 ### HV stress topology
 
 The 3.3 V `sg13_hv` devices that face the pads are the low-side stack
-(`XNC` pad-side, `XND` rail-side) and the high-side PMOS `XPD`. No cascode
-bias is available to them in the released state, so this design does **not**
-claim to bound a 3.6 V pad: the TX-OFF record (`sim/tx-off/records/`) is the
-per-device terminal-stress evidence for rows SUP and TX-OFF, taken in the
-disabled state, across a forced pad sweep to 3.6 V, and during rail
-sequencing with the pads held at 3.6 V. Two facts it records rather than
-assumes:
+(`XNC` pad-side, `XND` rail-side), the high-side PMOS `XPD`, the pmos
+passes `XMX1` (source on the pad) and `XMX2B` (gate on the pad), and the
+drain-gate of `XGPP`/`XMN` on `gp`/`enp`, which follow the pad when it is
+released above VDD33. `XPD` sits in its own n-well `wp`: the `XWP`/`XWV`
+divider (through `XWVX`) rests it at 0.96 of VDD33 while the TX drives, and
+`XWPX` moves it to the pad-referenced rail `mx` while the TX is released.
+`mx` = max(VDD33, pad) is also the pull-up rail of the XPD gate, so with a
+released pad above VDD33 the XPD gate and well both follow the higher
+pad-side diffusion. The gate-to-pad voltage approaches zero. The gate
+can still be 0.6 V above the drawn source on VDD33. The terminal names
+below follow the SPICE D/G/S pin order.
 
-- with both gates at ground the stack does not split the pad voltage — the
-  pad-side device takes nearly all of it, because its source is off ground
-  (body effect) while the rail-side device sees only the leakage drop;
-- a pad above `VDD33` forward-biases the `XPD` drain-body junction, which is
-  the back-power path into `vdd33` (the bench reports that current next to
-  the driver leakage).
+On the earlier high side (`1b38d745`), zero-volt sources in series with
+the XPD terminals resolve the released current. With a 3.6 V external
+pad and 3.0 V supply, the TT / 25 °C drain and source carry 1.380 mA
+and the well returns 9.56 nA. At FF / 125 °C the internal drain is at
+3.541 V and the well is at 3.112 V. Its net well return is 0.582 µA.
+In a separate FF device test, fixing D/G/S/B at 3.6/3.6/3.0/3.02 V gives
+34.1 µA into the well supply. Raising B to 3.6 V gives −1.23 nA. These
+defined biases replace the earlier unsupported 100 µA junction estimate.
+[Diagnostic deck generator](../sim/tx-off/diagnostics/xpd_release.py)
+and [terminal-current log](../sim/tx-off/diagnostics/xpd-release-20261228.txt).
 
-Row SUP stays open on this evidence; the assembled pad-ring path (IF-PAD) is
-not owned here.
+Two earlier attempts explain the switched divider and the pad-side gate
+on XMX2B. Holding the well stiff at VDD33 changed the XPD body bias and
+shifted the crossover to 2.3 V. Gating the rail pass at a fixed low voltage
+pulled a released low pad up toward VDD33.
+
+**Terminal stress on the revised TX.** Each entry is the peak absolute
+VDS / VGS / VGD in volts, taken over both signed extrema on both lines and
+over every unit of the three line-drive grids (paired, opposing-rail and
+resistor-corner, 180 decks) and the three TX-OFF grids (180 decks) on
+`436e59d3`. The drive transient includes enable and the released tail. The
+DC sweeps and supply ramps use the TX-OFF grids from `d153ac8`, whose
+sequencing transient stops at 1.0 µs. From `sim/`, regenerate the table
+from the retained logs with
+
+```sh
+python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d153ac8 --off tx-off/corners/*-d153ac8
+```
+
+| Device | Drive transient (180 units) | Released DC sweep (180 units) | Rail sequencing (180 units) |
+|---|---|---|---|
+| `XND` | 3.293 / 3.608 / 3.608 | 0.055 / 0.000 / 0.055 | 0.090 / 0.102 / 0.071 |
+| `XNC` | 3.815 / 4.503 / 4.503 | 3.548 / 0.055 / 3.600 | 3.549 / 0.064 / 3.600 |
+| `XPD` | 3.601 / 3.606 / 3.604 | 3.600 / 0.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XMP` | 3.605 / 3.619 / 4.507 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XMN` | 3.607 / 4.507 / 4.507 | 3.600 / 0.000 / 3.600 | 3.820 / 0.063 / 3.820 |
+| `XMP2` | 3.621 / 3.605 / 3.611 | 3.600 / 0.000 / 3.600 | 3.820 / 0.000 / 3.820 |
+| `XMN2` | 3.611 / 3.607 / 3.611 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XMX1` | 3.601 / 3.601 / 0.831 | 3.600 / 3.600 / 0.600 | 0.220 / 3.600 / 3.600 |
+| `XMX2` | 0.831 / 3.602 / 3.605 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.000 |
+| `XMX2B` | 0.831 / 3.601 / 3.601 | 0.600 / 3.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XWPX` | 0.480 / 3.621 / 3.604 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XWVX` | 0.376 / 3.602 / 3.602 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.004 |
+| `XGPP` | 3.605 / 3.602 / 3.620 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
+
+During drive, the shifted enable `en_h` drives the gate of grounded-source
+XMN: its VGS and VGD reach 4.507 V and XMP's VGD 4.507 V, from the
+`res_bcs` decks where the `en_h` divider sits highest. During sequencing
+XMN's drain (`enp`) reaches 3.820 V while the forced VDD33 source peaks
+at 3.600 V, and XMP / XMP2 / XMN2 / XWPX / XGPP reach 3.820 V on `mx`.
+With the pad swept down to zero, XPD reaches −3.600 V drain-to-source.
+The released XNC takes 3.548 V across the stack's upper device and 3.600 V
+gate-drain. XNC's VGS / VGD peak at 4.503 V in drive.
+
+**SUP verdict on this table.** The limits are the 3.3 V maximum
+drain-source voltage `cornerMOShv.lib` quotes for both HV devices, the
+process-specification 3.3 V gate limits (§§2.4–2.5), and the model card's
+own `VGS_MAX = VGD_MAX = VDS_MAX = 3.0 V` note in `sg13g2_moshv_parm.lib`,
+read as for the pull-up below. No device is within all three. Against
+the 3.3 V figures, `XNC` (3.815 V VDS and 4.503 V VGS / VGD), `XMN` and
+`XMP` (4.507 V) fail in drive; with the released pad at 3.6 V, `XPD`,
+`XNC`, `XMP`, `XMN`, `XMP2`, `XMN2`, `XMX1`, `XMX2B`, `XWPX` and `XGPP`
+each take 3.600 V between two terminals, which is the 3.0–3.6 V window
+the row forbids narrowing; in sequencing `XMX1`, `XMX2`, `XMX2B` and
+`XWVX` take 3.600 V and `XMP`, `XMP2`, `XMN2`, `XWPX` and `XGPP` reach
+3.820 V on `mx`; and at VDD33 = 3.6 V every internal `sg13_hv` device
+sits on a 3.6 V rail. The 3.0 V model-card figure is exceeded on every
+row. These are reported as
+**failing SUP items, not waived**. The design bounds the released pad
+current (above), not the terminal voltages: a 3.3 V device on a pad that
+may be 0.6 V above the local supply cannot be spared at the leaf, and the
+connector-path clamp that bounds it is the integrator's (IF-PAD). What
+the leaf can bound is the internal `en_h` overshoot (XMN / XMP at
+4.5 V) and the `mx` overshoot during sequencing (3.82 V against a 3.60 V
+pad); both remain open.
+[Grid records](../sim/tx-line-drive/README.md#grid-records-on-the-revised-slew-bias-436e59d3)
+and [TX-OFF records](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bias-436e59d3).
+
+**Recovery after the pad stress.** The TX-OFF bench now ramps each forced
+pad from 3.6 V back to VDD33 at 1.0 µs and runs to 3.0 µs. The pad-domain
+rail `mx`, the XPD gate and well and the measured D+ `enp` are 0.10–0.43 V
+above VDD33 at 1.06 µs and 0.02–0.31 V above it at 2.99 µs. Current from
+the driver into each pad reaches 193 nA at 1.06 µs and 40 nA at 2.99 µs.
+VDD33 continues to supply the bias load. An enable ties `mx` to VDD33
+through `XMX2`. The specification sets no recovery bound. The corrected
+fixture also measured D− `enp` at SS / −40 °C / 3.0 V. It was 0.432 V
+above VDD33 at 1.06 µs and 0.286 V above VDD33 at 2.99 µs.
+[Recovery grids](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bias-436e59d3)
+and [corrected replay](../sim/tx-off/records/20261228-133228-af538e1.md).
 
 ## SG13G2 USB 2.0 Full-Speed single-ended receivers — `usb2_fs_rx_se.spice`
 
@@ -237,36 +380,80 @@ input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
 the HV model's 3.3 V, at VDD33 = 3.3 V and at 3.0 V. Row SUP stays open on
 this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-161244-279df8d.md)
 
-The corrected TT / 25 °C / 3.3 V line-drive run passes TX-DC, TX-Z and
-TX-EDGE at this point. On both pads, VOH/VOL are 3.2922/0.0814 V under
-the nominal loads and 3.2918/0.0856 V under the table-note loads. The
-isolated high/low slopes are 35.50/34.76 Ω. All four normalized I–V
-traces stay inside the Fig. 7-4 envelope. [Nominal record](../sim/tx-line-drive/records/20261220-044840-6df87bb.md)
+The 45-point fleet grid on the first pad-referenced netlist (`e608f56d`) passes TX-DC,
+TX-Z and TX-EDGE at every point
+([Grid record](../sim/tx-line-drive/records/20261228-082116-922a212.md)).
+VOH spans 2.992–3.592 V, and VOL spans 0.077–0.091 V under the nominal
+state-dependent loads and reaches 0.0954 V under the table-note loads.
+The isolated output impedances are 32.8–40.6 Ω, every normalized I–V
+trace stays inside the Fig. 7-4 envelope, the edges (including SE0
+transitions) take 5.951–7.754 ns with zero reversal, the rise/fall ratios
+are 0.926–1.109 on D+ and 0.946–1.089 on D−, and the crossovers are
+1.316–1.823 V. Compared point by point to the preceding design, the largest
+edge-width change is −0.11445 ns in `t_p_jk` at SS / 25 °C / 3.0 V.
+The largest crossover change is +0.05288 V in `xc_jk2` at SS / 125 °C /
+3.6 V. The preceding grid had already corrected the earlier 24/45 rise/fall
+result. [Preceding paired grid](../sim/tx-line-drive/records/20261228-034913-1294caf.md)
+and [earlier fixture correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md).
 
-The original 45-point fleet grid used mixed loads. Its TX-DC and TX-Z
-coverage claims are withdrawn pending a corrected fleet grid. Re-extracting
-the retained TX-EDGE waveforms finds zero reversal and compliant edge
-durations and crossover voltages at all 45 points. On the second J→K
-transition the D+ falls take 6.88–8.01 ns and the D− rises take 6.22–7.64 ns.
-Rise/fall matching passes at 24/45 points. The limiting ratios
-are 1.26130 at SS / −40 °C / 3.0 V and 0.869437 at FS / +125 °C / 3.0 V.
-[Grid correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md)
+On `e608f56d`, the released-pad impedance criterion passed all 45 paired
+points (883 kΩ–3.10 MΩ against 300 kΩ). At a powered 3.6 V pad, the largest
+pad current was 65.9 nA into the DUT and VDD33 supplied a net 128–234 µA.
+During sequencing the signed current into each pad ranged from −1.317 µA
+to +98.2 nA. The signed net return into VDD33 ranged from −236.9 µA
+to +173.8 nA, with the positive peak before the supplies rose.
+Both pads are still forced when the bench ends. Post-stress recovery
+and the assembled clamp path keep TX-OFF open.
+[Paired TX-OFF record](../sim/tx-off/records/20261228-081949-922a212.md)
+and [earlier failing high side](../sim/tx-off/records/20261220-074211-87e9c04.md).
 
-At a released 3.6 V pad with VDD33 at 3.0 V, the minimum incremental
-impedance on each pad is **103.36 Ω**, below the 300 kΩ requirement.
-One forced pad draws 1.492 mA, of which 1.344 mA flows back into VDD33.
-With both pads held at 3.6 V during rail sequencing, peak current into
-each pad is 65.648 mA.
-The released-pad grid and the assembled protection path remain open.
-[TX-OFF record](../sim/tx-off/records/20261220-051154-43477ef.md)
+The opposing-rail grid on `e608f56d` passed impedance at 45/45 points
+and line drive at 44/45. Its SS / −40 °C / (3.0, 1.32) V J→K crossover
+was 1.277 V. Across the 90 resistor corners, the minimum impedance was
+755 kΩ and all TX-DC and TX-Z checks passed. Twelve rise/fall checks
+failed across ten points. Four SS / `res_bcs` points passed on
+`15f57f96` and regressed with the first pad rail.
+[Opposing rails, TX-OFF](../sim/tx-off/records/20261228-082543-922a212.md),
+[opposing rails, line drive](../sim/tx-line-drive/records/20261228-082316-922a212.md),
+[resistor corners, TX-OFF](../sim/tx-off/records/20261228-083018-922a212.md),
+[resistor corners, line drive](../sim/tx-line-drive/records/20261228-082738-922a212.md).
 
-The original nominal mismatch population completed 399 of 400 seeds.
-Under its frozen fixture and limits, 371 passed, 28 violated rise/fall
-matching and seed 10119 errored. Replaying its archived deck reproduced
-the simulator error. Corrected-fixture population yield is pending.
+**Revised slew control (`436e59d3`).** The two ramp-bias resistors and
+the low-side release delay now use `rppd`. Its 234/260/286 Ω/□ sections
+vary by ±10% in PDK 0.3.0. The earlier `rhigh` values were
+1020/1360/1700 Ω/□ (±25%). The longer resistors retain approximately
+the nominal bias resistance. XGPB sets the high-side turn-on ramp and
+XNB5 sets its start time. The four regressed points now pass all
+line-drive checks, with D+ maximum ratios of 1.07352–1.10629 against
+1.1111. The previously limiting FF released-impedance point gives
+883 kΩ, and the opposing-rail crossover replay gives 1.375 V.
+[Four resistor-corner replays](../sim/tx-line-drive/README.md#resistor-corner-regression)
+and [released-pad replays](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bias-436e59d3).
+
+On `436e59d3`, with the line-drive fragment's ramp-bias `.nodeset`, the
+six TX grids ran on the fleet and pass at every point: line drive at the
+45 points (TX-DC, TX-Z and TX-EDGE complete, crossovers 1.423–1.921 V,
+rise/fall 0.923–1.084), at the opposing rail extremes (44 of 45 in the
+earlier netlist; 45 of 45 now, the SS / −40 °C / (3.0, 1.32) V J→K
+crossover at 1.375 V) and at the PDK resistor corners (90 points; the
+twelve rise/fall failures of the earlier netlist are gone, 0.902–1.106);
+and TX-OFF at the same three selections (least impedance 755 kΩ, every
+sequencing reading inside the earlier bounds). The first attempt on this
+DUT stopped at TT / 125 °C / 3.0 V with no transient operating point and
+is kept as an error record. [Line-drive records](../sim/tx-line-drive/README.md#grid-records-on-the-revised-slew-bias-436e59d3),
+[TX-OFF records](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bias-436e59d3)
+and [error record](../sim/tx-line-drive/records/20261228-121349-aea9fc6.md).
+The `436e59d3` 45-point line-drive bundle resolves the mismatch bindings to
+FF / −40 °C / 3.6 V (TX-DC), SS / 125 °C / 3.0 V (TX-Z), SS / −40 °C / 3.6 V
+(TX-EDGE upper) and FF / 125 °C / 3.6 V (TX-EDGE lower)
+([`sim/tx-mismatch`](../sim/tx-mismatch/README.md)).
+
+The nominal mismatch population of the earlier fixture completed 399 of 400
+seeds with 28 rise/fall matching failures; it predates this design change
+and has not been re-run.
 [Per-seed reconciliation](../sim/tx-mismatch/records/20261220-040517-1c2a9a2-reconciliation.md)
 
-The updated [mismatch parameter check](../sim/tx-param-check/README.md)
+The earlier [mismatch parameter check](../sim/tx-param-check/README.md)
 passes the PVT-to-disabled comparison with the reference resistor substrate
 grounded. At SS / 125 °C / 3.0 V the reference measures 271.768 Ω and
 the two enabled seeds differ by 70.17 mV. The records still report the
@@ -467,18 +654,26 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
 
 ## Open items
 
-- Rise/fall matching over temperature (24 / 45 points pass): a
-  temperature-stable per-side ramp bias.
+- Bound TX-leaf terminal stress during drive, release and sequencing,
+  including the shifted-enable gate overshoot (`XMN` / `XMP` at 4.5 V) and
+  the `mx` overshoot in sequencing (3.82 V against a 3.60 V pad); the
+  pad-facing 3.6 V stresses stay failing SUP items until the assembled
+  connector clamp path is qualified (TX-OFF, SUP and IF-PAD). Recovery
+  after removing the pad stress is now recorded; a faster return of `mx`
+  to the rail is a design option, not a row.
+- A low-side bias that splits the released-pad voltage between `XNC` and
+  `XND`.
 - A pad-facing receiver input that bounds the gate stress of a pad above
   VDD33: the pad-facing `sg13_hv` gates see the pad voltage itself (see the
   receiver stress section below).
-
-- xschem sheets for the three subcircuits (the netlist is the source today).
-- A pad-facing topology that bounds the released-state stress: a cascoded
-  low side with a mid-rail gate bias, or an isolated-well high side.
+- Use the `436e59d3` binding grid for the mismatch parameter check, enabled
+  draws and 400-seed populations at the four resolved binding points; the
+  populations wait on #60. The one-point PVT-to-disabled replay at
+  SS / 125 °C / 3.0 V passes.
 - Extracted-view repetition of the affected measurements once a layout exists.
 - xschem sheets for the receiver subcircuits, and one shared copy of the
-  LV-to-HV shifter once the TX and RX slices are integrated.
+  LV-to-HV shifter once the TX and RX slices are integrated (the TX sheets
+  are drawn and checked against `usb2_fs_tx.spice` by `design/netlist.py`).
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
 - RX-SE wake-transient cost. The revised fixture, qualified on the fleet

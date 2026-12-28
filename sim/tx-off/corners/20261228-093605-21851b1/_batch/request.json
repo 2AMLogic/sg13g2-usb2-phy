@@ -1,0 +1,25 @@
+{
+  "backend": "local",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "ff_125c_3.60v",
+      "deck": "decks/ff_125c_3.60v.spice",
+      "outputs": [
+        "off_p.txt",
+        "off_m.txt",
+        "seq.txt"
+      ],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

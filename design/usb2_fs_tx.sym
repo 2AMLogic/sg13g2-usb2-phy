@@ -1,0 +1,34 @@
+v {xschem version=3.4.7 file_version=1.3
+* usb2_fs_tx -- symbol for design/usb2_fs_tx.sch (issue #4). Pin order is the
+* port order of the committed .subckt in design/usb2_fs_tx.spice.
+}
+G {}
+K {type=subcircuit
+format="@name @pinlist @symname mm_en=@mm_en rser_scale=@rser_scale ramp_scale=@ramp_scale"
+template="name=x1 mm_en=1 rser_scale=1 ramp_scale=1"
+}
+V {}
+S {}
+E {}
+L 4 -160 -90 160 -90 {}
+L 4 160 -90 160 90 {}
+L 4 160 90 -160 90 {}
+L 4 -160 90 -160 -90 {}
+B 5 157.5 -42.5 162.5 -37.5 {name=dp dir=inout}
+B 5 157.5 37.5 162.5 42.5 {name=dm dir=inout}
+B 5 -162.5 -42.5 -157.5 -37.5 {name=tx_dp dir=in}
+B 5 -162.5 -2.5 -157.5 2.5 {name=tx_dm dir=in}
+B 5 -162.5 37.5 -157.5 42.5 {name=tx_en dir=in}
+B 5 -62.5 -92.5 -57.5 -87.5 {name=vdd33 dir=inout}
+B 5 57.5 -92.5 62.5 -87.5 {name=vdd dir=inout}
+B 5 -2.5 87.5 2.5 92.5 {name=vss dir=inout}
+T {dp} 150 -35 0 0 0.15 0.15 {layer=7}
+T {dm} 150 45 0 0 0.15 0.15 {layer=7}
+T {tx_dp} -150 -35 0 0 0.15 0.15 {layer=7}
+T {tx_dm} -150 5 0 0 0.15 0.15 {layer=7}
+T {tx_en} -150 45 0 0 0.15 0.15 {layer=7}
+T {vdd33} -60 -65 0 0 0.15 0.15 {layer=7}
+T {vdd} 60 -65 0 0 0.15 0.15 {layer=7}
+T {vss} 0 80 0 0 0.15 0.15 {layer=7}
+T {@symname} 0 -30 0 1 0.25 0.25 {}
+T {@name} 0 30 0 1 0.2 0.2 {}

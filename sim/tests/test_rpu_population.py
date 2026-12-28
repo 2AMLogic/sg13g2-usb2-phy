@@ -1,8 +1,12 @@
 """Hermetic checks of the ATTACH mismatch population: per-seed calibration,
 held code, point set, same-draw check and seed verdict."""
 import csv
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
 import math
 import os
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import CORNERS, Corner, PvtPoint
+from harness.pdk import Pdk
 from harness.runner import PointResult
 from sg13g2 import campaign, rpu_population as pop
 from sg13g2.corners import register_corners
@@ -19,6 +24,8 @@ from sg13g2.deck import compose_deck, load
 from tests.test_deck import PDK
 
 SIM_DIR = Path(__file__).resolve().parents[1]
+#: The captured checks of the population bench.
+CHECKS = load(SIM_DIR / "rpu-mismatch").checks
 TEMPS, SUPPLIES = [-40, 25, 125], [3.0, 3.3, 3.6]
 NAMED = (125.0, 3.0)
 
@@ -40,13 +47,15 @@ class CalibrationTests(unittest.TestCase):
 
     def test_each_seed_keeps_its_own_code(self):
         cal = pop.calibrations([cal_result(1, cal_code=25.0, cal_i_sel=2.2e-3, cal_min_step_a=2e-5),
-                                cal_result(2, cal_code=26.0, cal_i_sel=2.21e-3, cal_min_step_a=2e-5)])
+                                cal_result(2, cal_code=26.0, cal_i_sel=2.21e-3, cal_min_step_a=2e-5)],
+                               load(SIM_DIR / "rpu-cal").checks)
         self.assertEqual((cal[1]["code"], cal[2]["code"]), (25, 26))
         self.assertTrue(cal[1]["ok"] and cal[2]["ok"])
 
     def test_failed_and_non_monotonic_seeds_are_kept_not_raised(self):
         cal = pop.calibrations([cal_result(1, "failed"),
-                                cal_result(2, cal_code=7.0, cal_i_sel=2.2e-3, cal_min_step_a=-1e-7)])
+                                cal_result(2, cal_code=7.0, cal_i_sel=2.2e-3, cal_min_step_a=-1e-7)],
+                               load(SIM_DIR / "rpu-cal").checks)
         self.assertEqual((cal[1]["code"], cal[1]["ok"]), (pop.NO_CODE, False))
         self.assertEqual((cal[2]["code"], cal[2]["ok"]), (7, False))
 
@@ -82,7 +91,7 @@ class VerdictTests(unittest.TestCase):
         if change:
             change(results)
         pop.annotate(results, self.meta, self.cal)
-        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=control)
+        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=control)
 
     def of(self, results, seed, temp=25.0, vdd=3.3):
         return next(r for r in results if self.meta[r.point.corner_id][:2] == (seed, True)
@@ -100,11 +109,19 @@ class VerdictTests(unittest.TestCase):
 
     def test_missing_and_refused_points_fail_and_stay_counted(self):
         def change(results):
-            self.of(results, 1).status = "failed"
+            self.of(results, 1, -40.0).status = "failed"
             results.remove(self.of(results, 2, 125.0, 3.6))
         rows = self.run_rows(change)
         self.assertEqual(len(rows), 2)
         self.assertEqual([(r["pass"], r["points_failed"]) for r in rows], [(False, 1), (False, 1)])
+
+    def test_missing_same_draw_anchor_fails_each_annotated_point_of_its_seed(self):
+        def lose_anchor(results):
+            self.of(results, 1).status = "failed"
+        rows = self.run_rows(lose_anchor)
+        self.assertEqual([(r["pass"], r["points_failed"], r["points_refused"]) for r in rows],
+                         [(False, 15, 1), (True, 0, 0)])
+        self.assertIn("same-draw", rows[0]["reason"])
 
     def test_failed_and_non_monotonic_calibration_fail(self):
         self.cal[1] = {"code": pop.NO_CODE, "i_sel": math.nan, "min_step": math.nan, "ok": False}
@@ -119,20 +136,73 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual([r["pass"] for r in rows], [False, True])
         self.assertIn("same-draw", rows[0]["reason"])
 
+    def test_the_same_draw_limit_is_the_captured_draw_delta_rel_check(self):
+        self.assertEqual(pop.draw_tolerance(CHECKS), 1e-4)
+        results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0, i_anchor_a=2.2066e-3)
+                   for p in self.points]
+        pop.annotate(results, self.meta, self.cal)
+        loosened = {**CHECKS, "draw_delta_rel": {"max": 1e-2}}
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=loosened)
+        self.assertEqual([r["pass"] for r in rows], [True, True])
+
+    def test_population_grades_annotated_metrics_except_in_the_fixed_code_control(self):
+        self.cal[1]["min_step"] = 4e-5
+        checks = {**CHECKS, "cal_min_step_a": {"min": 3e-5}}
+        results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0, i_anchor_a=2.2e-3)
+                   for p in self.points]
+        pop.annotate(results, self.meta, self.cal)
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=checks)
+        self.assertEqual([(r["pass"], r["points_failed"]) for r in rows], [(True, 0), (False, 15)])
+        self.assertIn("cal_min_step_a", rows[1]["reason"])
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=checks, control=True)
+        self.assertTrue(all(r["pass"] for r in rows))
+
+    def test_seed_and_die_use_the_captured_envelope_bound(self):
+        results = [result(p, env_margin_min=-0.01, t_attach_us=0.5, code_reached=25.0) for p in self.points]
+        checks = {**pop.point_checks(CHECKS, control=True), "env_margin_min": {"min": -0.02}}
+        for margin, passed in ((-0.01, True), (-0.03, False), (math.nan, False)):
+            for r in results:
+                r.measurements["env_margin_min"] = margin
+            with self.subTest(margin=margin):
+                dies = campaign.die_verdicts(results, checks)
+                self.assertEqual({d["pass"] for d in dies}, {passed})
+                rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2],
+                                         checks={**CHECKS, **checks}, control=True)
+                self.assertEqual([(r["pass"], r["points_failed"]) for r in rows],
+                                 [(passed, 0 if passed else 15)] * 2)
+
     def test_fixed_code_control_fails_on_the_envelope_alone(self):
         self.cal = {s: {"code": 16, "i_sel": math.nan, "min_step": math.nan, "ok": False} for s in (1, 2)}
         results = [result(p, env_margin_min=-0.1, t_attach_us=0.5, code_reached=16.0) for p in self.points]
-        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True)
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
         self.assertEqual([r["reason"] for r in rows], ["outside the envelope"] * 2)
+
+    def test_the_control_grades_the_electrical_checks_it_is_given(self):
+        applicable = pop.point_checks(CHECKS, control=True)
+        self.assertEqual(set(campaign.graded_names(applicable)), {"env_margin_min", "t_attach_us"})
+        self.cal = {s: {"code": 25, "i_sel": math.nan, "min_step": math.nan, "ok": False} for s in (1, 2)}
+        results = [result(p, env_margin_min=0.02, t_attach_us=3.0, code_reached=25.0) for p in self.points]
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
+        self.assertEqual([r["reason"] for r in rows], ["attach limit"] * 2)
+        self.assertEqual([r["points_failed"] for r in rows], [15, 15])
+        loosened = {**CHECKS, "t_attach_us": {"max": 5.0}}
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=loosened, control=True)
+        self.assertEqual([r["pass"] for r in rows], [True, True], "the attach time is graded at the given limit")
+        for r in results:
+            del r.measurements["t_attach_us"]
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
+        self.assertEqual([(r["pass"], r["points_failed"]) for r in rows], [(False, 15)] * 2)
 
 
 class FlowTests(unittest.TestCase):
     """The calibration's code is what the graded run holds, per seed."""
 
-    def run_flow(self, population, lost=(12,)):
+    def run_flow(self, population, lost=(12,), after_cal=None):
         calls = []
 
         def execute(experiment, **kwargs):
+            captured = load(campaign.SIM_DIR / experiment) if isinstance(experiment, str) else experiment
+            experiment = captured.experiment
             calls.append((experiment, kwargs))
             if experiment == "rpu-cal":
                 results = []
@@ -142,13 +212,18 @@ class FlowTests(unittest.TestCase):
                     results.append(result(point, "ok" if ok else "failed",
                                           **({"cal_code": float(seed), "cal_i_sel": 2.2e-3,
                                               "cal_min_step_a": 2e-5} if ok else {})))
-                return 0, None, results
+                kwargs["annotate"](captured, results)
+                if after_cal:
+                    after_cal()
+                return int(any(campaign.evaluate(captured.checks, r.measurements) for r in results)), None, results
             results = [result(p, env_margin_min=0.02, t_attach_us=0.5, i_anchor_a=2.2e-3,
                               code_reached=float(kwargs["point_params"][p.corner_id]["rpu_code"]))
                        for p in kwargs["points"]]
-            kwargs["annotate"](results)
-            calls.append(("seed_ok", {kwargs["seeds"][r.point.corner_id]: r.measurements["seed_ok"]
-                                      for r in results}))
+            kwargs["annotate"](captured, results)
+            for name in ("cal_ok", "seed_ok"):
+                calls.append((name, {kwargs["seeds"][r.point.corner_id]: r.measurements[name] for r in results}))
+            if kwargs.get("result_notes"):
+                calls.append(("notes", kwargs["result_notes"](captured, results)))
             with TemporaryDirectory() as tmp:
                 kwargs["bundle_hook"](Path(tmp), results)
                 with (Path(tmp) / "seeds.csv").open(newline="") as handle:
@@ -201,6 +276,42 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(sorted(cal["seeds"].values()), [11, 12, 13])
         self.assertEqual({(p.temp_c, p.vdd) for p in cal["points"]}, {(25.0, 3.3)})
         self.assertEqual(calls["seed_ok"], {11: 1.0, 12: 0.0, 13: 1.0})
+        self.assertTrue(any("Same-draw check" in line and "(limit 0.0001)" in line for line in calls["notes"]), calls["notes"])
+
+    def test_failed_captured_calibration_fails_its_seed(self):
+        population = {"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 1, "first_seed": 11}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for experiment in ("rpu-cal", "rpu-mismatch"):
+                shutil.copytree(SIM_DIR / experiment / "testbench", root / experiment / "testbench")
+            path = root / "rpu-cal/testbench/tb.json"
+            original = path.read_text()
+            manifest = json.loads(original)
+            manifest["checks"]["cal_min_step_a"]["min"] = 3e-5
+            path.write_text(json.dumps(manifest))
+            with mock.patch.object(campaign, "SIM_DIR", root):
+                rc, calls = self.run_flow(population, lost=(), after_cal=lambda: path.write_text(original))
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls["cal_ok"], {11: 0.0})
+        self.assertEqual(calls["seed_ok"], {11: 0.0})
+        row, = calls["seeds.csv"]
+        self.assertEqual((row["seed"], row["pass"], row["code"], row["monotonic"]), ("11", "False", "11", "True"))
+
+    def test_variation_note_uses_the_graded_runs_threshold(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for experiment in ("rpu-cal", "rpu-mismatch"):
+                shutil.copytree(SIM_DIR / experiment / "testbench", root / experiment / "testbench")
+            path = root / "rpu-mismatch/testbench/tb.json"
+            manifest = json.loads(path.read_text())
+            manifest["checks"]["draw_delta_rel"]["max"] = 0.02
+            with mock.patch.object(campaign, "SIM_DIR", root):
+                _, calls = self.run_flow({"label": "vary", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
+                                          "count": 2, "first_seed": 11, "require_variation": True},
+                                         lost=(), after_cal=lambda: path.write_text(json.dumps(manifest)))
+        notes = calls["rpu-mismatch"]["notes"] + calls["notes"]
+        self.assertTrue(any("more than 0.02 relative" in note for note in notes), notes)
+        self.assertTrue(any("limit 0.02" in note for note in notes), notes)
 
     def test_a_population_with_no_calibration_is_still_graded(self):
         rc, calls = self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
@@ -213,6 +324,104 @@ class FlowTests(unittest.TestCase):
         with self.assertRaises(campaign.CampaignError):
             self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 1,
                            "first_seed": 11, "temps_c": [25]})
+
+
+class RecordedPopulationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for experiment in ("rpu-cal", "rpu-mismatch"):
+            shutil.copytree(SIM_DIR / experiment / "testbench", self.root / experiment / "testbench")
+
+    def set_checks(self, experiment, **changes):
+        path = self.root / experiment / "testbench/tb.json"
+        manifest = json.loads(path.read_text())
+        manifest["checks"].update(changes)
+        path.write_text(json.dumps(manifest))
+
+    def run_population(self, *, fixed_code=None, vary=False, step=2e-5, margin=0.02, attach_us=0.5):
+        # Two identical draws, each with a calibration and all 15 graded points.
+        population = {"label": "test", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
+                      "count": 2, "first_seed": 1, "require_variation": vary}
+        cal = dict.fromkeys(load(self.root / "rpu-cal").measure, 0.0)
+        cal.update(cal_code=16.0, cal_min_step_a=step, cal_monotonic=float(step > 0), cal_i_sel=0.0022)
+        measured = {name: 0.0 for name in load(self.root / "rpu-mismatch").measure if name not in pop.DERIVED}
+        measured.update(code_reached=16.0, i_anchor_a=0.0022, env_margin_min=margin, t_attach_us=attach_us)
+        pdk = Pdk("sg13g2", self.root, "ihp-sg13g2", "test", "models.lib")
+
+        def submit(request, backend, outdir, *args, **kwargs):
+            units = [{"id": deck["id"], "status": "pass"} for deck in json.loads(request.read_text())["decks"]]
+            for unit in units:
+                (outdir / unit["id"]).mkdir(parents=True)
+            return {"units": units}
+
+        with mock.patch.object(campaign, "SIM_DIR", self.root), \
+                mock.patch.dict(campaign.EXTRACTORS, {"rpu-mismatch": lambda _: measured.copy(),
+                                                      "rpu-cal": lambda _: cal.copy()}), \
+                mock.patch.object(campaign, "find_sg13g2_pdk", return_value=pdk), \
+                mock.patch.object(pop.sg_corners, "section_sheets", return_value={"rppd": 260., "rhigh": 1360.}), \
+                mock.patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                mock.patch.object(campaign, "run_klt", submit), mock.patch.object(campaign, "MAX_INLINE_POINTS", 1), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            return pop.run_population(population, backend="local", fixed_code=fixed_code, allow_toolchain_drift=True)
+
+    def evidence(self):
+        experiment = self.root / "rpu-mismatch"
+        record, = (experiment / "records").glob("*.md")
+        bundle = experiment / "corners" / record.stem
+        with (bundle / "seeds.csv").open() as handle:
+            seeds = list(csv.DictReader(handle))
+        with (bundle / "metrics.csv").open() as handle:
+            points = list(csv.DictReader(handle))
+        self.assertEqual((len(seeds), len(points)), (2, 2 * len(pop.REQUIRED_POINTS)))
+        return record.read_text(), seeds, points
+
+    def test_fixed_code_csv_agrees_with_the_seed_and_record(self):
+        self.set_checks("rpu-mismatch", draw_delta_rel={"description": "calibrated runs only"}, seed_ok={"min": 0.5})
+        self.assertEqual(self.run_population(fixed_code=16), 0)
+        record, seeds, rows = self.evidence()
+        self.assertIn("**Status**: pass", record)
+        self.assertEqual({s["pass"] for s in seeds}, {"True"})
+        self.assertEqual({(r["verdict"], r["seed_ok"], r["cal_ok"], r["draw_delta_rel"]) for r in rows},
+                         {("pass", "1.0", "", "")})
+
+    def test_population_rejects_a_seed_check_that_cannot_carry_its_verdict(self):
+        for spec in ({"description": "report only"}, {"min": 0}, {"min": 2}, {"max": 0}):
+            with self.subTest(spec=spec):
+                self.set_checks("rpu-mismatch", seed_ok=spec)
+                with self.assertRaisesRegex(campaign.CampaignError, "seed_ok"):
+                    self.run_population(vary=True)
+                self.assertFalse((self.root / "rpu-mismatch/corners").exists())
+
+    def test_fixed_code_requires_electrical_bounds(self):
+        self.set_checks("rpu-mismatch", env_margin_min={"description": "report only"},
+                        t_attach_us={"description": "report only"})
+        with self.assertRaisesRegex(campaign.CampaignError, "env_margin_min|t_attach_us"):
+            self.run_population(fixed_code=16, margin=-0.4, attach_us=10.0)
+        self.assertFalse((self.root / "rpu-mismatch/corners").exists())
+
+    def test_calibrated_population_requires_a_same_draw_ceiling(self):
+        self.set_checks("rpu-mismatch", draw_delta_rel={"description": "report only"})
+        with self.assertRaisesRegex(campaign.CampaignError, "draw_delta_rel"):
+            self.run_population()
+        self.assertFalse((self.root / "rpu-mismatch/corners").exists())
+
+    def test_zero_step_fails_every_point_even_when_the_captured_minimum_is_zero(self):
+        self.set_checks("rpu-cal", cal_min_step_a={"min": 0.0})
+        self.assertEqual(self.run_population(step=0.0), 1)
+        record, seeds, rows = self.evidence()
+        self.assertIn("**Status**: fail", record)
+        self.assertEqual({(s["pass"], s["monotonic"]) for s in seeds}, {("False", "False")})
+        self.assertEqual({(r["verdict"], r["cal_ok"], r["seed_ok"]) for r in rows}, {("fail", "0.0", "0.0")})
+
+    def test_identical_draws_fail_every_point_when_variation_is_required(self):
+        self.assertEqual(self.run_population(vary=True), 1)
+        record, seeds, rows = self.evidence()
+        self.assertIn("**Status**: fail", record)
+        self.assertEqual({s["pass"] for s in seeds}, {"False"})
+        self.assertTrue(all("no measurable variation" in s["reason"] for s in seeds))
+        self.assertEqual({(r["verdict"], r["seed_ok"]) for r in rows}, {("fail", "0.0")})
 
 
 class GradingGuardTests(unittest.TestCase):
@@ -241,7 +450,7 @@ class GradingGuardTests(unittest.TestCase):
     def check_rows(self, currents, margin=0.02, code=25):
         results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0,
                           i_anchor_a=currents[self.meta[p.corner_id][0]]) for p in self.points]
-        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True,
+        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True,
                                  reference=(margin, code), require_variation=True)
 
     def test_parameter_check_compares_grid_and_requires_variation(self):
