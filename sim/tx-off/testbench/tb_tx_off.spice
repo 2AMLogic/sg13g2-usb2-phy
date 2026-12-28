@@ -2,8 +2,11 @@
 *
 * Both pads are released (tx_en = 0) with the terminations removed. VFP / VFM
 * force each pad across the bus range 0 to 3.6 V (dc sweeps) and hold it at
-* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). Data pins
-* are (1,1) during the D+ sweep, (0,0) during the D- sweep and (1,1) during sequencing.
+* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). From 1.0 us
+* the pad stress is removed: each forced pad ramps back to VDD33 by 1.05 us and
+* the transient runs on to 3.0 us so the released driver is seen to recover.
+* Data pins are (1,1) during the D+ sweep, (0,0) during the D- sweep and (1,1)
+* during sequencing and recovery.
 * vdd_lv, the 1.2 V rail of the data and enable inputs, is the mandated pair
 * for the swept VDD33 unless the manifest's vdd_lv_ovr names an opposing
 * rail extreme (an opposing-rail run sets it per VDD33 through --lv-rails).
@@ -14,8 +17,8 @@ V33   vdd33 0 DC {vdd_val} PWL(0 0 100n 0 900n {vdd_val} 1u {vdd_val})
 VDDLV vdd   0 DC {vdd_lv} PWL(0 0 100n 0 900n {vdd_lv} 1u {vdd_lv})
 XDUT  padp padm tx_dp tx_dm tx_en vdd33 vdd 0 usb2_fs_tx
 + mm_en={mm_en} rser_scale={rser_scale} ramp_scale={ramp_scale}
-VFP   padp 0 DC 0 PWL(0 {pad_max} 1u {pad_max})
-VFM   padm 0 DC 0 PWL(0 {pad_max} 1u {pad_max})
+VFP   padp 0 DC 0 PWL(0 {pad_max} 1u {pad_max} 1.05u {vdd_val} 3u {vdd_val})
+VFM   padm 0 DC 0 PWL(0 {pad_max} 1u {pad_max} 1.05u {vdd_val} 3u {vdd_val})
 Edp tx_dp_d 0 vdd 0 1
 Edm tx_dm_d 0 vdd 0 1
 Een tx_en_d 0 vdd 0 0
