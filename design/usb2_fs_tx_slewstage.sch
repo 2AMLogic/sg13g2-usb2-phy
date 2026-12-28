@@ -224,7 +224,7 @@ C {lab_pin.sym} 740 1680 0 0 {name=l147 lab=vdd33}
 C {lab_pin.sym} 700 1710 0 0 {name=l148 lab=nen}
 C {lab_pin.sym} 740 1740 0 0 {name=l149 lab=enc}
 C {lab_pin.sym} 740 1710 0 0 {name=l150 lab=vdd33}
-C {sg13g2_pr/sg13_hv_nmos.sym} 1080 1710 0 0 {name=CBN model=sg13_hv_nmos w=8u l=0.45u ng=4 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/sg13_hv_nmos.sym} 1080 1710 0 0 {name=CBN model=sg13_hv_nmos w=48u l=0.45u ng=24 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 1100 1680 0 0 {name=l151 lab=enc}
 C {lab_pin.sym} 1060 1710 0 0 {name=l152 lab=nen}
 C {lab_pin.sym} 1100 1740 0 0 {name=l153 lab=vss}
