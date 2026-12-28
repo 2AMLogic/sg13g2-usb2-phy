@@ -144,13 +144,14 @@ class SensitivityTests(unittest.TestCase):
         self.assertNotIn("tpd_fall_ns", metrics)
         self.assertEqual(metrics["tpd_unanswered"], 2.0)  # both rising steps
 
-    def collect(self, tmp: Path, *, mutate=None, **kwargs) -> tuple:
+    def collect(self, tmp: Path, *, mutate=None, checks=None, **kwargs) -> tuple:
         """``campaign.collect`` on one synthetic unit, with its analysis.
 
         ``mutate`` edits the unit's files before collection.
         """
         register_corners()
         tb = campaign.load(campaign.SIM_DIR / "rx-diff")
+        tb.checks.update(checks or {})
         point = PvtPoint(CORNERS["tt"], 25.0, 3.3)
         outdir = tmp / "units"
         outdir.mkdir()
@@ -161,6 +162,13 @@ class SensitivityTests(unittest.TestCase):
             mutate(unit_dir)
         result, = campaign.collect(tb, [point], [{"id": point.corner_id, "status": "pass"}], outdir, None)
         return tb, result, analyze_results(tb, [point], [result])
+
+    def test_an_unanswered_delay_is_required_only_when_graded(self):
+        for spec, status in (({"description": "when answered"}, "ok"), ({"max": 50.0}, "failed")):
+            with self.subTest(spec=spec), TemporaryDirectory() as tmp:
+                _, result, _ = self.collect(Path(tmp), offset_mv=220.0, checks={"tpd_rise_ns": spec})
+                self.assertEqual(result.status, status, result.message)
+                self.assertEqual("tpd_rise_ns" in result.missing, status == "failed")
 
     def test_unanswered_delay_steps_are_graded_not_left_incomplete(self):
         # The fleet's negative control (20261224-174235-1e53a21): the offset

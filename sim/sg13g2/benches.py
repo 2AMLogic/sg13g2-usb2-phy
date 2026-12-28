@@ -14,6 +14,7 @@ single-ended receivers (``design/usb2_fs_rx_se.spice``).
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -506,9 +507,11 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
 }
 
 
-def evaluate(checks: dict[str, dict], metrics: dict[str, float]) -> list[dict]:
+def evaluate(checks: dict[str, dict], metrics: dict[str, float], *, optional_metrics: tuple[str, ...] = ()) -> list[dict]:
     """Limit failures of one unit's metrics against a bench's captured
-    ``checks``: a graded metric the unit lacks is a failure, never skipped.
+    ``checks``. A missing graded metric fails unless the run explicitly
+    omits it (such as a calibration measurement on a fixed-code control).
+    Every present value is checked.
 
     A check carrying only a ``description`` names no limit and is not graded,
     as in :func:`harness.report.evaluate_checks`.
@@ -519,9 +522,13 @@ def evaluate(checks: dict[str, dict], metrics: dict[str, float]) -> list[dict]:
         if not limits:
             continue
         if name not in metrics:
-            failures.append({"measurement": name, "kind": "missing", "limit": limits, "value": None})
+            if name not in optional_metrics:
+                failures.append({"measurement": name, "kind": "missing", "limit": limits, "value": None})
             continue
         value = metrics[name]
+        if not math.isfinite(value):
+            failures.append({"measurement": name, "kind": "nonfinite", "limit": limits, "value": value})
+            continue
         for kind in LIMIT_KEYS:
             if kind in limits and (
                 (kind == "min" and value < limits[kind]) or (kind == "max" and value > limits[kind])

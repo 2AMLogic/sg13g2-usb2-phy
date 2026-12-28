@@ -321,7 +321,8 @@ class CampaignTests(unittest.TestCase):
             with (bundle / "metrics.csv").open(newline="") as handle:
                 reader = csv.DictReader(handle)
                 self.assertEqual(reader.fieldnames, [
-                    "corner_id", "status", "verdict", *campaign.LINE_DRIVE_GRADED_COLUMNS,
+                    "corner_id", "status", "verdict",
+                    *(name for name in campaign.LINE_DRIVE_GRADED_COLUMNS if name in frozen["checks"]),
                     *(name for name in frozen["measure"] if name not in frozen["checks"])])
                 row, = reader
             self.assertEqual((row["corner_id"], row["status"], row["verdict"]), (cid, "ok", "pass"))
@@ -418,6 +419,20 @@ class CampaignTests(unittest.TestCase):
                     self.assertEqual(path.read_bytes(), (bundle / "metrics.csv").read_bytes())
                 self.assertEqual([bool(evaluate(tb.checks, r.measurements)) for r in results],
                                  [row["verdict"] == "fail" for row in rows])
+
+    def test_tx_csv_orders_only_declared_and_graded_columns_first(self):
+        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        del tb.checks["z_hi_p"]  # still measured
+        del tb.checks["z_hi_m"], tb.measure["z_hi_m"]
+        tb.checks["vol_m"] = {"description": "report only"}
+        tb.checks["i33_drive_ma"] = {"max": 100.0}  # newly graded
+        graded = [name for name in campaign.LINE_DRIVE_GRADED_COLUMNS
+                  if name not in ("z_hi_p", "z_hi_m", "vol_m")] + ["i33_drive_ma"]
+        expected = ["corner_id", "status", "verdict", *graded,
+                    *(name for name in tb.measure if name not in graded)]
+        with TemporaryDirectory() as tmp:
+            with campaign.export_metrics(Path(tmp), tb, []).open(newline="") as handle:
+                self.assertEqual(next(csv.reader(handle)), expected)
 
     def test_retained_tx_headers_keep_the_graded_column_order(self):
         for relative in RETAINED_TX_GRIDS:
@@ -643,6 +658,34 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
         self.assertEqual(campaign.negative_control("rx-mismatch"), {"vos_mv": "0.0"})
 
+    def test_rx_binding_allows_an_unanswered_report_only_delay(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "rx-diff" / "testbench"
+            shutil.copytree(campaign.SIM_DIR / "rx-diff/testbench", bench)
+            path = bench / "tb.json"
+            manifest = json.loads(path.read_text())
+            for label, spec in (("report_only", {"description": "delay when answered"}), ("graded", {"max": 50.0})):
+                bundle = root / label
+                with self.subTest(spec=spec), patch.object(campaign, "SIM_DIR", root):
+                    manifest["checks"]["tpd_rise_ns"] = spec
+                    path.write_text(json.dumps(manifest))
+                    tb = load(bench)
+                    freeze(tb, bundle / "_batch/frozen")
+                    shutil.copyfile(dut_path(tb), bundle / dut_path(tb).name)
+                    points = campaign.build_points(tb, None, None, None)
+                    metrics = {name: 0.0 for name in tb.checks if name != "tpd_rise_ns"}
+                    results = [PointResult(p, "ok", dict(metrics, tpd_unanswered=1.0)) for p in points]
+                    results[7].measurements["trip_hi_mv_max"] = 210.0
+                    campaign.export_metrics(bundle, tb, results)
+                    population = [{"binding": "RX-DIFF"}]
+                    if "max" in spec:
+                        with self.assertRaisesRegex(campaign.CampaignError, "tpd_rise_ns"):
+                            campaign.resolve_bindings(population, bundle, "rx-diff")
+                    else:
+                        campaign.resolve_bindings(population, bundle, "rx-diff")
+                        self.assertIn(points[7].corner_id, population[0]["source"])
+
     def test_rx_binding_selects_the_worst_trip_point(self):
         tb = load(campaign.SIM_DIR / "rx-diff")
         points = campaign.build_points(tb, None, None, None)
@@ -700,8 +743,9 @@ class PullUpCampaignTests(unittest.TestCase):
                     for p in points]
 
         def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, **kwargs):
+            tb = load(campaign.SIM_DIR / experiment) if isinstance(experiment, str) else experiment
+            experiment = tb.experiment
             results = rows(experiment, points)
-            tb = load(campaign.SIM_DIR / experiment)
             calls.append({"experiment": experiment, "points": list(points), "params": point_params, "lv_rail": lv_rail,
                           "verdict": result_notes(tb, results) if result_notes else [], **kwargs})
             failed = any(campaign.evaluate(tb.checks, row.measurements) for row in results)
@@ -740,6 +784,39 @@ class PullUpCampaignTests(unittest.TestCase):
         self.assertEqual(next(line for line in grid["verdict"] if line.startswith("tt:")),
                          "tt: pass, 9 points, worst envelope margin 2.000 % of the nominal current at tt_-40c_3.00v")
         self.assertIn("ATTACH: 15 of 15 dies pass every one of their points", out.getvalue())
+
+    def test_attach_summaries_follow_each_grids_frozen_checks(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for experiment in ("rpu-cal", "rpu-attach"):
+                shutil.copytree(campaign.SIM_DIR / experiment / "testbench", root / experiment / "testbench")
+            path = root / "rpu-attach/testbench/tb.json"
+            manifest = json.loads(path.read_text())
+
+            def collect(tb, points, *_):
+                # Tighten the next grid during calibration, then relax the live
+                # manifest during the paired run. Its opposing run sees the edit.
+                if tb.experiment == "rpu-cal":
+                    manifest["checks"]["t_attach_us"]["max"] = 0.01
+                    metrics = {"cal_code": 16.0, "cal_min_step_a": 2e-5}
+                else:
+                    manifest["checks"]["t_attach_us"]["max"] = 2.5
+                    metrics = {"env_margin_min": 0.02, "t_attach_us": 0.1}
+                path.write_text(json.dumps(manifest))
+                return [PointResult(p, "ok", dict(metrics)) for p in points]
+
+            with patch.object(campaign, "SIM_DIR", root), \
+                    patch.object(campaign, "find_sg13g2_pdk", return_value=SharedFixtureTests.PDK), \
+                    patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
+                    patch.object(campaign, "run_klt", return_value={}), patch.object(campaign, "collect", collect), \
+                    redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as errors:
+                rc = campaign.attach(backend="local", corner_names=["tt"], temps=[25], supplies=[3.0],
+                                     no_write=True, allow_toolchain_drift=True)
+            self.assertEqual(rc, 1)
+            self.assertIn("t_attach_us max limit=0.01", errors.getvalue())
+            self.assertIn("FAIL die tt (paired rails)", out.getvalue())
+            self.assertIn("pass die tt (VDD33 3 V, VDD 1.32 V)", out.getvalue())
+            self.assertIn("ATTACH: 0 of 1 dies pass", out.getvalue())
 
     def test_a_disposable_calibration_leaves_no_record_to_cite(self):
         # --no-write is the documented way to probe one die on a host: the
@@ -813,20 +890,22 @@ class PullUpCampaignTests(unittest.TestCase):
                     self.assertRaisesRegex(campaign.CampaignError, "no code for: tt_res_bcs"):
                 campaign.attach_codes(dies, backend="batch", no_write=True, fixed_code=None, codes_from="cal-record",
                                       allow_toolchain_drift=False)
+
     def test_a_calibration_that_does_not_pass_stops_the_campaign(self):
         calls = []
         real_codes = self.code_of
 
-        def non_monotonic(experiment, *, points, **kwargs):
+        def non_monotonic(experiment, *, points, no_write, **kwargs):
             calls.append(experiment)
             rows = [PointResult(p, "ok", {"cal_code": float(real_codes(p.corner.name)), "cal_min_step_a": -1e-6})
                     for p in points]
-            return 1, {"record_id": "cal", "status": "fail"}, rows
+            return 1, None if no_write else {"record_id": "cal", "status": "fail"}, rows
 
         with patch.object(campaign, "execute", non_monotonic):
-            with self.assertRaisesRegex(campaign.CampaignError, "calibration record cal is fail"):
-                campaign.attach(backend="batch", no_write=True)
-        self.assertEqual(calls, ["rpu-cal"], "nothing is graded on a failed calibration")
+            for no_write, message in ((True, "failed its calibration checks"), (False, "calibration record cal is fail")):
+                with self.subTest(no_write=no_write), self.assertRaisesRegex(campaign.CampaignError, message):
+                    campaign.attach(backend="batch", no_write=no_write)
+        self.assertEqual(calls, ["rpu-cal", "rpu-cal"], "nothing is graded on a failed calibration")
 
     def test_lv_rail_override_reaches_the_pull_up_decks_beside_the_code(self):
         tb = load(campaign.SIM_DIR / "rpu-attach")

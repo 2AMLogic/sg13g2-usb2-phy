@@ -11,7 +11,7 @@ calibration step and the hermetic tests.
 - For fixed trim, one code is selected once per die under the declared
   calibration condition (:func:`select_code`) and then held through every
   supply, temperature and D+ voltage point; a die passes only if every one
-  of its points passes (:func:`die_verdict`). A die whose best code differs
+  of its points passes (:func:`sg13g2.campaign.die_verdicts`). A die whose best code differs
   per temperature but has no single passing code fails.
 - The ``rpu-attach`` and ``rpu-cal`` SPICE fixtures drive the trim pins with a
   piecewise-linear table per bit. The extractor reads the trim switches'
@@ -176,14 +176,3 @@ def select_code(currents, target_a: float = CAL_VDD33_V / R_NOMINAL_OHMS) -> Cal
         raise MeasurementError("calibration sweep has a nonfinite current")
     code = min(range(CODE_MAX + 1), key=lambda k: (abs(currents[k] - target_a), k))
     return Calibration(code, currents[code], min_code_step(currents), min(currents), max(currents))
-
-
-def die_verdict(margins) -> bool:
-    """A die passes only if every one of its operating points passes.
-
-    ``margins`` are the per-point envelope margins of one die with its held
-    code; an empty list is not a verdict and is refused.
-    """
-    if not margins:
-        raise MeasurementError("a die needs at least one operating point")
-    return all(math.isfinite(value) and value >= 0.0 for value in margins)

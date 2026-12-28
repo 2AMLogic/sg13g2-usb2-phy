@@ -118,12 +118,13 @@ class CalibrationTests(unittest.TestCase):
 
 
 class DieGateTests(unittest.TestCase):
-    def test_a_die_passes_only_when_every_point_passes(self):
-        self.assertTrue(rpu.die_verdict([0.04, 0.01, 0.03]))
-        self.assertFalse(rpu.die_verdict([0.04, -0.001, 0.03]))
-        self.assertFalse(rpu.die_verdict([0.04, float("nan")]))
-        with self.assertRaises(MeasurementError):
-            rpu.die_verdict([])
+    def test_die_requires_a_finite_margin_even_when_it_is_report_only(self):
+        register_corners()
+        point = PvtPoint(CORNERS["tt"], 25.0, RAIL)
+        for margin in ({}, {"env_margin_min": float("nan")}):
+            with self.subTest(margin=margin):
+                row = PointResult(point, "ok", {**margin, "t_attach_us": 0.1})
+                self.assertFalse(campaign.die_verdicts([row], {"t_attach_us": {"max": 2.5}})[0]["pass"])
 
     @staticmethod
     def graded_die(shift_by_temp_c: dict[float, float]):
