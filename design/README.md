@@ -117,8 +117,10 @@ python3 design/netlist.py --check
 This netlists `usb2_fs_tx.sch` through `klt netlist` (headless, bounded,
 xschem's ERC on, the PDK resolved through `sim/pdk.json`) and compares every
 `.subckt` with the committed file: the same ports, parameters and instances
-(name, nets, model, instance parameters), ignoring comments, `+`
-continuations and instance order. One xschem limit is handled explicitly:
+(name, nets, model or value, instance parameters), ignoring comments, `+`
+continuations and instance order. Every device card counts, not only `X`
+cards, and a repeated instance name or a card outside any subcircuit fails
+the check. One xschem limit is handled explicitly:
 `top_is_subckt` writes the top sheet's `.subckt` without parameters, so the
 `usb2_fs_tx` parameters are read from its symbol's `template`, the values an
 instantiation receives. `--export FILE` writes the xschem netlist for a

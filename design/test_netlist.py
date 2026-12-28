@@ -115,6 +115,23 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(nl.CheckError):
             nl.parse_netlist(".subckt s a\n.param x=1\n.ends\n")
 
+    def test_an_added_non_x_device_card_is_reported(self):
+        committed = nl.parse_netlist(COMMITTED)
+        for card in ("Rjunk net1 net2 1k m=1", "c1 b vss 1p", "V1 a 0 DC 1", "Dx a vss dmod", "M1 a b vss vss nch"):
+            netlisted = nl.parse_netlist(NETLISTED.replace("XHN2 a in", f"{card}\nXHN2 a in"))
+            self.assertEqual(nl.compare(committed, netlisted, TOP_PARAMS), [
+                f"usb2_fs_lvlshev: {card.split()[0]} is netlisted from the sheet but not in the committed netlist"])
+
+    def test_parse_rejects_a_repeated_instance_name(self):
+        with self.assertRaises(nl.CheckError):
+            nl.parse_netlist(".subckt s a b\nX1 a b m\nx1 a a m\n.ends\n")
+
+    def test_parse_rejects_cards_outside_a_subcircuit(self):
+        for card in ("Rjunk a b 1k", ".GLOBAL vdd", ".include x.spice"):
+            with self.assertRaises(nl.CheckError):
+                nl.parse_netlist(f".subckt s a\n.ends\n{card}\n")
+        self.assertEqual(list(nl.parse_netlist(".subckt s a\n.ends\n.end\n")), ["s"])
+
 
 class CompareTests(unittest.TestCase):
     def test_matches_despite_comments_order_and_continuations(self):
@@ -209,6 +226,13 @@ class SymbolTests(unittest.TestCase):
         (self.dir / "tb_extra.sch").write_text(sch(["x"]))
         failures = nl.check_symbols({})
         self.assertTrue(any("tb_extra" in f for f in failures))
+
+    def test_check_symbols_rejects_a_stray_symbol(self):
+        for cell in nl.CELLS:
+            self.write(cell, ["a"])
+        (self.dir / "orphan.sym").write_text(sym(["x"]))
+        failures = nl.check_symbols({})
+        self.assertTrue(any("holds symbols" in f and "orphan" in f for f in failures))
 
     def test_check_symbols_reports_every_invariant(self):
         for cell in ("usb2_fs_lvlshev", "usb2_fs_tx_slewstage"):

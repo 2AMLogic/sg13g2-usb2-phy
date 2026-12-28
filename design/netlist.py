@@ -18,8 +18,11 @@ What "matches" means, precisely:
 
 * the same set of ``.subckt`` names;
 * for each, the same ordered port list and the same subcircuit parameters;
-* the same multiset of instances: name, nets in pin order, model and the
-  instance parameters. Comments, blank lines, ``+`` continuation lines and
+* the same set of instances: name, nets in pin order, model (or value) and
+  the instance parameters. Every device card counts, ``X`` or not, so a stray
+  resistor or capacitor on a sheet is a difference; a repeated instance name,
+  a dot-card other than ``.subckt``/``.ends``/``.end`` and a card outside any
+  subcircuit are errors. Comments, blank lines, ``+`` continuation lines and
   the order of instances are not compared.
 
 One xschem limit is handled explicitly. With ``top_is_subckt`` xschem writes
@@ -29,7 +32,8 @@ instantiation of the cell receives -- and compared with the committed header.
 The two sub-circuits are netlisted as expanded symbols and carry their full
 headers, so for them the netlist itself is compared.
 
-The symbol, sheet and port invariants are checked too: each ``.sym`` pin list
+The symbol, sheet and port invariants are checked too: ``design/`` holds only
+the three cells' sheets and symbols, each ``.sym`` pin list
 equals its sheet's pin order and the committed port order, and every template
 parameter of a symbol is forwarded by its ``format``.
 
@@ -117,7 +121,13 @@ def _split(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
 
 
 def parse_netlist(text: str) -> dict[str, Subckt]:
-    """Parse every ``.subckt`` of a SPICE netlist into its canonical form."""
+    """Parse every ``.subckt`` of a SPICE netlist into its canonical form.
+
+    Nothing is skipped: each device card inside a subcircuit, whatever its
+    prefix, becomes an instance to be compared, and a card that cannot be one
+    (a dot-card, a repeated instance name, anything outside a subcircuit) is
+    an error.
+    """
     subckts: dict[str, Subckt] = {}
     current: Subckt | None = None
     for card in _fold(text):
@@ -128,16 +138,21 @@ def parse_netlist(text: str) -> dict[str, Subckt]:
             if current.name in subckts:
                 raise CheckError(f".subckt {current.name} is defined twice")
             subckts[current.name] = current
-        elif card.lower().startswith(".ends"):
+        elif card.lower().split()[0] == ".ends":
             current = None
-        elif current is not None and card[0] in "xX":
+        elif current is None:
+            if card.lower() != ".end":
+                raise CheckError(f"unexpected card outside any subcircuit: {card}")
+        elif card.startswith("."):
+            raise CheckError(f"{current.name}: unexpected card inside the subcircuit: {card}")
+        else:
             tokens = card.split()
             positional, params = _split(tokens[1:])
             if len(positional) < 2:
                 raise CheckError(f"{current.name}: {tokens[0]} has no model")
+            if any(inst.name.lower() == tokens[0].lower() for inst in current.instances):
+                raise CheckError(f"{current.name}: instance {tokens[0]} appears twice")
             current.instances.append(Instance(tokens[0], tuple(positional[:-1]), positional[-1], params))
-        elif current is not None and card[0] in ".":
-            raise CheckError(f"{current.name}: unexpected card inside the subcircuit: {card}")
     return subckts
 
 
@@ -228,9 +243,10 @@ def _compare_instances(name: str, want: list[Instance], have: list[Instance]) ->
 def check_symbols(committed: dict[str, Subckt]) -> list[str]:
     """Symbol / sheet / committed-port invariants for every cell."""
     failures = []
-    on_disk = sorted(path.stem for path in DESIGN_DIR.glob("*.sch"))
-    if on_disk != sorted(CELLS):
-        failures.append(f"design/ holds sheets {on_disk}; this check covers {sorted(CELLS)}")
+    for suffix, kind in (("sch", "sheets"), ("sym", "symbols")):
+        on_disk = sorted(path.stem for path in DESIGN_DIR.glob(f"*.{suffix}"))
+        if on_disk != sorted(CELLS):
+            failures.append(f"design/ holds {kind} {on_disk}; this check covers {sorted(CELLS)}")
     for cell in CELLS:
         want = committed[cell].ports if cell in committed else None
         pins = symbol_pins(cell)
