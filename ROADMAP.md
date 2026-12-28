@@ -28,11 +28,11 @@ The [README](README.md) status block reads `Design stage: schematic-sim` and `Ar
 - On the revised RX-SE fixture all 400 nominal mismatch seeds pass and the eight-seed negative control fails as required. The grid selects SF / 125 °C / 3.6 V for the parameter check and two draws, and the binding population there completes 400 of 400 inside every limit; on the earlier fixture it completed 394/400 because six seeds stopped in the wake transient (#73). [Nominal population](sim/rx-se/records/20261226-135434-73ac5cf.md), [binding population](sim/rx-se/records/20261226-141342-73ac5cf.md), [parameter check](sim/rx-se/records/20261226-143402-73ac5cf.parameter-check.txt), [negative control](sim/rx-se/records/20261226-145118-73ac5cf.md) and [wake replays](sim/rx-se/README.md#timestep-collapses-73).
 - The differential receiver (#5) passes RX-DIFF, suspend and current at its nominal point, at all 45 grid points, at both opposing rail extremes, and at 400 of 400 seeds in each mismatch population; its negative control fails the gate on the RX-DIFF limits. The pad-coupled terminal stress reaches 3.60 V at the 3.6 V rail, so the grid record and the (3.6 V, 1.08) V record read FAIL on `st_pad_max_v`, and row SUP stays open on this evidence too ([records](sim/rx-diff/README.md#records), [populations](sim/rx-mismatch/README.md#records)).
 
-**Not started.** The xschem sheets, routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
+**Not started.** The receiver and pull-up xschem sheets (the transmitter's are drawn, and `design/netlist.py --check` holds them to `usb2_fs_tx.spice`), routed timing, place-and-route, any layout, DRC/LVS and extraction. [`layout/toolchain.json`](layout/toolchain.json) is still a bootstrap starter with a placeholder klt pin.
 
 ## Now
 
-- **#4, the Full-Speed transmitter and its line drive.** The second increment is open as PR #19. It reports TX-DC, TX-Z and TX-EDGE passing at all 45 points on its own grid, and TX-OFF still failing. Left on #4 after that PR: a 45-point grid on the final netlist that the mismatch campaign can select binding corners from, the 400-seed populations, the opposing-rail and resistor-corner runs, a pad-facing topology that bounds released-state stress (TX-OFF, SUP), and the xschem sheets ([open items](design/README.md#open-items)).
+- **#4, the Full-Speed transmitter and its line drive.** PR #19 merged: TX-DC, TX-Z and TX-EDGE pass at all 45 points on the final netlist (record `1294caf`), the grid `resolve_bindings` accepts, and TX-OFF still fails. Left on #4: the 400-seed populations at the binding corners, the opposing-rail and resistor-corner runs, a pad-facing topology that bounds released-state stress (TX-OFF, SUP). The xschem sheets are drawn and `design/netlist.py --check` reproduces the committed netlist from them ([open items](design/README.md#open-items)).
 
 ## Next
 
@@ -55,7 +55,7 @@ In the order the README's stage ladder implies (`schematic-sim`, `layout-DRC-LVS
 
 ## Blocked and waiting
 
-- **PR #19 (and so #4)** is parked waiting for a worker with fleet batch-submit access to rerun the 45-point `tx-line-drive` grid on the final netlist. The PR names 2AMLogic/2am#9353 as the blocker.
+- **#4's mismatch populations** wait on #60 (PDK resistor mismatch draws one sigma off centre; the fix is the unmerged, conflicting PR #65). Populations recorded as final evidence need that fix on the tree; the other #4 items do not wait on it.
 - **#3**, the analog front-end tracker, stays open until its sub-issues' combined evidence is checked against the specification.
 - **Rows SUP and IF-PAD** are excluded by row ID from any ratification until assembled connector-path stress and recovery evidence exists (DR-0001). That path includes the integrator's pad ring, which this repository does not own.
 - **Ratification of any row** waits on recorded evidence for that row, distinct EE and market reviews of the ratifying PR head, and the operator ([`CLAUDE.md`](CLAUDE.md)).

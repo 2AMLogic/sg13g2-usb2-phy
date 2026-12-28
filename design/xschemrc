@@ -1,0 +1,76 @@
+#### Project-local xschem configuration for sg13g2-usb2-phy (issue #4).
+####
+#### Load it explicitly; cwd-relative ./xschemrc discovery only fires when
+#### xschem is started from design/:
+####   source sim/env.sh
+####   xschem --rcfile design/xschemrc design/usb2_fs_tx.sch
+#### design/netlist.py passes this file to `klt netlist`, so an interactive
+#### session and the batch export resolve the same symbols and PDK.
+####
+#### The pattern (reset XSCHEM_LIBRARY_PATH first so a per-machine
+#### ~/.xschem/xschemrc cannot override it; resolve the PDK the way klt pdk
+#### find does; netlist every cell as a .subckt) is the one this fleet's
+#### sg13g2-ldo and sg13g2-pll canaries landed for the same PDK, and that
+#### one credits gf180-bandgap's design/xschemrc as its origin.
+
+set XSCHEM_LIBRARY_PATH {}
+append XSCHEM_LIBRARY_PATH :${XSCHEM_SHAREDIR}/xschem_library/devices
+
+#### PDK_ROOT / PDK: passed through from the shell (sim/env.sh exports them
+#### for the sim/ decks). design/netlist.py sets both from the install
+#### sim/pdk.json resolves, so the sheets netlist against the PDK the
+#### records were taken on. Fallback: the usual open_pdks prefixes, in the
+#### same order as sim/env.sh.
+
+if {[info exists env(PDK_ROOT)]} {
+  set PDK_ROOT $env(PDK_ROOT)
+}
+if {[info exists env(PDK)]} {
+  set PDK $env(PDK)
+} else {
+  set PDK ihp-sg13g2
+}
+
+if { ![info exists PDK_ROOT] || $PDK_ROOT eq {} } {
+    foreach candidate [list /usr/share/pdk /usr/local/share/pdk \
+                            [file join $env(HOME) share pdk] \
+                            [file join $env(HOME) .ciel] \
+                            [file join $env(HOME) .volare]] {
+        if { [file isdir [file join $candidate $PDK libs.tech xschem]] } {
+            set PDK_ROOT $candidate
+            break
+        }
+    }
+}
+
+if { ![info exists PDK_ROOT] || $PDK_ROOT eq {} } {
+    puts stderr "xschemrc: no $PDK install found under PDK_ROOT or the usual prefixes."
+    puts stderr "xschemrc: set PDK_ROOT (and optionally PDK) and restart xschem -- see"
+    puts stderr "xschemrc: klayout-tools' scripts/fetch-ihp-sg13g2.sh, or klt pdk find."
+} else {
+    set env(PDK_ROOT) $PDK_ROOT
+    set env(PDK) $PDK
+    #### Only the PDK's symbol library directory is put on the search path,
+    #### not its full xschemrc: that file sets interactive defaults (start
+    #### page, toolbar, tabbed interface, a netlist_dir under $PWD) that
+    #### make a batch export less predictable. Everything netlisting needs
+    #### is set here explicitly.
+    append XSCHEM_LIBRARY_PATH :[file join $PDK_ROOT $PDK libs.tech xschem]
+}
+
+#### This repository's own cells (usb2_fs_tx, usb2_fs_lvlshev,
+#### usb2_fs_tx_slewstage) live in design/ beside their sheets.
+set REPO_ROOT [file dirname [file dirname [file normalize [info script]]]]
+append XSCHEM_LIBRARY_PATH :[file join $REPO_ROOT design]
+
+#### Netlisting behaviour. Every cell in design/ is a reusable block the
+#### sim/ testbenches instantiate as xdut, never a standalone deck, so each
+#### sheet netlists as a .subckt.
+set netlist_type spice
+set top_is_subckt 1
+set flat_netlist 0
+set spiceprefix 1
+
+#### Batch-friendly: no start page, no interactive info window.
+set XSCHEM_START_WINDOW {}
+set show_infowindow 0

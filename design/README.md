@@ -1,9 +1,12 @@
 # design
 
 Transistor-level schematics (xschem) and the netlists the `sim/` records were
-taken on. The xschem capture of the TX, receiver and pull-up slices is not drawn yet:
-the committed SPICE subcircuits below are the simulated source of every
-record, and the schematic sheets are a follow-up (see "Open items").
+taken on. The transmitter is captured in xschem (`usb2_fs_tx.sch` and its two
+sub-sheets, below); the hand-written `usb2_fs_tx.spice` stays the netlist of
+record and `design/netlist.py --check` holds the sheets to it. The xschem
+capture of the receiver and pull-up slices is not drawn yet: their committed
+SPICE subcircuits are the simulated source of every record, and the
+schematic sheets are a follow-up (see "Open items").
 
 ## SG13G2 USB 2.0 Full-Speed line driver — `usb2_fs_tx.spice`
 
@@ -87,6 +90,49 @@ moves ±10 %. Including both fixed ends gives 25.01–29.01 Ω at the
 reference temperature.
 With the driver at 8.2 Ω nominal that gives the TX-Z budget
 28 Ω < 25.01 + R_drv,min … 29.01 + R_drv,max < 44 Ω, with the historical per-corner simulation results below.
+
+### xschem sheets
+
+`usb2_fs_tx.sch`, `usb2_fs_lvlshev.sch` and `usb2_fs_tx_slewstage.sch`, each
+with a symbol whose pin order is the committed `.subckt` port order, are the
+transistor-level capture of the three subcircuits. Connectivity is
+label-driven, as in the sibling SG13G2 canaries: a `lab_pin` on every
+terminal names the net, the ports are `ipin`/`opin`/`iopin` symbols, and the
+devices are the PDK's own `sg13g2_pr` symbols. The PDK symbols carry
+`spiceprefix=X`, so a device is named `ND` on the sheet and netlists as
+`XND`; each device instance sets a `format` that adds `mm_ok={mm_en}` to the
+PDK's own card, which is the only departure from the stock symbols.
+
+`design/usb2_fs_tx.spice` is not generated from the sheets. It is
+hand-written and every TX record depends on its bytes: the 45-point grid
+bundle freezes it, and `resolve_bindings` refuses a binding grid whose copy
+differs from the current file. The sheets are therefore checked against the
+netlist instead, and the netlist is edited by hand when the design changes:
+
+```sh
+source sim/env.sh
+python3 design/netlist.py --check
+```
+
+This netlists `usb2_fs_tx.sch` through `klt netlist` (headless, bounded,
+xschem's ERC on, the PDK resolved through `sim/pdk.json`) and compares every
+`.subckt` with the committed file: the same ports, parameters and instances
+(name, nets, model, instance parameters), ignoring comments, `+`
+continuations and instance order. One xschem limit is handled explicitly:
+`top_is_subckt` writes the top sheet's `.subckt` without parameters, so the
+`usb2_fs_tx` parameters are read from its symbol's `template`, the values an
+instantiation receives. `--export FILE` writes the xschem netlist for a
+side-by-side diff, and `python3 -m unittest discover -s design -p
+'test_*.py'` covers the comparison (offline) and the live check (where klt
+and the PDK are installed).
+
+On the current sheets the check passes, ERC is clean, and the netlist
+reproduces all 45 instances (11 + 6 + 28) of the committed
+`usb2_fs_tx.spice` (sha256 `15f57f96…`). Six negative controls on the real
+sheets each fail the gate: a device width, a `lab_pin` moved to another net,
+a deleted device, a symbol whose pin direction disagrees with its sheet
+(xschem ERC), a template default and a symbol `format` that drops a
+parameter.
 
 ### HV stress topology
 
@@ -486,12 +532,12 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
 - A pad-facing receiver input that bounds the gate stress of a pad above
   VDD33: the pad-facing `sg13_hv` gates see the pad voltage itself (see the
   receiver stress section below).
-- xschem sheets for the three subcircuits (the netlist is the source today).
 - The 400-seed mismatch populations, the opposing-rail extremes and the
   resistor corners on this design.
 - Extracted-view repetition of the affected measurements once a layout exists.
 - xschem sheets for the receiver subcircuits, and one shared copy of the
-  LV-to-HV shifter once the TX and RX slices are integrated.
+  LV-to-HV shifter once the TX and RX slices are integrated (the TX sheets
+  are drawn and checked against `usb2_fs_tx.spice` by `design/netlist.py`).
 - A pad-facing bound during rail sequencing with the pads above the local
   supply: the receiver relies on the integrator's pad-ring clamps there.
 - RX-SE wake-transient cost. The revised fixture, qualified on the fleet
