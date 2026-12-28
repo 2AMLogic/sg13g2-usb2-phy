@@ -1,4 +1,4 @@
-"""Summarize the TX terminal extrema from matched line-drive and TX-OFF bundles."""
+"""Summarize signed TX terminal extrema from line-drive and TX-OFF records."""
 import argparse
 import json
 import math
@@ -10,28 +10,36 @@ DEVICES = ("nd", "nc", "pd", "mp", "mn", "mp2", "mn2", "mx1", "mx2", "mx2b", "wp
 TERMS = ("vds", "vgs", "vgd")
 
 
-def read_bundle(bundle):
-    request = json.loads((bundle / "_batch/request.json").read_text())
-    return {unit["id"]: parse_measurements((bundle / (unit["id"] + ".log")).read_text())
-            for unit in request["decks"]}
+def measurements(bundles, experiment):
+    rows = []
+    for bundle in bundles:
+        frozen = json.loads((bundle / "_batch/frozen/tb.json").read_text())
+        if frozen["name"] != experiment:
+            raise ValueError(f"{bundle} is not a {experiment} bundle")
+        request = json.loads((bundle / "_batch/request.json").read_text())
+        for unit in request["decks"]:
+            log = bundle / (unit["id"] + ".log")
+            rows.append(parse_measurements(log.read_text()))
+    if not rows:
+        raise ValueError(f"no {experiment} units")
+    return rows
 
 
 def peak(units, prefix, device, term):
     values = [row[f"{prefix}st_{pad}_{device}_{term}_{bound}"]
-              for row in units.values() for pad in "pm" for bound in ("min", "max")]
+              for row in units for pad in "pm" for bound in ("min", "max")]
     if not all(math.isfinite(v) for v in values):
         raise ValueError(f"non-finite terminal voltage for X{device.upper()} {term}")
     return max(map(abs, values))
 
 
 def table(drive, off):
-    if (drive / "usb2_fs_tx.spice").read_bytes() != (off / "usb2_fs_tx.spice").read_bytes():
-        raise ValueError("the two bundles use different DUTs")
-    driven, released = read_bundle(drive), read_bundle(off)
-    if not driven or driven.keys() != released.keys():
-        raise ValueError("the two bundles must cover the same nonempty set of corners")
-    rows = ["| Device | Drive transient | Released DC sweep | Rail sequencing |",
-            "|---|---|---|---|"]
+    if len({(bundle / "usb2_fs_tx.spice").read_bytes() for bundle in [*drive, *off]}) != 1:
+        raise ValueError("expected bundles with the same frozen TX netlist")
+    driven = measurements(drive, "tx-line-drive")
+    released = measurements(off, "tx-off")
+    rows = [f"| Device | Drive transient ({len(driven)} units) | Released DC sweep ({len(released)} units) "
+            f"| Rail sequencing ({len(released)} units) |", "|---|---|---|---|"]
     for device in DEVICES:
         columns = [" / ".join(f"{peak(units, prefix, device, term):.3f}" for term in TERMS)
                    for units, prefix in ((driven, ""), (released, ""), (released, "seq_"))]
@@ -41,7 +49,7 @@ def table(drive, off):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("drive", type=Path)
-    parser.add_argument("off", type=Path)
+    parser.add_argument("--drive", type=Path, nargs="+", required=True)
+    parser.add_argument("--off", type=Path, nargs="+", required=True)
     args = parser.parse_args()
     print(table(args.drive, args.off))
