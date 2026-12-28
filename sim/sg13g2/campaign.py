@@ -62,8 +62,7 @@ from harness.report import (
 from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measurements
 from harness.testbench import freeze
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import (EXTRACTORS, LIMITS, LINE_DRIVE_LIMITS, OUTPUTS, RX_DELAY_METRICS, evaluate,
-                            extract_rpu_cal)
+from sg13g2.benches import (EXTRACTORS, OUTPUTS, RX_DELAY_METRICS, evaluate, extract_rpu_cal)
 from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
                          scale_param)
 from sg13g2.pdk import find_sg13g2_pdk
@@ -308,19 +307,47 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
     return results
 
 
+#: The graded columns ``metrics.csv`` writes first, in the order every
+#: retained header of the TX line-drive benches carries them. Those manifests
+#: list the same checks in another order; every other bench's manifest order
+#: is its retained order.
+LINE_DRIVE_GRADED_COLUMNS: tuple[str, ...] = (
+    "voh_p", "voh_m", "voh_p_note", "voh_m_note",
+    "vol_p", "vol_m", "vol_p_note", "vol_m_note",
+    "z_hi_p", "z_hi_m", "z_lo_p", "z_lo_m",
+    "rf_ratio_p_min", "rf_ratio_p_max", "rf_ratio_m_min", "rf_ratio_m_max",
+    "xc_jk", "xc_kj", "xc_jk2", "reversal_frac_max",
+    "state_high_min", "state_low_max", "iv_hi_p_excess", "iv_hi_m_excess",
+    "iv_lo_p_excess", "iv_lo_m_excess", "t_p_kj", "t_p_se0j",
+    "t_m_jk", "t_m_jk2", "t_m_se0k", "t_p_jk",
+    "t_p_jse0", "t_p_jk2", "t_m_kj", "t_m_kse0",
+)
+GRADED_COLUMN_ORDER: dict[str, tuple[str, ...]] = {
+    experiment: LINE_DRIVE_GRADED_COLUMNS for experiment in ("tx-line-drive", "tx-mismatch", "tx-param-check")
+}
+
+
+def graded_columns(experiment: str, checks: dict) -> list[str]:
+    """The graded metric names of a bench in its CSV column order: the
+    retained order first, then any check added to the manifest since."""
+    recorded = GRADED_COLUMN_ORDER.get(experiment, ())
+    return [*recorded, *(name for name in checks if name not in recorded)]
+
+
 def export_metrics(bundle: Path, tb, results) -> Path:
     """Write every point's metrics to ``metrics.csv`` beside the record's
     bundle, so a large population's per-trial values survive without its
     waveforms.
 
-    The columns come from ``tb``, the testbench the run froze: a manifest
-    edited while its decks ran cannot drop or add one here.
+    The columns and the limits come from ``tb``, the testbench the run froze:
+    a manifest edited while its decks ran cannot drop or add a column here,
+    nor move the limit a verdict was graded against.
     """
-    experiment = tb.experiment
+    graded = graded_columns(tb.experiment, tb.checks)
     # The graded metrics first, then every other measurement of the bench:
     # a report-only value (leakage, stress, capacitance) must survive here
     # too when the bundle drops its per-point files.
-    names = list(LIMITS[experiment]) + [name for name in tb.measure if name not in LIMITS[experiment]]
+    names = graded + [name for name in tb.measure if name not in tb.checks]
     path = bundle / "metrics.csv"
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=["corner_id", "status", "verdict", *names], lineterminator="\n")
@@ -328,7 +355,7 @@ def export_metrics(bundle: Path, tb, results) -> Path:
         for result in results:
             row = {"corner_id": result.point.corner_id, "status": result.status, "verdict": "error"}
             if result.status == "ok":
-                row["verdict"] = "fail" if evaluate(experiment, result.measurements) else "pass"
+                row["verdict"] = "fail" if evaluate(tb.checks, result.measurements) else "pass"
                 row.update({name: result.measurements[name] for name in names if name in result.measurements})
             writer.writerow(row)
     return path
@@ -428,11 +455,13 @@ def execute(
     The exit status is what :func:`run` returns; ``record`` is the record
     dict of a recorded run (``None`` for ``--no-write``) and ``results`` the
     per-point results, so a caller such as the ATTACH calibration can read a
-    measurement back before it composes the next run. ``result_notes``, when
-    given, turns the results into extra record notes (the per-die ATTACH
-    verdict). ``max_units_per_job`` splits a large batch request into several
-    jobs; ``annotate(results)`` adds the ``derived`` metrics that need more
-    than one unit; ``bundle_hook(bundle, results)`` writes extra evidence.
+    measurement back before it composes the next run. Both callbacks receive
+    the captured testbench first, so a grade they add is against the limits
+    the decks ran with. ``result_notes(tb, results)`` turns the results into
+    extra record notes (the per-die ATTACH verdict) and ``annotate(tb,
+    results)`` adds the ``derived`` metrics that need more than one unit.
+    ``max_units_per_job`` splits a large batch request into several jobs;
+    ``bundle_hook(bundle, results)`` writes extra evidence.
     ``prelude`` are control lines every deck runs before its analyses.
     ``require_fleet_results`` writes no record when the fleet lost any unit,
     so a population never counts an infrastructure loss as a failed seed.
@@ -515,7 +544,7 @@ def execute(
                             f"({lost[0]}); no record written, run again")
     results = collect(tb, points, units, outdir, bundle, derived)
     if annotate is not None:
-        annotate(results)
+        annotate(tb, results)
     if bundle is not None and bundle_hook is not None:
         bundle_hook(bundle, results)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
@@ -542,7 +571,7 @@ def execute(
     if lv_rail is not None:
         extra["VDD override"] = (f"{float(lv_rail):g} V on every point (opposing rail extreme); "
                                  f"the deck header names the actual rail")
-    evidence_notes = [*tb.evidence.notes, *(notes or []), *(result_notes(results) if result_notes else [])]
+    evidence_notes = [*tb.evidence.notes, *(notes or []), *(result_notes(tb, results) if result_notes else [])]
     if len(points) > MAX_INLINE_POINTS:
         evidence_notes.append(f"Original unit IDs and verdicts are in {EVIDENCE_DIR}/{record_id}/metrics.csv. "
                               "points.tar.gz contains the per-unit decks and logs.")
@@ -590,12 +619,11 @@ BINDING_GROUPS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
-def binding_margin(group, metrics, limits=None):
+def binding_margin(group, metrics, checks):
     """Smallest signed clearance to a limit, with its metric and bound."""
     prefixes, bounds = BINDING_GROUPS[group]
-    limits = LINE_DRIVE_LIMITS if limits is None else limits
     margins = []
-    for name, spec in limits.items():
+    for name, spec in checks.items():
         if not name.startswith(prefixes):
             continue
         for bound in bounds:
@@ -629,13 +657,13 @@ def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive
     source = grid if grid in EXTRACTORS else experiment
     tb = load(SIM_DIR / source)
     design = dut_path(tb)
-    limits = LIMITS[source]
     frozen = bundle / "_batch/frozen"
     for path, expected in ((frozen / "tb.json", tb.captured_manifest()),
                            (frozen / tb.netlist.name, tb.captured_netlist()),
                            (bundle / design.name, design.read_bytes())):
         if path.read_bytes() != expected:
             raise CampaignError(f"{path} differs from the current {source} fixture or DUT")
+    checks = tb.checks
     points = build_points(tb, None, None, None)
     with (bundle / "metrics.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -643,14 +671,14 @@ def resolve_bindings(populations, bundle: Path, experiment: str = "tx-line-drive
     if (len(rows) != len(points) or any(row["status"] != "ok" for row in rows)
             or set(by_id) != {p.corner_id for p in points}):
         raise CampaignError("binding selection requires a completed full TX PVT grid")
-    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in limits})
+    measured = [(point, {name: float(by_id[point.corner_id][name]) for name in checks})
                 for point in points]
     if any(not math.isfinite(v) for _, metrics in measured for v in metrics.values()):
         raise CampaignError("binding grid has a nonfinite measurement")
     for pop in populations:
         group = pop.get("binding")
         if group:
-            margin, point = min(((binding_margin(group, m, limits), p) for p, m in measured),
+            margin, point = min(((binding_margin(group, m, checks), p) for p, m in measured),
                                 key=lambda pair: pair[0])
             gap, name, bound = margin
             pop.update(corner=point.corner.name, temp_c=point.temp_c, vdd33=point.vdd,
@@ -762,7 +790,7 @@ def codes_from_record(record_id: str) -> dict[str, int]:
     return {path.parent.name.rsplit("_", 2)[0]: int(extract_rpu_cal(path.parent)["cal_code"]) for path in units}
 
 
-def calibration_notes(results) -> list[str]:
+def calibration_notes(tb, results) -> list[str]:
     """The selected code of every die, for the calibration record."""
     table = ", ".join(f"{result.point.corner.name}={int(result.measurements['cal_code'])}" for result in results
                       if result.status == "ok" and "cal_code" in result.measurements)
@@ -816,14 +844,14 @@ def attach_codes(dies, *, backend, no_write, fixed_code, codes_from, allow_toolc
     return codes, f"{selection}" + (f"; calibration record {cal_record['record_id']}" if cal_record else "")
 
 
-def die_verdicts(results, experiment: str = ATTACH_GRID_EXPERIMENT) -> list[dict]:
+def die_verdicts(results, checks: dict) -> list[dict]:
     """Per-die ATTACH verdicts from point results: the point count, the worst
     envelope margin, the point it occurs at, and whether the die passes.
 
     A die passes only if every one of its points completed and sits inside
-    every limit of the bench: the envelope (each :func:`die_verdict` margin)
-    and the attach time. A point whose margin is missing or not finite is a
-    failed point, never skipped.
+    every limit of ``checks``, the captured checks of the bench: the
+    envelope (each :func:`die_verdict` margin) and the attach time. A point
+    whose margin is missing or not finite is a failed point, never skipped.
     """
     dies: dict[str, list] = {}
     for result in results:
@@ -836,21 +864,21 @@ def die_verdicts(results, experiment: str = ATTACH_GRID_EXPERIMENT) -> list[dict
         graded = [(cid, value) for cid, value in margins if value is not None and math.isfinite(value)]
         worst_id, worst = min(graded, key=lambda pair: pair[1]) if graded else ("", math.nan)
         passed = (len(graded) == len(rows) and die_verdict([value for _, value in graded])
-                  and all(row.status == "ok" and not evaluate(experiment, row.measurements) for row in rows))
+                  and all(row.status == "ok" and not evaluate(checks, row.measurements) for row in rows))
         verdicts.append({"die": name, "points": len(rows), "pass": passed, "worst_margin": worst, "worst_point": worst_id})
     return verdicts
 
 
-def print_verdicts(results, where: str) -> None:
+def print_verdicts(results, where: str, checks: dict) -> None:
     """The per-die verdict of one ATTACH run on stdout."""
-    for item in die_verdicts(results):
+    for item in die_verdicts(results, checks):
         print(f"{'pass' if item['pass'] else 'FAIL'} die {item['die']} ({where}): {item['points']} points, "
               f"worst margin {item['worst_margin'] * 100:.3f} % at {item['worst_point']}")
 
 
-def attach_notes(results) -> list[str]:
+def attach_notes(tb, results) -> list[str]:
     """The per-die verdict of one ATTACH run, as record notes."""
-    verdicts = die_verdicts(results)
+    verdicts = die_verdicts(results, tb.checks)
     if not verdicts:
         return []
     passed = sum(1 for item in verdicts if item["pass"])
@@ -902,7 +930,7 @@ def attach(
         supersedes=supersedes, notes=notes, allow_toolchain_drift=allow_toolchain_drift, result_notes=attach_notes,
     )
     every = list(results)
-    print_verdicts(results, "paired rails" if not control else f"negative control, code {int(fixed_code)}")
+    print_verdicts(results, "paired rails" if not control else f"negative control, code {int(fixed_code)}", tb.checks)
     if opposing and not control:
         for vdd33, vdd_lv in sg_corners.OPPOSING_RAILS_V:
             if vdd33 not in supplies:
@@ -916,8 +944,8 @@ def attach(
             )
             rc |= rc_cross
             every += crossed
-            print_verdicts(crossed, f"VDD33 {vdd33:g} V, VDD {vdd_lv:g} V")
-    verdicts = die_verdicts(every)
+            print_verdicts(crossed, f"VDD33 {vdd33:g} V, VDD {vdd_lv:g} V", tb.checks)
+    verdicts = die_verdicts(every, tb.checks)
     passed = sum(1 for item in verdicts if item["pass"])
     print(f"ATTACH: {passed} of {len(verdicts)} dies pass every one of their points")
     return rc

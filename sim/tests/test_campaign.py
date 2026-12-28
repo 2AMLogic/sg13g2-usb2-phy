@@ -16,12 +16,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.corners import Corner, PvtPoint
 from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
-from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.benches import EXTRACTORS, evaluate
 from sg13g2.campaign import lv_rail_override
 from sg13g2.corners import register_corners
 from sg13g2.deck import dut_path, load
@@ -50,6 +51,51 @@ def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -
     sweep = [round(k * 0.05, 6) for k in range(73)]
     for name, reached, ohms in (("ext0.txt", 0, 1800.0), ("ext31.txt", 31, 1290.0)):
         write(name, [[dp, dp, 3.3, *drives(reached), (dp - 3.3) / ohms] for dp in sweep])
+
+
+#: Retained grids and populations on the current fixture: their frozen
+#: manifest is the shipped one, so the CSV they carry is what ``export_metrics``
+#: writes from it, byte for byte.
+RETAINED_GRIDS = (
+    "rpu-attach/corners/20261224-172951-e8c7630",
+    "rx-se/corners/20261226-135218-73ac5cf",
+    "rx-se/corners/20261226-135434-73ac5cf",
+    "rx-se/corners/20261226-141342-73ac5cf",
+)
+#: Retained TX grids whose header carries the graded columns first, in the
+#: order ``LINE_DRIVE_GRADED_COLUMNS`` keeps.
+RETAINED_TX_GRIDS = (
+    "tx-line-drive/corners/20261228-082116-922a212",
+    "tx-line-drive/corners/20261228-082316-922a212",
+)
+#: Retained bundles whose ``metrics.csv`` carries a verdict column: every
+#: completed row regrades, against its bundle's frozen checks, to the verdict
+#: it was recorded with.
+RETAINED_VERDICTS = (
+    *RETAINED_GRIDS,
+    "rx-diff/corners/20261224-140820-35c1768",
+    "rx-mismatch/corners/20261224-142716-72c51e3",
+    "rx-mismatch/corners/20261224-171643-1e53a21",
+    "rx-se/corners/20261226-070932-65b451c",
+    "rx-se/corners/20261226-110700-a44f251",
+    "tx-line-drive/corners/20261220-073441-55e061f",
+    "tx-line-drive/corners/20261228-082116-922a212",
+    "tx-off/corners/20261220-074211-87e9c04",
+    "tx-off/corners/20261228-082543-922a212",
+)
+
+
+def point_of(corner_id: str) -> PvtPoint:
+    """The point a retained row's ``corner_id`` names."""
+    name, temp, vdd = corner_id.rsplit("_", 2)
+    point = PvtPoint(Corner(name, (), ""), float(temp[:-1]), float(vdd[:-1]))
+    assert point.corner_id == corner_id
+    return point
+
+
+def metrics_of(row: dict) -> dict:
+    return {name: float(value) for name, value in row.items()
+            if name not in ("corner_id", "status", "verdict") and value}
 
 
 #: A report-only measurement of each shipped bench that is not one of its
@@ -225,10 +271,12 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(digest, unit["key"]["includes"][dut.name])
             self.assertIn(f"DUT netlist**: design/{dut.name} sha256 {digest}", record.read_text())
 
-    def test_metrics_csv_takes_its_columns_from_the_frozen_manifest(self):
+    def test_metrics_csv_takes_its_columns_and_limits_from_the_frozen_manifest(self):
         """A report-only measurement declared when the run froze the bench
         survives in ``metrics.csv`` after the live manifest drops it while the
-        decks run; one point exports a CSV only as a large population does."""
+        decks run, and a limit edited meanwhile grades neither the CSV nor the
+        record: both keep the limit the run captured. One point exports a CSV
+        only as a large population does."""
         source = campaign.SIM_DIR / "tx-line-drive"
         nominal = source / "corners/20261220-044840-6df87bb"
         cid = "tt_25c_3.30v"
@@ -239,6 +287,7 @@ class CampaignTests(unittest.TestCase):
             manifest_path = experiment / "testbench" / "tb.json"
             manifest = json.loads(manifest_path.read_text())
             self.assertIn("i33_drive_ma", manifest["measure"])
+            self.assertEqual(manifest["checks"]["z_hi_p"]["max"], 44.0)
             variant = root / "ihp-sg13g2"
             library = variant / "libs.tech/ngspice/models/cornerMOSlv.lib"
             library.parent.mkdir(parents=True)
@@ -249,6 +298,7 @@ class CampaignTests(unittest.TestCase):
                 shutil.copytree(nominal / cid, outdir / cid)
                 shutil.copyfile(nominal / (cid + ".log"), outdir / cid / "stdout.bin")
                 del manifest["measure"]["i33_drive_ma"]
+                manifest["checks"]["z_hi_p"]["max"] = 30.0
                 manifest_path.write_text(json.dumps(manifest))
                 return {"units": [{"id": cid, "status": "pass"}]}
 
@@ -267,14 +317,19 @@ class CampaignTests(unittest.TestCase):
             bundle = experiment / "corners" / record.stem
             frozen = json.loads((bundle / "_batch/frozen/tb.json").read_text())
             self.assertIn("i33_drive_ma", frozen["measure"])
+            self.assertEqual(frozen["checks"]["z_hi_p"]["max"], 44.0)
             with (bundle / "metrics.csv").open(newline="") as handle:
                 reader = csv.DictReader(handle)
                 self.assertEqual(reader.fieldnames, [
-                    "corner_id", "status", "verdict", *LINE_DRIVE_LIMITS,
-                    *(name for name in frozen["measure"] if name not in LINE_DRIVE_LIMITS)])
+                    "corner_id", "status", "verdict", *campaign.LINE_DRIVE_GRADED_COLUMNS,
+                    *(name for name in frozen["measure"] if name not in frozen["checks"])])
                 row, = reader
             self.assertEqual((row["corner_id"], row["status"], row["verdict"]), (cid, "ok", "pass"))
             self.assertEqual(float(row["i33_drive_ma"]), 28.28317599)
+            self.assertGreater(float(row["z_hi_p"]), 30.0, "the edited limit would have failed the point")
+            self.assertIn("**Status**: pass", record.read_text())
+            self.assertIn("**PASS** — all spec checks satisfied.", record.read_text())
+            self.assertNotIn("z_hi_p max=", record.read_text(), "the record grades the captured 44 ohm bound")
 
     def test_record_states_the_resistor_model_of_the_installed_pdk(self):
         source = campaign.SIM_DIR / "tx-line-drive"
@@ -332,16 +387,60 @@ class CampaignTests(unittest.TestCase):
         stress_rails = campaign.build_points(tb, None, None, [2.97, 3.3, 3.63])
         self.assertFalse(matrix_conformance(tb, stress_rails)["full"])
 
-    def test_manifest_and_csv_gates_match(self):
-        for experiment, limits in LIMITS.items():
+    def test_shipped_manifests_carry_executable_limits_for_every_bench(self):
+        for experiment in EXTRACTORS:
             checks = load(campaign.SIM_DIR / experiment).checks
-            self.assertEqual(limits, {
-                name: {k: v for k, v in spec.items() if k in ("min", "max")}
-                for name, spec in checks.items()
-            })
+            with self.subTest(experiment=experiment):
+                self.assertTrue(checks)
+                self.assertTrue(all({"min", "max"} & set(spec) for spec in checks.values()))
+                self.assertLessEqual(checks.keys(), load(campaign.SIM_DIR / experiment).measure.keys())
+        for experiment in EXTRACTORS:
+            checks = load(campaign.SIM_DIR / experiment).checks
+            with self.subTest(experiment=experiment):
+                self.assertEqual(campaign.graded_columns(experiment, checks),
+                                 list(campaign.LINE_DRIVE_GRADED_COLUMNS) if experiment in campaign.GRADED_COLUMN_ORDER
+                                 else list(checks))
+
+    def test_retained_grids_reproduce_their_csv_from_the_manifest_checks(self):
+        """Every retained ``metrics.csv`` of a grid on the current fixture is
+        what ``export_metrics`` writes from the shipped manifest: the same
+        header, the same values and the same verdicts."""
+        for relative in RETAINED_GRIDS:
+            with self.subTest(bundle=relative):
+                bundle = campaign.SIM_DIR / relative
+                tb = load(campaign.SIM_DIR / bundle.parents[1].name)
+                self.assertEqual((bundle / "_batch/frozen/tb.json").read_bytes(), tb.captured_manifest())
+                with (bundle / "metrics.csv").open(newline="") as handle:
+                    rows = list(csv.DictReader(handle))
+                results = [PointResult(point_of(row["corner_id"]), row["status"], metrics_of(row)) for row in rows]
+                with TemporaryDirectory() as tmp:
+                    path = campaign.export_metrics(Path(tmp), tb, results)
+                    self.assertEqual(path.read_bytes(), (bundle / "metrics.csv").read_bytes())
+                self.assertEqual([bool(evaluate(tb.checks, r.measurements)) for r in results],
+                                 [row["verdict"] == "fail" for row in rows])
+
+    def test_retained_tx_headers_keep_the_graded_column_order(self):
+        for relative in RETAINED_TX_GRIDS:
+            with self.subTest(bundle=relative), (campaign.SIM_DIR / relative / "metrics.csv").open(newline="") as handle:
+                header = csv.DictReader(handle).fieldnames
+            self.assertEqual(header[3:3 + len(campaign.LINE_DRIVE_GRADED_COLUMNS)], list(campaign.LINE_DRIVE_GRADED_COLUMNS))
+
+    def test_retained_rows_regrade_to_their_recorded_verdicts(self):
+        """Every completed row of a retained ``metrics.csv`` grades, against
+        the checks of its bundle's own frozen manifest, to the verdict it was
+        recorded with."""
+        for relative in RETAINED_VERDICTS:
+            bundle = campaign.SIM_DIR / relative
+            checks = json.loads((bundle / "_batch/frozen/tb.json").read_text())["checks"]
+            with (bundle / "metrics.csv").open(newline="") as handle:
+                rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
+            with self.subTest(bundle=relative):
+                self.assertTrue(rows)
+                self.assertEqual([bool(evaluate(checks, metrics_of(row))) for row in rows],
+                                 [row["verdict"] == "fail" for row in rows])
 
     def test_collection_requires_all_declared_measurements_in_both_modes(self):
-        for experiment in LIMITS:
+        for experiment in EXTRACTORS:
             tb = load(campaign.SIM_DIR / experiment)
             points = campaign.build_points(tb, ["tt"], [25], [3.3])
             cid = points[0].corner_id
@@ -383,7 +482,7 @@ class CampaignTests(unittest.TestCase):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         points = campaign.build_points(tb, None, None, None)
         metrics = {}
-        for name, limits in LINE_DRIVE_LIMITS.items():
+        for name, limits in tb.checks.items():
             if "min" in limits and "max" in limits:
                 metrics[name] = (limits["min"] + limits["max"]) / 2
             elif "min" in limits:
@@ -426,7 +525,7 @@ class CampaignTests(unittest.TestCase):
         tb = load(campaign.SIM_DIR / "tx-line-drive")
         points = campaign.build_points(tb, None, None, None)
         metrics = {}
-        for name, limits in LINE_DRIVE_LIMITS.items():
+        for name, limits in tb.checks.items():
             if "min" in limits and "max" in limits:
                 metrics[name] = (limits["min"] + limits["max"]) / 2
             elif "min" in limits:
@@ -548,7 +647,7 @@ class ReceiverCampaignTests(unittest.TestCase):
         tb = load(campaign.SIM_DIR / "rx-diff")
         points = campaign.build_points(tb, None, None, None)
         metrics = {name: (limits["min"] if "min" in limits else limits["max"] - 10.0)
-                   for name, limits in RX_DIFF_LIMITS.items()}
+                   for name, limits in tb.checks.items()}
         metrics.update(trip_hi_mv_max=-5.0, trip_lo_mv_max=5.0, v_hi_frac_min=1.0, v_lo_frac_max=0.0)
         results = [PointResult(point, "ok", dict(metrics)) for point in points]
         results[7].measurements["trip_lo_mv_max"] = 12.0
@@ -602,9 +701,10 @@ class PullUpCampaignTests(unittest.TestCase):
 
         def execute(experiment, *, points, point_params=None, lv_rail=None, result_notes=None, **kwargs):
             results = rows(experiment, points)
+            tb = load(campaign.SIM_DIR / experiment)
             calls.append({"experiment": experiment, "points": list(points), "params": point_params, "lv_rail": lv_rail,
-                          "verdict": result_notes(results) if result_notes else [], **kwargs})
-            failed = any(campaign.evaluate(experiment, row.measurements) for row in results)
+                          "verdict": result_notes(tb, results) if result_notes else [], **kwargs})
+            failed = any(campaign.evaluate(tb.checks, row.measurements) for row in results)
             record = None if kwargs.get("no_write") else {"record_id": f"{experiment}-record", "status": "fail" if failed else "pass"}
             return int(failed), record, results
         return execute

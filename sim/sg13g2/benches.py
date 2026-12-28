@@ -1,10 +1,11 @@
-"""Per-experiment waveform extraction and the limits each bench grades.
+"""Per-experiment waveform extraction and the point grader.
 
 Every ``extract_*`` function reads only the files a unit's deck declared as
 ``klt sim`` outputs and returns a flat ``{metric: value}`` dict; a metric it
 cannot derive is left out, and the campaign turns an absent metric into a
-failing verdict. ``LIMITS`` are the rows of ``spec/target-spec.md`` each
-metric grades; the Monte-Carlo gate reuses them unchanged.
+failing verdict. The limits a metric is graded against are the ``checks`` of
+the bench manifest the campaign captured (:func:`evaluate`); this module
+keeps only the constants that select where a waveform is measured.
 
 Experiment families: the ``tx-*`` benches grade the line driver
 (``design/usb2_fs_tx.spice``); ``rx-se`` and ``rx-se-stress`` grade the
@@ -13,11 +14,11 @@ single-ended receivers (``design/usb2_fs_rx_se.spice``).
 
 from __future__ import annotations
 
-import math
 import re
 from pathlib import Path
 
-from sg13g2.rx import RX_DELAY_METRICS, RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
+from harness.testbench import LIMIT_KEYS
+from sg13g2.rx import RX_DELAY_METRICS, RX_DIFF_OUTPUTS, extract_rx_diff
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -62,31 +63,6 @@ LINE_DRIVE_OUTPUTS: tuple[str, ...] = (
     "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt",
 )
 TX_OFF_OUTPUTS: tuple[str, ...] = ("off_p.txt", "off_m.txt", "seq.txt")
-
-LINE_DRIVE_LIMITS: dict[str, dict] = {
-    "voh_p": {"min": 2.8, "max": 3.6}, "voh_m": {"min": 2.8, "max": 3.6},
-    "voh_p_note": {"min": 2.8, "max": 3.6}, "voh_m_note": {"min": 2.8, "max": 3.6},
-    "vol_p": {"min": 0.0, "max": 0.3}, "vol_m": {"min": 0.0, "max": 0.3},
-    "vol_p_note": {"min": 0.0, "max": 0.3}, "vol_m_note": {"min": 0.0, "max": 0.3},
-    "z_hi_p": {"min": 28.0, "max": 44.0}, "z_hi_m": {"min": 28.0, "max": 44.0},
-    "z_lo_p": {"min": 28.0, "max": 44.0}, "z_lo_m": {"min": 28.0, "max": 44.0},
-    "rf_ratio_p_min": {"min": 0.9}, "rf_ratio_p_max": {"max": 1.1111},
-    "rf_ratio_m_min": {"min": 0.9}, "rf_ratio_m_max": {"max": 1.1111},
-    "xc_jk": {"min": 1.3, "max": 2.0}, "xc_kj": {"min": 1.3, "max": 2.0}, "xc_jk2": {"min": 1.3, "max": 2.0},
-    "reversal_frac_max": {"max": 0.0},
-    "state_high_min": {"min": 2.8}, "state_low_max": {"max": 0.3},
-}
-for _state in ("hi", "lo"):
-    for _pad in ("p", "m"):
-        LINE_DRIVE_LIMITS[f"iv_{_state}_{_pad}_excess"] = {"max": 0.0}
-for _name in RISES + FALLS:
-    LINE_DRIVE_LIMITS[_name] = {"min": 4.0, "max": 20.0}
-
-# The harness uses inclusive minima. TX-OFF specifies strictly above 300 kΩ.
-MIN_RELEASED_OHMS = math.nextafter(300_000.0, math.inf)
-TX_OFF_LIMITS: dict[str, dict] = {
-    "rin_p": {"min": MIN_RELEASED_OHMS}, "rin_m": {"min": MIN_RELEASED_OHMS},
-}
 
 
 def _ratio_metrics(metrics: dict, rises: tuple[str, ...], falls: tuple[str, ...], tag: str) -> None:
@@ -190,23 +166,6 @@ RPU_CAL_OUTPUTS: tuple[str, ...] = ("cal.txt", "ext0.txt", "ext31.txt")
 #: rpu_en rises 1.5 us into the attach transient (tb_rpu_attach.spice, t_en).
 RPU_T_EN_NS = 2200.0
 RPU_ATTACH_LEVEL_V = 2.0
-
-#: The ATTACH verdict per point: the envelope at every D+ voltage of the
-#: sweep, and 2.0 V on D+ within 2.5 us of the enable (row ATTACH). Every
-#: other metric of the bench is recorded with no limit.
-RPU_ATTACH_LIMITS: dict[str, dict] = {
-    "env_margin_min": {"min": 0.0}, "t_attach_us": {"max": 2.5},
-}
-#: A mismatch point also needs its seed's calibration to have succeeded with
-#: monotonic codes, and to have simulated the same device draws.
-RPU_DRAW_TOLERANCE = 1e-4
-RPU_POPULATION_LIMITS: dict[str, dict] = {
-    **RPU_ATTACH_LIMITS, "cal_ok": {"min": 1.0}, "draw_delta_rel": {"max": RPU_DRAW_TOLERANCE},
-    "seed_ok": {"min": 1.0},
-}
-RPU_CAL_LIMITS: dict[str, dict] = {
-    "cal_min_step_a": {"min": 1e-9},
-}
 
 
 def _rpu_on_sweep(unit_dir: Path) -> tuple[dict[str, float], dict]:
@@ -374,42 +333,6 @@ _SEQ_TRAN = re.compile(
 )
 RX_LOW_LIMIT = 0.8
 RX_HIGH_LIMIT = 2.0
-#: Valid translated output as a fraction of VDD (spec, "Electrical targets").
-RX_VALID_LOW_FRAC = 0.3
-RX_VALID_HIGH_FRAC = 0.7
-#: Whole-PHY suspend budget of row PWR-SUSP (A). A leaf that alone consumed
-#: the whole budget would fail it; no share is allocated to this leaf.
-PWR_SUSP_BUDGET_A = 50e-6
-#: sg13_hv terminal limit of row SUP: the 3.3 V maximum the HV model file
-#: quotes for drain-source, applied to every terminal of the pad-facing pair.
-HV_TERMINAL_LIMIT_V = 3.3
-
-RX_SE_LIMITS: dict[str, dict] = {}
-for _pad in ("p", "m"):
-    for _other in ("o0", "o1"):
-        for _trip in ("rise", "fall"):
-            RX_SE_LIMITS[f"vt_{_pad}_{_trip}_{_other}"] = {"min": RX_LOW_LIMIT, "max": RX_HIGH_LIMIT}
-        for _direction in ("rise", "fall"):
-            RX_SE_LIMITS[f"rxlo_{_pad}_0v8_{_direction}_{_other}"] = {"max": RX_VALID_LOW_FRAC}
-            RX_SE_LIMITS[f"rxhi_{_pad}_2v0_{_direction}_{_other}"] = {"min": RX_VALID_HIGH_FRAC}
-    RX_SE_LIMITS[f"rxse0_{_pad}_frac"] = {"max": RX_VALID_LOW_FRAC}
-    for _state, _levels in LINE_STATE_LEVELS.items():
-        RX_SE_LIMITS[f"wake_{_state}_{_pad}_frac"] = (
-            {"max": RX_VALID_LOW_FRAC} if _levels[_pad == "m"] == 0 else {"min": RX_VALID_HIGH_FRAC}
-        )
-    RX_SE_LIMITS[f"seq_partial_{_pad}_min_frac"] = {"min": RX_VALID_HIGH_FRAC}
-    RX_SE_LIMITS[f"seq_{_pad}_final_frac"] = {"max": RX_VALID_LOW_FRAC} if _pad == "m" else {"min": RX_VALID_HIGH_FRAC}
-for _rail in ("i33", "ivdd"):
-    for _state in LINE_STATE_LEVELS:
-        RX_SE_LIMITS[f"{_rail}_{_state.lower()}"] = {"max": PWR_SUSP_BUDGET_A}
-
-RX_STRESS_LIMITS: dict[str, dict] = {}
-for _phase in ("rx", "seq"):
-    for _pad in ("p", "m"):
-        for _device in ("n1", "p1"):
-            for _terminal in ("vgs", "vgd", "vds"):
-                RX_STRESS_LIMITS[f"{_phase}_{_pad}_{_device}_{_terminal}_max"] = {"max": HV_TERMINAL_LIMIT_V}
-                RX_STRESS_LIMITS[f"{_phase}_{_pad}_{_device}_{_terminal}_min"] = {"min": -HV_TERMINAL_LIMIT_V}
 
 
 def _ramp(unit_dir: Path, pad: str, other: str, ramp: str):
@@ -581,30 +504,25 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "rpu-cal": RPU_CAL_OUTPUTS,
     "rpu-mismatch": ("on.txt", "j.txt"),
 }
-LIMITS: dict[str, dict] = {
-    "tx-line-drive": LINE_DRIVE_LIMITS,
-    "tx-mismatch": LINE_DRIVE_LIMITS,
-    "tx-param-check": LINE_DRIVE_LIMITS,
-    "tx-off": TX_OFF_LIMITS,
-    "rx-se": RX_SE_LIMITS,
-    "rx-se-stress": RX_STRESS_LIMITS,
-    "rx-diff": RX_DIFF_LIMITS,
-    "rx-mismatch": RX_DIFF_LIMITS,
-    "rpu-attach": RPU_ATTACH_LIMITS,
-    "rpu-cal": RPU_CAL_LIMITS,
-    "rpu-mismatch": RPU_POPULATION_LIMITS,
-}
 
 
-def evaluate(experiment: str, metrics: dict[str, float]) -> list[dict]:
-    """Limit failures of one unit's metrics (missing metrics included)."""
+def evaluate(checks: dict[str, dict], metrics: dict[str, float]) -> list[dict]:
+    """Limit failures of one unit's metrics against a bench's captured
+    ``checks``: a graded metric the unit lacks is a failure, never skipped.
+
+    A check carrying only a ``description`` names no limit and is not graded,
+    as in :func:`harness.report.evaluate_checks`.
+    """
     failures: list[dict] = []
-    for name, limits in LIMITS[experiment].items():
+    for name, spec in checks.items():
+        limits = {kind: spec[kind] for kind in LIMIT_KEYS if kind in spec}
+        if not limits:
+            continue
         if name not in metrics:
             failures.append({"measurement": name, "kind": "missing", "limit": limits, "value": None})
             continue
         value = metrics[name]
-        for kind in ("min", "max"):
+        for kind in LIMIT_KEYS:
             if kind in limits and (
                 (kind == "min" and value < limits[kind]) or (kind == "max" and value > limits[kind])
             ):

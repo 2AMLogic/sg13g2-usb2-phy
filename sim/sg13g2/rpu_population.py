@@ -18,7 +18,10 @@ current at the held code, 25 C / 3.3 V / D+ 0 V, must be the same in both.
 A seed whose calibration fails or is not monotonic, that lacks a graded
 point of the required set, or that reaches another code than its own, is a
 fail: it stays in the population and nothing is aborted. The verdict is put on
-every point of the seed (``seed_ok``), so the record fails with it.
+every point of the seed (``seed_ok``), so the record fails with it. Every
+limit is read from the ``rpu-mismatch`` manifest the campaign captured: a
+point is graded on its electrical checks, the same-draw rule on
+``draw_delta_rel``.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from harness.corners import CORNERS, Corner, PvtPoint, resolve_corners, supply_p
 from harness.pdk import PdkNotFound
 from sg13g2 import campaign
 from sg13g2 import corners as sg_corners
-from sg13g2.benches import RPU_DRAW_TOLERANCE, evaluate
+from sg13g2.benches import evaluate
 from sg13g2.deck import RPU_DUT, load
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
@@ -175,17 +178,35 @@ def annotate(results, meta, cal: dict[int, dict]) -> None:
             result.measurements["draw_delta_rel"] = anchors[seed]
 
 
-def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float], seeds,
-                  *, control: bool = False, reference: tuple[float, int] | None = None,
+def point_checks(checks: dict) -> dict:
+    """The captured checks one graded point's own extraction is held to:
+    every check that is not derived after collection, i.e. the envelope
+    margin and the attach time. The derived checks (:data:`DERIVED`) are
+    judged over the whole seed by :func:`seed_verdicts`."""
+    return {name: spec for name, spec in checks.items() if name not in DERIVED}
+
+
+def draw_tolerance(checks: dict) -> float:
+    """The captured ``draw_delta_rel`` limit: the relative branch-current
+    difference within which two runs drew the same devices, which the
+    same-draw rule and the variation rule of the parameter check share."""
+    return checks["draw_delta_rel"]["max"]
+
+
+def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float], seeds, *,
+                  checks: dict, control: bool = False, reference: tuple[float, int] | None = None,
                   require_variation: bool = False) -> list[dict]:
     """One row per seed of the population, in ``seeds`` order.
 
     Every seed needs :data:`REQUIRED_POINTS`, so a point that was never
-    submitted or has no result is a fail, never a smaller population.
-    ``control`` (a fixed code, no calibration) grades the envelope and attach
-    time alone. The parameter check passes ``reference``, the recorded grid's
-    ``(margin, code)`` at the named condition, and ``require_variation``: the
-    seeds' branch currents at the calibration condition must differ.
+    submitted or has no result is a fail, never a smaller population. Each
+    completed point is graded against the captured ``checks`` that are not
+    derived (:func:`point_checks`), and the same-draw rule against their
+    ``draw_delta_rel`` limit. ``control`` (a fixed code, no calibration)
+    grades the electrical limits alone. The parameter check passes
+    ``reference``, the recorded grid's ``(margin, code)`` at the named
+    condition, and ``require_variation``: the seeds' branch currents at the
+    calibration condition must differ.
     """
     by_seed: dict[int, dict] = {}
     for result in results:
@@ -197,6 +218,7 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
         anchor = by_seed.get(seed, {}).get((CAL_TEMP_C, CAL_VDD33_V, None))
         anchors[seed] = (anchor.measurements.get("i_anchor_a", math.nan)
                          if anchor is not None and anchor.status == "ok" else math.nan)
+    electrical, tolerance = point_checks(checks), draw_tolerance(checks)
     rows = []
     for seed in seeds:
         found = cal[seed]
@@ -211,7 +233,7 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
         times = [r.measurements["t_attach_us"] for r in ok if "t_attach_us" in r.measurements]
         reached = sorted({int(r.measurements["code_reached"]) for r in ok if "code_reached" in r.measurements})
         held = [r for r in ok if r.measurements.get("code_reached") == found["code"]]
-        limited = [r for r in ok if evaluate(campaign.ATTACH_GRID_EXPERIMENT, r.measurements)]
+        limited = [r for r in ok if evaluate(electrical, r.measurements)]
         passing = [r for r in held if r not in limited]
         refused = len(REQUIRED_POINTS) - len(ok)
         reasons = []
@@ -228,7 +250,7 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
             reasons.append("outside the envelope")
         elif limited:
             reasons.append("attach limit")
-        if not control and found["code"] != NO_CODE and not delta <= RPU_DRAW_TOLERANCE:
+        if not control and found["code"] != NO_CODE and not delta <= tolerance:
             reasons.append("same-draw check failed")
         if reference is not None:
             margin, code = reference
@@ -238,7 +260,7 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
                 reasons.append(f"named-condition margin {named_margin:.6g} differs from the grid's {margin:.6g}")
         if require_variation:
             others = [anchors[other] for other in seeds if other != seed]
-            if not others or not all(abs(anchors[seed] - value) > RPU_DRAW_TOLERANCE * abs(value)
+            if not others or not all(abs(anchors[seed] - value) > tolerance * abs(value)
                                      for value in others):
                 reasons.append("no measurable variation between the enabled seeds")
         rows.append({
@@ -263,7 +285,7 @@ def _span(values, scale=1.0, digits=4) -> str:
             f"max {max(finite):.{digits}g}, sigma {spread:.{digits}g}")
 
 
-def summary_notes(rows, *, control: bool = False) -> list[str]:
+def summary_notes(rows, *, tolerance: float, control: bool = False) -> list[str]:
     """The population verdict as record notes."""
     passed = sum(1 for row in rows if row["pass"])
     codes = Counter(row["code"] for row in rows)
@@ -288,7 +310,7 @@ def summary_notes(rows, *, control: bool = False) -> list[str]:
             f"{len(bad)} not monotonic, {len(lost)} without a calibration",
             "Smallest trim step per seed, uA: " + _span([row["cal_min_step_a"] for row in rows], 1e6),
             "Same-draw check, relative difference of the branch current between the calibration and graded "
-            "runs: " + _span([row["draw_delta_rel"] for row in rows]) + f" (limit {RPU_DRAW_TOLERANCE:g})",
+            "runs: " + _span([row["draw_delta_rel"] for row in rows]) + f" (limit {tolerance:g})",
         ]
     failed = [row for row in rows if not row["pass"]]
     notes += [f"Failed seed {row['seed']}: code {row['code']}, {row['reason']}" for row in failed[:20]]
@@ -332,6 +354,7 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
         reference = grid_point(population["match_grid"], die, temp, rail)
     vary = bool(population.get("require_variation"))
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
+    checks = tb.checks
     control = fixed_code is not None
     if control and not 0 <= fixed_code <= CODE_MAX:
         raise campaign.CampaignError(f"--fixed-code must be 0..{CODE_MAX}")
@@ -358,7 +381,7 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
                      f"{GRID_MARGIN_TOLERANCE:g} of nominal current")
     if vary:
         notes.append("Parameter check of the draws: the branch current at the held code, 25 C / 3.3 V / D+ 0 V, "
-                     f"must differ between every two seeds by more than {RPU_DRAW_TOLERANCE:g} relative")
+                     f"must differ between every two seeds by more than {draw_tolerance(checks):g} relative")
     record_extra = {**extra, "Mismatch sections": " ".join(mm.sections), "Seeds": f"{first}..{first + count - 1}",
                     "Sample count": str(count), "mm_en": str(mm_en)}
 
@@ -398,14 +421,16 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
     rows: list[dict] = []
 
     def grade(results):
-        rows.extend(seed_verdicts(results, meta, cal, (temp, rail), seeds, control=control,
+        rows.extend(seed_verdicts(results, meta, cal, (temp, rail), seeds, checks=checks, control=control,
                                   reference=reference, require_variation=vary))
         passed = {row["seed"]: row["pass"] for row in rows}
         for result in results:
             if result.status == "ok":
                 result.measurements["seed_ok"] = 1.0 if passed[meta[result.point.corner_id][0]] else 0.0
 
-    def post(results):
+    def post(captured, results):
+        nonlocal checks
+        checks = captured.checks
         if not control:
             annotate(results, meta, cal)
         grade(results)
@@ -416,11 +441,12 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
                        f"at die {die}, not a PVT grid over dies"),
         notes=[*notes, "Points named *_x are the opposing rail extremes (VDD33, VDD) = (3 V, 1.32 V) and "
                        "(3.6 V, 1.08 V); the others pair VDD with VDD33"],
-        extra=record_extra, result_notes=lambda _: summary_notes(rows, control=control),
+        extra=record_extra,
+        result_notes=lambda captured, _: summary_notes(rows, tolerance=draw_tolerance(captured.checks), control=control),
         allow_toolchain_drift=allow_toolchain_drift, max_units_per_job=UNITS_PER_JOB, derived=DERIVED, require_fleet_results=True,
         prelude=prelude, annotate=post, bundle_hook=lambda bundle, _: write_seeds(bundle, rows),
     )
-    for line in summary_notes(rows, control=control):
+    for line in summary_notes(rows, tolerance=draw_tolerance(checks), control=control):
         print(f"{tag}: {line}")
     return 0 if rows and all(row["pass"] for row in rows) else 1
 

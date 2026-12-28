@@ -18,6 +18,8 @@ from sg13g2.corners import register_corners
 from sg13g2.deck import RPU_DUT, load
 
 SIM_DIR = Path(__file__).resolve().parents[1]
+#: The captured checks of the population bench.
+CHECKS = load(SIM_DIR / "rpu-mismatch").checks
 TEMPS, SUPPLIES = [-40, 25, 125], [3.0, 3.3, 3.6]
 NAMED = (125.0, 3.0)
 
@@ -81,7 +83,7 @@ class VerdictTests(unittest.TestCase):
         if change:
             change(results)
         pop.annotate(results, self.meta, self.cal)
-        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=control)
+        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=control)
 
     def of(self, results, seed, temp=25.0, vdd=3.3):
         return next(r for r in results if self.meta[r.point.corner_id][:2] == (seed, True)
@@ -118,11 +120,35 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual([r["pass"] for r in rows], [False, True])
         self.assertIn("same-draw", rows[0]["reason"])
 
+    def test_the_same_draw_limit_is_the_captured_draw_delta_rel_check(self):
+        self.assertEqual(pop.draw_tolerance(CHECKS), 1e-4)
+        results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0, i_anchor_a=2.2066e-3)
+                   for p in self.points]
+        pop.annotate(results, self.meta, self.cal)
+        loosened = {**CHECKS, "draw_delta_rel": {"max": 1e-2}}
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=loosened)
+        self.assertEqual([r["pass"] for r in rows], [True, True])
+
     def test_fixed_code_control_fails_on_the_envelope_alone(self):
         self.cal = {s: {"code": 16, "i_sel": math.nan, "min_step": math.nan, "ok": False} for s in (1, 2)}
         results = [result(p, env_margin_min=-0.1, t_attach_us=0.5, code_reached=16.0) for p in self.points]
-        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True)
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
         self.assertEqual([r["reason"] for r in rows], ["outside the envelope"] * 2)
+
+    def test_the_control_grades_the_electrical_checks_it_is_given(self):
+        self.assertEqual(set(pop.point_checks(CHECKS)), {"env_margin_min", "t_attach_us"})
+        self.cal = {s: {"code": 25, "i_sel": math.nan, "min_step": math.nan, "ok": False} for s in (1, 2)}
+        results = [result(p, env_margin_min=0.02, t_attach_us=3.0, code_reached=25.0) for p in self.points]
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
+        self.assertEqual([r["reason"] for r in rows], ["attach limit"] * 2)
+        self.assertEqual([r["points_failed"] for r in rows], [15, 15])
+        loosened = {**CHECKS, "t_attach_us": {"max": 5.0}}
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=loosened, control=True)
+        self.assertEqual([r["pass"] for r in rows], [True, True], "the attach time is graded at the given limit")
+        for r in results:
+            del r.measurements["t_attach_us"]
+        rows = pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True)
+        self.assertEqual([(r["pass"], r["points_failed"]) for r in rows], [(False, 15)] * 2)
 
 
 class FlowTests(unittest.TestCase):
@@ -145,9 +171,12 @@ class FlowTests(unittest.TestCase):
             results = [result(p, env_margin_min=0.02, t_attach_us=0.5, i_anchor_a=2.2e-3,
                               code_reached=float(kwargs["point_params"][p.corner_id]["rpu_code"]))
                        for p in kwargs["points"]]
-            kwargs["annotate"](results)
+            captured = load(SIM_DIR / experiment)
+            kwargs["annotate"](captured, results)
             calls.append(("seed_ok", {kwargs["seeds"][r.point.corner_id]: r.measurements["seed_ok"]
                                       for r in results}))
+            if kwargs.get("result_notes"):
+                calls.append(("notes", kwargs["result_notes"](captured, results)))
             with TemporaryDirectory() as tmp:
                 kwargs["bundle_hook"](Path(tmp), results)
                 with (Path(tmp) / "seeds.csv").open(newline="") as handle:
@@ -176,6 +205,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(sorted(cal["seeds"].values()), [11, 12, 13])
         self.assertEqual({(p.temp_c, p.vdd) for p in cal["points"]}, {(25.0, 3.3)})
         self.assertEqual(calls["seed_ok"], {11: 1.0, 12: 0.0, 13: 1.0})
+        self.assertTrue(any("Same-draw check" in line and "(limit 0.0001)" in line for line in calls["notes"]), calls["notes"])
 
     def test_a_population_with_no_calibration_is_still_graded(self):
         rc, calls = self.run_flow({"label": "t", "corner": "tt", "temp_c": 25, "vdd33": 3.3,
@@ -216,7 +246,7 @@ class GradingGuardTests(unittest.TestCase):
     def check_rows(self, currents, margin=0.02, code=25):
         results = [result(p, env_margin_min=0.02, t_attach_us=0.5, code_reached=25.0,
                           i_anchor_a=currents[self.meta[p.corner_id][0]]) for p in self.points]
-        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], control=True,
+        return pop.seed_verdicts(results, self.meta, self.cal, NAMED, [1, 2], checks=CHECKS, control=True,
                                  reference=(margin, code), require_variation=True)
 
     def test_parameter_check_compares_grid_and_requires_variation(self):

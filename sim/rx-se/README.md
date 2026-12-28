@@ -169,7 +169,8 @@ deck. To repeat an individual probe, take its deck from the [binding
 archive](corners/20261226-110700-a44f251/points.tar.gz), expand `$PDK_ROOT`
 in the copied model paths, and place the archived DUT and current bench
 fragment beside it. Run `ngspice -b` on that deck and read its outputs with
-`sg13g2.benches.extract_rx_se` and `evaluate("rx-se", metrics)`.
+`sg13g2.benches.extract_rx_se`, then grade them with the bench's captured
+checks: `evaluate(campaign.load(campaign.SIM_DIR / "rx-se").checks, metrics)`.
 
 **Fleet evidence on the revised fixture (#73).** The eight `a44f251` records
 under [Recorded results](#recorded-results) are superseded by eight records

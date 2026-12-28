@@ -33,8 +33,6 @@ from harness.runner import PointResult
 from sg13g2 import campaign
 from sg13g2.benches import (
     LINE_STATE_LEVELS,
-    PWR_SUSP_BUDGET_A,
-    RX_SE_LIMITS,
     RX_SE_OUTPUTS,
     SEQ_FINAL_NS,
     SEQ_PARTIAL_NS,
@@ -55,6 +53,8 @@ PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", so
 POINT = PvtPoint(Corner("tt", ("mos_tt", "mos_tt", "res_typ")), 25.0, 3.3)
 RAMP_STEP = 0.02
 PADS = [round(index * RAMP_STEP, 6) for index in range(int(3.6 / RAMP_STEP) + 1)]
+#: The captured checks of the RX-SE bench.
+RX_SE = load(campaign.SIM_DIR / "rx-se").checks
 
 
 def wrdata(path: Path, columns) -> None:
@@ -154,7 +154,8 @@ def write_rx_stress_unit(unit: Path, *, pad_max=3.6, rail=3.3, seq_rail33_min=0.
 
 
 def failures(metrics, experiment="rx-se"):
-    return {(item["measurement"], item["kind"]) for item in evaluate(experiment, metrics)}
+    checks = load(campaign.SIM_DIR / experiment).checks
+    return {(item["measurement"], item["kind"]) for item in evaluate(checks, metrics)}
 
 
 class RxSeExtractorTests(unittest.TestCase):
@@ -171,11 +172,11 @@ class RxSeExtractorTests(unittest.TestCase):
         self.assertEqual((metrics["rxse1_p_frac"], metrics["rxse1_m_frac"]), (1.0, 1.0))
         self.assertEqual(metrics["wake_k_m_frac"], 1.0)
         self.assertEqual(metrics["ipu_j"], 2e-4)
-        self.assertLess(metrics["i33_j"], PWR_SUSP_BUDGET_A)
+        self.assertLess(metrics["i33_j"], RX_SE["i33_j"]["max"])
         self.assertEqual((metrics["seq_partial_p_min_frac"], metrics["seq_p_final_frac"]), (1.0, 1.0))
         self.assertEqual((metrics["seq_m_final_frac"]), 0.0)
-        self.assertEqual(set(RX_SE_LIMITS) - set(metrics), set())
-        self.assertEqual(sorted(set(metrics) - set(RX_SE_LIMITS))[:4], ["hyst_m_o0", "hyst_m_o1", "hyst_p_o0", "hyst_p_o1"])
+        self.assertEqual(set(RX_SE) - set(metrics), set())
+        self.assertEqual(sorted(set(metrics) - set(RX_SE))[:4], ["hyst_m_o0", "hyst_m_o1", "hyst_p_o0", "hyst_p_o1"])
 
     def test_rising_threshold_above_the_window_fails(self):
         with TemporaryDirectory() as tmp:
@@ -453,29 +454,29 @@ quit
         self.assertEqual(over["n1_vds_max"], 3.3)
 
     def test_binding_margin_is_the_smallest_relative_clearance(self):
-        metrics = {name: 1.4 for name in RX_SE_LIMITS}
-        metrics.update({name: 1.4 for name in RX_SE_LIMITS if name.startswith("vt_")})
-        metrics.update({name: 0.1 for name in RX_SE_LIMITS if name.startswith("rxlo_")})
-        metrics.update({name: 0.9 for name in RX_SE_LIMITS if name.startswith("rxhi_")})
-        metrics.update({name: 0.1 for name in RX_SE_LIMITS if name.startswith("rxse0_")})
-        for name in RX_SE_LIMITS:
+        metrics = {name: 1.4 for name in RX_SE}
+        metrics.update({name: 1.4 for name in RX_SE if name.startswith("vt_")})
+        metrics.update({name: 0.1 for name in RX_SE if name.startswith("rxlo_")})
+        metrics.update({name: 0.9 for name in RX_SE if name.startswith("rxhi_")})
+        metrics.update({name: 0.1 for name in RX_SE if name.startswith("rxse0_")})
+        for name in RX_SE:
             if name.startswith("wake_"):
-                limits = RX_SE_LIMITS[name]
+                limits = RX_SE[name]
                 metrics[name] = limits["min"] + 0.1 if "min" in limits else limits["max"] - 0.1
             elif name.startswith("i"):
                 metrics[name] = 1e-9
             elif name.startswith("seq_partial"):
                 metrics[name] = 0.9
             elif name.startswith("seq_"):
-                limits = RX_SE_LIMITS[name]
+                limits = RX_SE[name]
                 metrics[name] = limits["min"] + 0.1 if "min" in limits else limits["max"] - 0.1
         metrics["vt_p_fall_o0"] = 0.82
         metrics["vt_m_rise_o1"] = 1.98
-        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)
+        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE)
         self.assertEqual((name, bound), ("vt_m_rise_o1", "max"))
         self.assertAlmostEqual(gap, 0.02 / 2.0)
         metrics["vt_m_rise_o1"] = 1.6
-        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)
+        gap, name, bound = campaign.binding_margin("RX-SE", metrics, RX_SE)
         self.assertEqual((name, bound), ("vt_p_fall_o0", "min"))
         self.assertAlmostEqual(gap, 0.02 / 0.8)
 
@@ -483,7 +484,7 @@ quit
         tb = load(campaign.SIM_DIR / "rx-se")
         points = campaign.build_points(tb, None, None, None)
         metrics = {}
-        for name, limits in RX_SE_LIMITS.items():
+        for name, limits in tb.checks.items():
             if "min" in limits and "max" in limits:
                 metrics[name] = 1.4
             elif "min" in limits:
@@ -717,8 +718,8 @@ class RxFleetRecordTests(unittest.TestCase):
 
     def test_binding_population_sits_at_the_grid_point_of_least_margin(self):
         def margin(row):
-            metrics = {name: float(row[name]) for name in RX_SE_LIMITS if row.get(name)}
-            return campaign.binding_margin("RX-SE", metrics, RX_SE_LIMITS)[0]
+            metrics = {name: float(row[name]) for name in RX_SE if row.get(name)}
+            return campaign.binding_margin("RX-SE", metrics, RX_SE)[0]
 
         corner, condition = min(self.rows(GRID), key=margin)["corner_id"].split("_", 1)
         for row in self.rows(BINDING):
