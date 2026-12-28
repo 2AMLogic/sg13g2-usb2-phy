@@ -42,7 +42,7 @@ C {lab_pin.sym} 20 30 0 0 {name=l3 lab=vss}
 C {lab_pin.sym} 20 0 0 0 {name=l4 lab=vss}
 C {sg13g2_pr/sg13_hv_nmos.sym} 360 0 0 0 {name=NC model=sg13_hv_nmos w=360u l=0.45u ng=36 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 380 -30 0 0 {name=l5 lab=pad}
-C {lab_pin.sym} 340 0 0 0 {name=l6 lab=en}
+C {lab_pin.sym} 340 0 0 0 {name=l6 lab=enc}
 C {lab_pin.sym} 380 30 0 0 {name=l7 lab=nmid}
 C {lab_pin.sym} 380 0 0 0 {name=l8 lab=vss}
 C {sg13g2_pr/sg13_hv_pmos.sym} 720 0 0 0 {name=PD model=sg13_hv_pmos w=630u l=0.45u ng=63 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
@@ -219,3 +219,13 @@ C {lab_pin.sym} 380 1680 0 0 {name=l143 lab=nmid}
 C {lab_pin.sym} 340 1710 0 0 {name=l144 lab=nen}
 C {lab_pin.sym} 380 1740 0 0 {name=l145 lab=vss}
 C {lab_pin.sym} 380 1710 0 0 {name=l146 lab=vss}
+C {sg13g2_pr/sg13_hv_pmos.sym} 720 1710 0 0 {name=CBP model=sg13_hv_pmos w=96u l=0.45u ng=48 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 740 1680 0 0 {name=l147 lab=vdd33}
+C {lab_pin.sym} 700 1710 0 0 {name=l148 lab=nen}
+C {lab_pin.sym} 740 1740 0 0 {name=l149 lab=enc}
+C {lab_pin.sym} 740 1710 0 0 {name=l150 lab=vdd33}
+C {sg13g2_pr/sg13_hv_nmos.sym} 1080 1710 0 0 {name=CBN model=sg13_hv_nmos w=8u l=0.45u ng=4 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 1100 1680 0 0 {name=l151 lab=enc}
+C {lab_pin.sym} 1060 1710 0 0 {name=l152 lab=nen}
+C {lab_pin.sym} 1100 1740 0 0 {name=l153 lab=vss}
+C {lab_pin.sym} 1100 1710 0 0 {name=l154 lab=vss}
