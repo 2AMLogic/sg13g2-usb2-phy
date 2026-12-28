@@ -211,17 +211,45 @@ at 3.600 V, and XMP / XMP2 / XMN2 / XWPX / XGPP reach 3.820 V on `mx`.
 With the pad swept down to zero, XPD reaches −3.600 V drain-to-source.
 XNC's VGS / VGD peak at 4.503 V in drive, on the same `en_h` kick.
 
-`XNC` now never sees more than the pad. With both stack devices off,
-`nmid` was a floating node: the release edges of `en_h` and `gn` left it
-0.25 V below `vss`, so the drive bench's released tail put 3.815 V across
-`XNC` from a 3.6 V pad, and the released DC sweep read 3.548 V with
-`nmid` adrift at 0.05 V. `XNPD` (gate `nen`) holds `nmid` at `vss` while
-released: the released sweep and sequencing now read 3.600 / 0.000 / 3.600
-and 3.601 / 0.058 / 3.600, and the drive maximum 3.612 V is the pad itself
-at the enable edge. The enable shifter flips `nen` before `en_h` in both
-directions, so `XNPD` and `XNC` never conduct together; every graded
-TX-DC / TX-Z / TX-EDGE metric moved by less than 1e-4 relative on the six
-grids.
+`XNPD` bounds the released `XNC` voltage but does not remove all of the
+excess over the pad. With both stack devices off, `nmid` was a floating
+node: the release edges of `en_h` and `gn` left it 0.25 V below `vss`, so
+the drive bench's released tail put 3.815 V across `XNC` from a 3.6 V pad,
+and the released DC sweep read 3.548 V with `nmid` adrift at 0.05 V.
+`XNPD` (gate `nen`) holds `nmid` at `vss` while released: the steady
+released sweep now reads 3.600 / 0.000 / 3.600 and sequencing 3.601 /
+0.058 / 3.600. The drive transient still peaks at 3.612 V, just after
+disable and not at the enable edge. In a replay of FS / −40 °C / 3.6 V
+(`tx-line-drive/corners/20261228-160649-081697c`), at 1003.336 ns the
+external D− pad is at 3.589 V, the `XNC` drain (the node behind the series
+resistor) at 3.598 V and `nmid` at −13.8 mV. The peak is therefore 23 mV
+above the instantaneous external pad and 12 mV above 3.6 V; this transient
+excess stays in the SUP assessment below.
+
+**`XNPD` and `XNC` conduct together at release.** The enable shifter flips
+`nen` before `en_h` in both directions. On enable that turns `XNPD` off
+before `XNC` turns on; on release it turns `XNPD` on while `XNC` is still
+on, a brief path from a high pad to `vss`. (The netlist comment above
+`XNPD` says the two never conduct together. That is wrong for release. The
+file is left byte-identical here because the recorded grids freeze its
+sha256; correct the comment with the next DUT change.) Local replays of
+the released-high D− line:
+
+| Replay | Both above 0.1 mA | Peak `XNC` / `XNPD` current | Charge through `XNPD` |
+|---|---|---|---|
+| FS / −40 °C / 3.6 V | 1002.73–1003.17 ns | 2.10 / 1.85 mA | 0.54 pC |
+| SS / `res_bcs` / 25 °C / 3.6 V | 1004.00–1005.12 ns | 1.84 / 1.89 mA | 1.41 pC |
+
+On D+, released low, the smaller of the two currents stays under 40 µA. In
+the FS replay, tying the `XNPD` gate to `vss` as a diagnostic changes the
+pad waveforms from 999 to 1099 ns by at most 2.7 mV on D− and 0.6 mV on D+
+(50 pF bench load). The overlap was measured on these two units only. The
+gating is unchanged: no spec row bounds this current.
+
+Every graded TX-DC / TX-Z / TX-EDGE metric moved by less than 1e-3
+relative on the three line-drive grids against `436e59d3`; the largest
+change is `rf_ratio_m_min` at SS / −40 °C / 3.6 V, 1.073365 to 1.072391
+(9.1e-4), passing both times.
 
 **Why `en_h` overshoots, and what was tried.** A local probe of the worst
 unit (SS / `res_bcs` / 25 °C / 3.6 V, `tx-line-drive/corners/20261228-123022-d153ac8`)
@@ -237,15 +265,30 @@ fixed-gate cascode: on four local replays the falls stretch to 10.0–11.3 ns
 (from 5.5–6.8 ns) against rises of 5.3–5.9 ns, so rise/fall drops to
 0.48–0.57 (limit 0.9–1.11) and the crossover moves to 2.75–3.00 V (limit
 1.3–2.0 V) at every corner. Re-tuning the ramps around a re-gated stack is
-a redesign of the edge timing, not a bound. A clamp cannot hold the node:
-the displacement current is about 0.24 A over the 5 ns rise, so keeping
-`en_h` within 0.1 V would need a pull-up under 0.4 Ω (several hundred µm
-of pmos on the output of a ratioed shifter whose 12 µm HV NMOS is driven
-at VGS = 1.08 V). A capacitor on `en_h` only scales the kick,
+a redesign of the edge timing, not a bound. A clamp is not ruled out. The
+charge to absorb is small (0.84 pF over about 3 V in 5 ns averages about
+0.5 mA). A replay of the same unit with an ideal diagnostic clamp on
+`en_h`, drawing max(V(`en_h`) − V(`vdd33`), 0) / 100 Ω into `vdd33`, lowers
+the peak from 4.507 V to 3.657 V with 0.57 mA peak clamp current (about
+2.0 pC). That is within 0.1 V of the rail at this corner. The clamp is an
+equation, not a circuit: no transistor-level clamp or shifter resizing has
+been replayed, so its physical feasibility (including loading of the
+ratioed shifter, whose 12 µm HV NMOS is driven at VGS = 1.08 V, and the
+other corners) is open. A capacitor on `en_h` only scales the kick,
 C_XNC / (C_enh + C_add): about 2.2 pF gives roughly 0.3 V (3.9 V at the
 3.6 V rail) and slows the enable and release edges from about 3 ns to
 10–20 ns. The kick is a 5 ns event, once per SE0 exit (end of packet), and
 is listed as a failing SUP item.
+
+**Other devices on `en_h`.** The stress probes cover the output-path and
+pad-domain devices, not every gate on the enable. The kick also reaches:
+`XLS_EN.XHN2` (drain on `en_h`, source on `vss`: VDS 4.507 V); `XNA4` and
+`XNB4` on both lines (VGS and VGD 4.507 V); `XNA2` and `XNB2` on both lines
+(VGD 4.507 V, when `n1` / `n2` is low); and `XLS_EN.XHP1` / `XHP2` (VGD
+4.507 V, `en_h` against `nen`). The `XHN2` VDS and `XNA4` / `XNB4` VGS are
+the `en_h` node voltage itself; the rest come from the replay of the same
+unit. That replay also reads 3.76 V and 3.68 V drain-to-source on `XNA2`
+and `XNB2`.
 
 **Why `mx` overshoots in sequencing, and what was tried.** With the pad
 held at 3.6 V, `XMX1` releases `mx` once VDD33 is within |Vtp| of the pad
@@ -269,8 +312,9 @@ drain-source voltage `cornerMOShv.lib` quotes for both HV devices, the
 process-specification 3.3 V gate limits (§§2.4–2.5), and the model card's
 own `VGS_MAX = VGD_MAX = VDS_MAX = 3.0 V` note in `sg13g2_moshv_parm.lib`,
 read as for the pull-up below. No device is within all three. Against
-the 3.3 V figures, `XNC` (4.503 V VGS / VGD), `XMN` and `XMP` (4.507 V)
-fail in drive through the `en_h` kick; with the released pad at 3.6 V,
+the 3.3 V figures, `XNC` (4.503 V VGS / VGD), `XMN`, `XMP`,
+`XLS_EN.XHN2`, `XLS_EN.XHP1` / `XHP2`, and `XNA2`, `XNA4`, `XNB2`, `XNB4`
+on both lines (4.507 V) fail in drive through the `en_h` kick; with the released pad at 3.6 V,
 `XPD`, `XNC`, `XMP`, `XMN`, `XMP2`, `XMN2`, `XMX1`, `XMX2B`, `XWPX` and
 `XGPP` each take 3.600 V between two terminals, which is the 3.0–3.6 V
 window the row forbids narrowing; in sequencing `XMX1`, `XMX2`, `XMX2B`
@@ -280,14 +324,14 @@ sits on a 3.6 V rail. The 3.0 V model-card figure is exceeded on every
 row. These are reported as
 **failing SUP items, not waived**. The design bounds the released pad
 current (above) and, since `XNPD`, the released `XNC` drain-to-source
-voltage to the pad; it does not bound the terminal voltages: a 3.3 V
+voltage to the pad in the steady released state (the release transient
+reaches 3.612 V, above); it does not bound the terminal voltages: a 3.3 V
 device on a pad that may be 0.6 V above the local supply cannot be spared
 at the leaf, and the connector-path clamp that bounds it is the
 integrator's (IF-PAD). The two internal overshoots that remain above the
 rail and the pad, `en_h` (XMN / XMP at 4.5 V) and `mx` in sequencing
-(3.82 V), are characterised above with the fixes that were evaluated;
-bounding either needs a low-side stack redesign or a capacitor of several
-pF, and both stay open.
+(3.82 V), are characterised above with the fixes that were evaluated.
+Neither has a demonstrated transistor-level fix, and both stay open.
 [Grid records](../sim/tx-line-drive/README.md#grid-records-on-the-released-midpoint-pull-down-86a9716a)
 and [TX-OFF records](../sim/tx-off/README.md#grid-records-on-the-released-midpoint-pull-down-86a9716a).
 
@@ -519,8 +563,9 @@ rise/fall 0.924–1.086) and at the PDK resistor corners (90 points;
 (least impedance 868 kΩ at FF / 125 °C / 3.6 V, 745 kΩ at the resistor
 corners, against 300 kΩ). The released `XNC` drain-to-source voltage is
 the pad on every unit (3.600 V in the released sweep and 3.601 V in
-sequencing; 3.548 V and 3.549 V before), and the drive maximum is the pad
-(3.612 V; 3.815 V before). The `en_h` (4.507 V) and sequencing `mx`
+sequencing; 3.548 V and 3.549 V before), and the drive maximum, in the
+release transient, is 3.612 V (3.815 V before), 23 mV above the
+instantaneous pad; `XNPD` and `XNC` conduct together briefly there. The `en_h` (4.507 V) and sequencing `mx`
 (3.820 V) overshoots are unchanged and remain failing SUP items.
 [Line-drive records](../sim/tx-line-drive/README.md#grid-records-on-the-released-midpoint-pull-down-86a9716a),
 [TX-OFF records](../sim/tx-off/README.md#grid-records-on-the-released-midpoint-pull-down-86a9716a).
@@ -737,11 +782,14 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
 
 - Bound the two TX-leaf terminal stresses that still exceed the rail and
   the pad: the shifted-enable gate overshoot (`XMN` / `XMP` at 4.5 V,
-  XNC's gate with it) and the `mx` overshoot in sequencing (3.82 V against
-  a 3.60 V pad). Both are characterised in the stress section with the
-  fixes evaluated; bounding them needs a low-side stack redesign with
-  re-tuned ramps, or a capacitor of several pF. The released `XNC`
-  drain-to-source voltage is bounded to the pad by `XNPD`; the pad-facing
+  XNC's gate and the other enable-driven devices with it) and the `mx`
+  overshoot in sequencing (3.82 V against a 3.60 V pad). Both are
+  characterised in the stress section with the fixes evaluated; neither has
+  a demonstrated transistor-level fix (a clamp on `en_h` is untried as a
+  circuit). `XNPD` bounds the steady released `XNC` drain-to-source voltage
+  to the pad; the 3.612 V release transient and the brief `XNC` / `XNPD`
+  overlap remain, and the netlist comment denying the overlap needs
+  correcting with the next DUT change. The pad-facing
   3.6 V stresses stay failing SUP items until the assembled connector
   clamp path is qualified (TX-OFF, SUP and IF-PAD). Recovery after
   removing the pad stress is recorded; a faster return of `mx` to the

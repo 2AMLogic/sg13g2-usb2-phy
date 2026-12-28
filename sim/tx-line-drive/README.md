@@ -94,8 +94,10 @@ manifests additionally record the `XNPD` terminals (`st_*_npd_*`).
   SS / `res_bcs` / −40 °C / 3.6 V), crossovers 1.415–1.937 V. Supersedes
   `20261228-123022-d153ac8`.
 
-In drive on these grids the released `XNC` drain-to-source voltage is
-the pad (3.612 V at most, 3.815 V before `XNPD`); the `en_h` kick is
+In drive on these grids the `XNC` drain-to-source voltage peaks at 3.612 V
+(3.815 V before `XNPD`), in the release transient, 23 mV above the
+instantaneous external pad; `XNPD` and `XNC` conduct together briefly
+there (`design/README.md`). The `en_h` kick is
 unchanged: `XMN` VGS / VGD and `XMP` VGD reach 4.507 V and `XNC` VGS / VGD
 4.503 V at SS / `res_bcs` / 25 °C / 3.6 V, at the single-ended SE0→J and
 SE0→K edges (`design/README.md`, "Why `en_h` overshoots").
