@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tarfile
 import time
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
@@ -460,15 +461,15 @@ def execute(
 ) -> tuple[int, dict | None, list[PointResult]]:
     """Run one experiment's points and return ``(exit status, record, results)``.
 
-    Callers that grade the returned results can pass a loaded testbench to
-    run and grade against the same capture. A name loads it at run entry.
+    A loaded testbench supplies its captured manifest and fragment bytes.
+    Passing a name captures the fixture at run entry.
     The exit status is what :func:`run` returns; ``record`` is the record
     dict of a recorded run (``None`` for ``--no-write``) and ``results`` the
     per-point results, so a caller such as the ATTACH calibration can read a
     measurement back before it composes the next run. Both callbacks receive
-    the captured testbench first, so a grade they add is against the limits
-    the decks ran with. ``result_notes(tb, results)`` turns the results into
-    extra record notes (the per-die ATTACH verdict) and ``annotate(tb,
+    an independent view of the captured testbench first. ``result_notes(tb,
+    results)`` turns the results into extra record notes (the per-die
+    ATTACH verdict) and ``annotate(tb,
     results)`` adds the ``derived`` metrics that need more than one unit.
     ``optional_metrics`` names measurements a control does not make, such
     as calibration metrics at a fixed code. Their CSV cells remain blank.
@@ -478,7 +479,7 @@ def execute(
     ``require_fleet_results`` writes no record when the fleet lost any unit,
     so a population never counts an infrastructure loss as a failed seed.
     """
-    tb = replace(experiment) if isinstance(experiment, Testbench) else load(SIM_DIR / experiment)
+    tb = experiment.captured_copy() if isinstance(experiment, Testbench) else load(SIM_DIR / experiment)
     experiment = tb.experiment
     if experiment not in EXTRACTORS:
         raise CampaignError(f"{experiment}: no bench extractor registered")
@@ -557,7 +558,7 @@ def execute(
                             f"({lost[0]}); no record written, run again")
     results = collect(tb, points, units, outdir, bundle, derived + optional_metrics)
     if annotate is not None:
-        annotate(tb, results)
+        annotate(deepcopy(tb), results)
     if bundle is not None and bundle_hook is not None:
         bundle_hook(bundle, results)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
@@ -584,7 +585,9 @@ def execute(
     if lv_rail is not None:
         extra["VDD override"] = (f"{float(lv_rail):g} V on every point (opposing rail extreme); "
                                  f"the deck header names the actual rail")
-    evidence_notes = [*tb.evidence.notes, *(notes or []), *(result_notes(tb, results) if result_notes else [])]
+    evidence_notes = [*tb.evidence.notes, *(notes or [])]
+    if result_notes:
+        evidence_notes.extend(result_notes(deepcopy(tb), results))
     if len(points) > MAX_INLINE_POINTS:
         evidence_notes.append(f"Original unit IDs and verdicts are in {EVIDENCE_DIR}/{record_id}/metrics.csv. "
                               "points.tar.gz contains the per-unit decks and logs.")
@@ -892,9 +895,8 @@ def die_verdicts(results, checks: dict) -> list[dict]:
     return verdicts
 
 
-def attach_notes(tb, results) -> list[str]:
+def attach_notes(verdicts) -> list[str]:
     """The per-die verdict of one ATTACH run, as record notes."""
-    verdicts = die_verdicts(results, tb.checks)
     if not verdicts:
         return []
     passed = sum(1 for item in verdicts if item["pass"])
@@ -940,10 +942,14 @@ def attach(
 
     def run_grid(bench, rails, where, **kwargs):
         points, params = attach_points(dies, temps, rails, codes)
-        rc, _, results = execute(bench, backend=backend, no_write=no_write, points=points, point_params=params,
-                                 notes=notes, allow_toolchain_drift=allow_toolchain_drift,
-                                 result_notes=attach_notes, **kwargs)
-        verdicts = die_verdicts(results, bench.checks)
+        verdicts = []
+
+        def grade(captured, results):
+            verdicts.extend(die_verdicts(results, captured.checks))
+
+        rc, _, _ = execute(bench, backend=backend, no_write=no_write, points=points, point_params=params,
+                           notes=notes, allow_toolchain_drift=allow_toolchain_drift, annotate=grade,
+                           result_notes=lambda _tb, _results: attach_notes(verdicts), **kwargs)
         passing_dies.intersection_update(item["die"] for item in verdicts if item["pass"])
         for item in verdicts:
             print(f"{'pass' if item['pass'] else 'FAIL'} die {item['die']} ({where}): {item['points']} points, "

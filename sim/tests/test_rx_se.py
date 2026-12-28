@@ -175,8 +175,9 @@ class RxSeExtractorTests(unittest.TestCase):
         self.assertLess(metrics["i33_j"], RX_SE["i33_j"]["max"])
         self.assertEqual((metrics["seq_partial_p_min_frac"], metrics["seq_p_final_frac"]), (1.0, 1.0))
         self.assertEqual((metrics["seq_m_final_frac"]), 0.0)
-        self.assertEqual(set(RX_SE) - set(metrics), set())
-        self.assertEqual(sorted(set(metrics) - set(RX_SE))[:4], ["hyst_m_o0", "hyst_m_o1", "hyst_p_o0", "hyst_p_o1"])
+        graded = set(campaign.graded_names(RX_SE))
+        self.assertLessEqual(graded, metrics.keys())
+        self.assertLessEqual({"hyst_m_o0", "hyst_m_o1", "hyst_p_o0", "hyst_p_o1"}, metrics.keys() - graded)
 
     def test_rising_threshold_above_the_window_fails(self):
         with TemporaryDirectory() as tmp:
@@ -244,7 +245,8 @@ class RxSeExtractorTests(unittest.TestCase):
 
     def test_retained_unit_of_the_earlier_schedule_still_replays(self):
         unit = campaign.SIM_DIR / "rx-se/corners/20261224-162205-9059168/tt_25c_3.30v"
-        self.assertEqual(failures(extract_rx_se(unit)), set())
+        checks = load(unit.parent / "_batch/frozen").checks
+        self.assertEqual(evaluate(checks, extract_rx_se(unit)), [])
 
     def test_partial_rail_window_with_vdd33_up_is_an_error(self):
         with TemporaryDirectory() as tmp:
@@ -459,7 +461,7 @@ quit
         metrics.update({name: 0.1 for name in RX_SE if name.startswith("rxlo_")})
         metrics.update({name: 0.9 for name in RX_SE if name.startswith("rxhi_")})
         metrics.update({name: 0.1 for name in RX_SE if name.startswith("rxse0_")})
-        for name in RX_SE:
+        for name in campaign.graded_names(RX_SE):
             if name.startswith("wake_"):
                 limits = RX_SE[name]
                 metrics[name] = limits["min"] + 0.1 if "min" in limits else limits["max"] - 0.1
@@ -489,7 +491,7 @@ quit
                 metrics[name] = 1.4
             elif "min" in limits:
                 metrics[name] = limits["min"] + 0.2
-            else:
+            elif "max" in limits:
                 metrics[name] = limits["max"] - 0.2 if limits["max"] < 1 else 1e-9
         results = [PointResult(point, "ok", dict(metrics)) for point in points]
         results[7].measurements["vt_m_fall_o1"] = 0.9
@@ -717,9 +719,11 @@ class RxFleetRecordTests(unittest.TestCase):
                 self.assertLess(max(unit["duration_s"] for unit in report["units"]), campaign.UNIT_TIMEOUT_S)
 
     def test_binding_population_sits_at_the_grid_point_of_least_margin(self):
+        checks = load(self.ROOT / "corners" / GRID / "_batch/frozen").checks
+
         def margin(row):
-            metrics = {name: float(row[name]) for name in RX_SE if row.get(name)}
-            return campaign.binding_margin("RX-SE", metrics, RX_SE)[0]
+            metrics = {name: float(row[name]) for name in checks if row.get(name)}
+            return campaign.binding_margin("RX-SE", metrics, checks)[0]
 
         corner, condition = min(self.rows(GRID), key=margin)["corner_id"].split("_", 1)
         for row in self.rows(BINDING):

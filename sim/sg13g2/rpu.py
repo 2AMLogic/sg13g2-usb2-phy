@@ -153,7 +153,12 @@ class Calibration:
 
     @property
     def monotonic(self) -> bool:
-        return self.min_step_a > 0.0
+        return monotonic_step(self.min_step_a)
+
+
+def monotonic_step(min_step_a: float) -> bool:
+    """Whether every adjacent trim code increased the branch current."""
+    return math.isfinite(min_step_a) and min_step_a > 0.0
 
 
 def min_code_step(currents) -> float:

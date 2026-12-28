@@ -147,7 +147,8 @@ class GateTests(unittest.TestCase):
         failures = benches.evaluate(LINE_DRIVE, {})
         self.assertIn({"measurement": "xc_jk", "kind": "missing", "limit": {"min": 1.3, "max": 2.0}, "value": None},
                       failures)
-        self.assertEqual(len(failures), len(LINE_DRIVE))
+        graded = {name for name, spec in LINE_DRIVE.items() if "min" in spec or "max" in spec}
+        self.assertEqual({failure["measurement"] for failure in failures}, graded)
 
     def test_only_captured_limits_grade(self):
         self.assertEqual(benches.evaluate({"voh_p": {"min": 2.8, "max": 3.6, "description": "TX-DC"}}, {"voh_p": 2.7}),

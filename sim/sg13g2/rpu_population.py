@@ -40,7 +40,7 @@ from sg13g2 import campaign
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import evaluate
 from sg13g2.deck import RPU_DUT, load
-from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
+from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX, monotonic_step
 
 EXPERIMENT = "rpu-mismatch"
 #: Measurements available only with a per-seed calibration.
@@ -148,7 +148,7 @@ def calibrations(results, checks: dict) -> dict[int, dict]:
             continue
         step = values.get("cal_min_step_a", math.nan)
         found[seed] = {"code": int(values["cal_code"]), "i_sel": values.get("cal_i_sel", math.nan),
-                       "min_step": step, "ok": math.isfinite(step) and not evaluate(checks, values)}
+                       "min_step": step, "ok": monotonic_step(step) and not evaluate(checks, values)}
     return found
 
 
@@ -183,10 +183,26 @@ def point_checks(checks: dict, *, control: bool = False) -> dict:
 
 
 def draw_tolerance(checks: dict, *, require_variation: bool = False) -> float | None:
-    """The same-draw ceiling, also used to distinguish two draws in the parameter check."""
+    """The same-draw ceiling, also used to distinguish draws in the parameter check."""
     tolerance = checks.get("draw_delta_rel", {}).get("max")
     if require_variation and tolerance is None:
         raise campaign.CampaignError("draw variation requires a draw_delta_rel maximum in the population checks")
+    return tolerance
+
+
+def validate_population_checks(checks: dict, *, control: bool, require_variation: bool) -> float | None:
+    """Check the gates for this mode and return the captured relative tolerance."""
+    for name, bound in (("env_margin_min", "min"), ("t_attach_us", "max")):
+        if bound not in checks.get(name, {}):
+            raise campaign.CampaignError(f"population qualification requires checks.{name}.{bound}")
+    tolerance = draw_tolerance(checks, require_variation=require_variation)
+    if (not control or require_variation) and (tolerance is None or tolerance < 0):
+        raise campaign.CampaignError("comparing device draws requires a nonnegative draw_delta_rel maximum")
+    # A failed seed must fail its points and record, including for failures
+    # that are visible only across points (coverage, held code or variation).
+    gate = {"seed_ok": checks.get("seed_ok", {})}
+    if not evaluate(gate, {"seed_ok": 0.0}) or evaluate(gate, {"seed_ok": 1.0}):
+        raise campaign.CampaignError("the seed_ok check must reject 0 and accept 1")
     return tolerance
 
 
@@ -215,7 +231,7 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
         anchors[seed] = (anchor.measurements.get("i_anchor_a", math.nan)
                          if anchor is not None and anchor.status == "ok" else math.nan)
     applicable = point_checks(checks, control=control)
-    tolerance = draw_tolerance(checks, require_variation=require_variation)
+    tolerance = validate_population_checks(checks, control=control, require_variation=require_variation)
     rows = []
     for seed in seeds:
         found = cal[seed]
@@ -243,11 +259,11 @@ def seed_verdicts(results, meta, cal: dict[int, dict], named: tuple[float, float
                 passing += 1
         refused = len(REQUIRED_POINTS) - len(ok)
         reasons = []
-        monotonic = math.isfinite(found["min_step"]) and found["min_step"] > 0
-        if not control and not found["ok"]:
+        monotonic = monotonic_step(found["min_step"])
+        if not control:
             if found["code"] != NO_CODE and not monotonic:
                 reasons.append("calibration not monotonic")
-            else:
+            elif found["code"] == NO_CODE or not found["ok"]:
                 reasons.append("calibration failed")
         if refused:
             reasons.append(f"{refused} graded point(s) missing or refused")
@@ -396,22 +412,25 @@ def run_population(population: dict, *, backend: str, no_write: bool = False, fi
             points.append(point)
             params[point.corner_id] = {**common, "mc_seed": seed}
             deck_seeds[point.corner_id] = seed
-        cal_tb = load(campaign.SIM_DIR / campaign.ATTACH_CAL_EXPERIMENT)
-        _, record, results = campaign.execute(
-            cal_tb, backend=backend, no_write=no_write, points=points, point_params=params,
+        cal = {}
+
+        def grade_calibration(captured, results):
+            cal.update(calibrations(results, captured.checks))
+
+        _, record, _ = campaign.execute(
+            campaign.ATTACH_CAL_EXPERIMENT, backend=backend, no_write=no_write, points=points, point_params=params,
             seeds=deck_seeds, subset_reason=(f"ATTACH mismatch calibration, population {tag}: {count} seeds at the "
                                              "declared calibration condition"),
-            notes=notes, extra=record_extra, result_notes=None, allow_toolchain_drift=allow_toolchain_drift,
+            notes=notes, extra=record_extra, annotate=grade_calibration, allow_toolchain_drift=allow_toolchain_drift,
             max_units_per_job=UNITS_PER_JOB, prelude=prelude, require_fleet_results=True,
         )
-        cal = calibrations(results, cal_tb.checks)
         cal_id = record["record_id"] if record else ""
         notes.append(f"Codes selected once per seed by rpu-cal at {CAL_TEMP_C:g} C, VDD33 {CAL_VDD33_V:g} V, "
                      "D+ 0 V and held through every point"
                      + (f"; calibration record {cal_id}" if cal_id else ""))
 
     tb = load(campaign.SIM_DIR / EXPERIMENT)
-    tolerance = draw_tolerance(tb.checks, require_variation=vary)
+    tolerance = validate_population_checks(tb.checks, control=control, require_variation=vary)
     if vary:
         notes.append("Parameter check of the draws: the branch current at the held code, 25 C / 3.3 V / D+ 0 V, "
                      f"must differ between every two seeds by more than {tolerance:g} relative")

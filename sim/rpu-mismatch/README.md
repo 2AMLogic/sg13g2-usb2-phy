@@ -12,7 +12,11 @@ non-monotonic calibration, a missing or refused point, or a point at another
 code than the seed's, fails the seed and it stays in the population, also when
 no seed calibrates. The required 15 points are fixed in the code, not taken
 from the config. A failed seed sets `seed_ok` to 0 on its points, which fails
-the record.
+the record. The population manifest must bound the minimum envelope margin
+and maximum attach time. Its `seed_ok` check must accept 1 and reject 0.
+A calibrated run also needs a maximum same-draw difference
+(`draw_delta_rel`). A fixed-code control skips calibration and grades the
+held code and the electrical measurements.
 
 The parameter check also compares the nominal and binding runs with grid
 `20261224-172951-e8c7630` at the named condition (same code, margin within
