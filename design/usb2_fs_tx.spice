@@ -28,9 +28,11 @@
 + mm_en=1 rser_scale=1 ramp_scale=1
 
 * ---- bias: resistor-referenced gate-ramp current sources ----------------
-XRBP vbp vss vss rhigh w=0.93u l={14u*ramp_scale} m=1 mm_ok={mm_en}
+* rppd keeps the two ramps and the XRA3 hold delay on the same +/-10%
+* resistor sections; rhigh in PDK 0.3.0 moves +/-25% across those sections.
+XRBP vbp vss vss rppd w=0.93u l={73u*ramp_scale} m=1 mm_ok={mm_en}
 XBP  vbp vbp vdd33 vdd33 sg13_hv_pmos w=2u  l=0.45u ng=1 m=1 mm_ok={mm_en}
-XRBN vdd33 vbn vss rhigh w=0.93u l={14u*ramp_scale} m=1 mm_ok={mm_en}
+XRBN vdd33 vbn vss rppd w=0.93u l={73u*ramp_scale} m=1 mm_ok={mm_en}
 XBN  vbn vbn vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 
 * ---- balanced level shifters -------------------------------------------
@@ -114,7 +116,7 @@ XNA6 na2 n1 vss vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 * na3 falls fast (XNA8) and rises through XRA3 into XNA3C (XNA7 is the
 * switch): the low-side release waits for the pmos ramp, its turn-on does not
 XNA7 nrx na2 vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XRA3 na3 nrx vss rhigh w=0.93u l=20u m=1 mm_ok={mm_en}
+XRA3 na3 nrx vss rppd w=0.93u l=100u m=1 mm_ok={mm_en}
 XNA3C na3 vss vss vss sg13_hv_nmos w=600u l=0.45u ng=60 m=1 mm_ok={mm_en}
 XNA8 na3 na2 vss vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 XGNS gnb na3 gn vdd33 sg13_hv_pmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
@@ -126,10 +128,10 @@ XNB1 n2 d  vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB2 n2 en vdd33 vdd33 sg13_hv_pmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB3 n2 d  nb    vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB4 nb en vss   vss sg13_hv_nmos w=2u l=0.45u ng=1 m=1 mm_ok={mm_en}
-XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XNB5 n3 n2 vdd33 vdd33 sg13_hv_pmos w=1.02u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XNB6 n3 n2 vss   vss sg13_hv_nmos w=0.5u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XN3C n3 vss vss vss sg13_hv_nmos w=1200u l=0.45u ng=120 m=1 mm_ok={mm_en}
-XGPB gpb vbn vss vss sg13_hv_nmos w=5.0u l=0.45u ng=1 m=1 mm_ok={mm_en}
+XGPB gpb vbn vss vss sg13_hv_nmos w=5.42u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XGPS gp n3 gpb vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 
 * pad-referenced rail mx = max(vdd33, pad), the pull-up rail of the XPD
@@ -151,9 +153,8 @@ XGPS gp n3 gpb vss sg13_hv_nmos w=6u l=0.45u ng=3 m=1 mm_ok={mm_en}
 * bias. Sense-source evidence on the previous high side (TT / 25 C,
 * VDD33 = 3.0 V, pad 3.6 V) put its 1.380 mA released-pad current in the XPD
 * channel, gate at vdd33 and the pad as its source, against 9.6 nA in its
-* well; at FF / 125 C that well, 0.58 V below the pad, forward-biased the
-* drain-well junction by about 100 uA. In drive mx = vdd33 and the gp ramp
-* starts from vdd33 as before.
+* well. The intact FF / 125 C circuit returned 0.582 uA through the well
+* at the same external bias (see sim/tx-off/diagnostics/xpd_release.py).
 XMP  enp en   mx   mx  sg13_hv_pmos w=2u  l=0.45u ng=1  m=1 mm_ok={mm_en}
 XMN  enp en   vss  vss sg13_hv_nmos w=4u  l=0.45u ng=2  m=1 mm_ok={mm_en}
 XMP2 enx enp  mx   mx  sg13_hv_pmos w=2u  l=0.45u ng=1  m=1 mm_ok={mm_en}

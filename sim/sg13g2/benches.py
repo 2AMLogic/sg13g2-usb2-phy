@@ -173,10 +173,14 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     out["seq_vdd_final"] = vdd[-1]
     out["seq_pad_p_forced_v"] = 3.6
     # Positive SPICE source current flows out of the DUT into the forcing source.
+    out["seq_leak_p_min"] = -max(i_p)
+    out["seq_leak_m_min"] = -max(i_m)
     out["seq_leak_p_max"] = -min(i_p)
     out["seq_leak_m_max"] = -min(i_m)
     out["seq_leak_p_end"] = -i_p[-1]
     out["seq_leak_m_end"] = -i_m[-1]
+    out["seq_backpower_33_min"] = min(i_33)
+    out["seq_backpower_33_max"] = max(i_33)
     out["seq_backpower_33_end"] = i_33[-1]
     return out
 

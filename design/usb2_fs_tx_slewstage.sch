@@ -92,7 +92,7 @@ C {lab_pin.sym} 20 600 0 0 {name=l45 lab=nrx}
 C {lab_pin.sym} -20 570 0 0 {name=l46 lab=na2}
 C {lab_pin.sym} 20 540 0 0 {name=l47 lab=vdd33}
 C {lab_pin.sym} 20 570 0 0 {name=l48 lab=vdd33}
-C {sg13g2_pr/rhigh.sym} 360 570 0 0 {name=RA3 model=rhigh w=0.93u l=20u m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/rppd.sym} 360 570 0 0 {name=RA3 model=rppd w=0.93u l=100u m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 360 540 0 0 {name=l49 lab=na3}
 C {lab_pin.sym} 360 600 0 0 {name=l50 lab=nrx}
 C {sg13g2_pr/sg13_hv_nmos.sym} 720 570 0 0 {name=NA3C model=sg13_hv_nmos w=600u l=0.45u ng=60 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
@@ -135,7 +135,7 @@ C {lab_pin.sym} 380 920 0 0 {name=l79 lab=nb}
 C {lab_pin.sym} 340 950 0 0 {name=l80 lab=en}
 C {lab_pin.sym} 380 980 0 0 {name=l81 lab=vss}
 C {lab_pin.sym} 380 950 0 0 {name=l82 lab=vss}
-C {sg13g2_pr/sg13_hv_pmos.sym} 720 950 0 0 {name=NB5 model=sg13_hv_pmos w=1.0u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/sg13_hv_pmos.sym} 720 950 0 0 {name=NB5 model=sg13_hv_pmos w=1.02u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 740 980 0 0 {name=l83 lab=n3}
 C {lab_pin.sym} 700 950 0 0 {name=l84 lab=n2}
 C {lab_pin.sym} 740 920 0 0 {name=l85 lab=vdd33}
@@ -150,7 +150,7 @@ C {lab_pin.sym} 20 1110 0 0 {name=l91 lab=n3}
 C {lab_pin.sym} -20 1140 0 0 {name=l92 lab=vss}
 C {lab_pin.sym} 20 1170 0 0 {name=l93 lab=vss}
 C {lab_pin.sym} 20 1140 0 0 {name=l94 lab=vss}
-C {sg13g2_pr/sg13_hv_nmos.sym} 360 1140 0 0 {name=GPB model=sg13_hv_nmos w=5.0u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/sg13_hv_nmos.sym} 360 1140 0 0 {name=GPB model=sg13_hv_nmos w=5.42u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 380 1110 0 0 {name=l95 lab=gpb}
 C {lab_pin.sym} 340 1140 0 0 {name=l96 lab=vbn}
 C {lab_pin.sym} 380 1170 0 0 {name=l97 lab=vss}

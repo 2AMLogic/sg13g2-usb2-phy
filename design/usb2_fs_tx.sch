@@ -27,7 +27,7 @@ C {iopin.sym} -760 1400 0 0 {name=p6 lab=vdd33}
 C {iopin.sym} -760 1680 0 0 {name=p7 lab=vdd}
 C {iopin.sym} -760 1960 0 0 {name=p8 lab=vss}
 C {title-3.sym} -760 -300 0 0 {name=t1 author="" rev=1.0 lock=false}
-C {sg13g2_pr/rhigh.sym} 0 0 0 0 {name=RBP model=rhigh w=0.93u l=\{14u*ramp_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/rppd.sym} 0 0 0 0 {name=RBP model=rppd w=0.93u l=\{73u*ramp_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 0 -30 0 0 {name=l1 lab=vbp}
 C {lab_pin.sym} 0 30 0 0 {name=l2 lab=vss}
 C {sg13g2_pr/sg13_hv_pmos.sym} 620 0 0 0 {name=BP model=sg13_hv_pmos w=2u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
@@ -35,7 +35,7 @@ C {lab_pin.sym} 640 30 0 0 {name=l3 lab=vbp}
 C {lab_pin.sym} 600 0 0 0 {name=l4 lab=vbp}
 C {lab_pin.sym} 640 -30 0 0 {name=l5 lab=vdd33}
 C {lab_pin.sym} 640 0 0 0 {name=l6 lab=vdd33}
-C {sg13g2_pr/rhigh.sym} 0 280 0 0 {name=RBN model=rhigh w=0.93u l=\{14u*ramp_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
+C {sg13g2_pr/rppd.sym} 0 280 0 0 {name=RBN model=rppd w=0.93u l=\{73u*ramp_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 0 250 0 0 {name=l7 lab=vdd33}
 C {lab_pin.sym} 0 310 0 0 {name=l8 lab=vbn}
 C {sg13g2_pr/sg13_hv_nmos.sym} 620 280 0 0 {name=BN model=sg13_hv_nmos w=2u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
