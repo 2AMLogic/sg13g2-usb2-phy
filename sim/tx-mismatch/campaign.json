@@ -12,13 +12,21 @@
       "label": "binding-dc",
       "binding": "TX-DC",
       "count": 400,
-      "first_seed": 20001
+      "first_seed": 20001,
+      "corner": "ff",
+      "temp_c": -40,
+      "vdd33": 3.6,
+      "source": "20261228-122405-d153ac8: voh_m max, margin 0.00788553"
     },
     {
       "label": "binding-z",
       "binding": "TX-Z",
       "count": 400,
-      "first_seed": 20401
+      "first_seed": 20401,
+      "corner": "ss",
+      "temp_c": 125,
+      "vdd33": 3.0,
+      "source": "20261228-122405-d153ac8: iv_hi_m_excess max, margin 0.0657216"
     },
     {
       "label": "binding-edge-upper",
@@ -27,18 +35,18 @@
       "first_seed": 20801,
       "corner": "ss",
       "temp_c": -40,
-      "vdd33": 3.0,
-      "source": "20261220-040132-1c2a9a2: rf_ratio_p_max 1.26130"
+      "vdd33": 3.6,
+      "source": "20261228-122405-d153ac8: rf_ratio_p_max max, margin 0.0240117"
     },
     {
       "label": "binding-edge-lower",
       "binding": "TX-EDGE lower",
       "count": 400,
       "first_seed": 21201,
-      "corner": "fs",
+      "corner": "ff",
       "temp_c": 125,
-      "vdd33": 3.0,
-      "source": "20261220-040132-1c2a9a2: rf_ratio_m_min 0.869437"
+      "vdd33": 3.6,
+      "source": "20261228-122405-d153ac8: rf_ratio_p_min min, margin 0.0250963"
     },
     {
       "label": "parameter-check",
