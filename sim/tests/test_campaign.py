@@ -22,6 +22,7 @@ from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import LINE_DRIVE_LIMITS, LIMITS, RX_DIFF_LIMITS
+from sg13g2.campaign import lv_rail_override
 from sg13g2.corners import register_corners
 from sg13g2.deck import dut_path, load
 from sg13g2.pdk import find_sg13g2_pdk
@@ -502,12 +503,35 @@ class ReceiverCampaignTests(unittest.TestCase):
             self.assertNotIn("1.1*(vdd_val/vdd_nom-1)", deck)
             self.assertIn(".param vdd_val=3.0\n", deck)
 
+    def test_lv_rail_override_reaches_the_transmitter_decks_through_vdd_lv_ovr(self):
+        # The TX fragments derive VDD from VDD33 themselves; an opposing rail
+        # reaches them only through the vdd_lv_ovr parameter they declare.
+        for experiment in ("tx-line-drive", "tx-off"):
+            tb = load(campaign.SIM_DIR / experiment)
+            self.assertEqual(tb.params["vdd_lv_ovr"], campaign.LV_RAIL_DEFAULT)
+            points = campaign.build_points(tb, ["tt"], [25, 25], [3.0, 3.6])
+            params = campaign.lv_rail_override(tb, points, None, {3.0: 1.32, 3.6: 1.08})
+            self.assertEqual({cid: p for cid, p in params.items()}, {
+                points[0].corner_id: {"vdd_lv_ovr": "1.32"}, points[1].corner_id: {"vdd_lv_ovr": "1.08"}})
+            with TemporaryDirectory() as tmp:
+                deck_dir = Path(tmp) / "decks"
+                campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+                for point, rail in zip(points, ("1.32", "1.08")):
+                    text = (deck_dir / f"{point.corner_id}.spice").read_text()
+                    self.assertIn(f".param vdd_lv_ovr={rail}\n", text)
+                    # The paired expression stays in the fragment; the parameter selects it.
+                    self.assertIn("vdd_lv_ovr >= 0 ? vdd_lv_ovr :", tb.include_path.read_text())
+                    self.assertIn('.include "tb_', text)
+
     def test_lv_rail_override_is_refused_by_a_bench_without_the_parameter(self):
-        tb = load(campaign.SIM_DIR / "tx-line-drive")
+        # tx-mismatch extends the tx-line-drive manifest, so it inherits the
+        # parameter; the parameter check declares none.
+        tb = load(campaign.SIM_DIR / "tx-param-check")
+        self.assertEqual(lv_rail_override(tb, campaign.build_points(tb, ["tt"], [25], [3.0]), None), {})
         points = campaign.build_points(tb, ["tt"], [25], [3.0])
         for flags in ({"lv_rail": 1.32}, {"lv_rails": {3.0: 1.32}}):
             with self.subTest(flags=flags), self.assertRaisesRegex(campaign.CampaignError, "would not reach the deck"):
-                campaign.run("tx-line-drive", backend="local", points=points, no_write=True, **flags)
+                campaign.run("tx-param-check", backend="local", points=points, no_write=True, **flags)
 
     def test_superseding_a_population_needs_one_label_and_a_reason(self):
         config = campaign.SIM_DIR / "rx-se" / "campaign.json"

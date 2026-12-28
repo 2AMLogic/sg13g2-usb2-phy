@@ -3,8 +3,14 @@ usb2_fs_tx_slewstage -- one line of the output stage
 d / db are the HV-level data phases, en the HV-level enable, vbp / vbn the
 ramp-current biases. gn = db & en (low side on), gp = ~(d & en) (pmos on when
 gp = 0), so with en = 0 every gate rests at its off rail whatever d holds.
-High side: XPD in its own n-well wp, which XWP ties to the pad and XWV to
-VDD33. Each output device is turned on by a gate that ramps linearly at
+High side: XPD in its own n-well wp, which the XWP / XWV divider (through
+XWVX, on while enabled) holds at 0.96 of VDD33 in drive and XWPX ties to the
+pad-referenced rail mx while released. mx = max(VDD33, pad) is built from the
+crossed passes MX2 (gate enp: on while enabled), MX2B (gate on the pad) and
+MX1 (gate on VDD33), and is the pull-up rail of GPP, so with a released pad
+above VDD33 the XPD gate and well follow the pad. enp / enx are the enable
+and its complement copied into the pad domain by MP / MN and MP2 / MN2.
+Each output device is turned on by a gate that ramps linearly at
 I_bias / C_gate (a current-limited inverter: the ON edge ramps, the OFF edge is
 a plain switch), and the opposite device of the line is released only after
 that ramp has started (XN3C / XNB6 on the high side, the XRA3 / XNA3C delay on
@@ -45,7 +51,7 @@ C {lab_pin.sym} 1080 -30 0 0 {name=l13 lab=wp}
 C {lab_pin.sym} 1080 30 0 0 {name=l14 lab=pad}
 C {sg13g2_pr/rhigh.sym} 0 190 0 0 {name=WV model=rhigh w=0.93u l=127u m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 0 160 0 0 {name=l15 lab=wp}
-C {lab_pin.sym} 0 220 0 0 {name=l16 lab=vdd33}
+C {lab_pin.sym} 0 220 0 0 {name=l16 lab=wvx}
 C {sg13g2_pr/sg13_hv_pmos.sym} 360 190 0 0 {name=NA1 model=sg13_hv_pmos w=2u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 380 220 0 0 {name=l17 lab=n1}
 C {lab_pin.sym} 340 190 0 0 {name=l18 lab=db}
@@ -157,5 +163,50 @@ C {lab_pin.sym} 740 1140 0 0 {name=l102 lab=vss}
 C {sg13g2_pr/sg13_hv_pmos.sym} 1080 1140 0 0 {name=GPP model=sg13_hv_pmos w=6u l=0.45u ng=3 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 1100 1170 0 0 {name=l103 lab=gp}
 C {lab_pin.sym} 1060 1140 0 0 {name=l104 lab=n3}
-C {lab_pin.sym} 1100 1110 0 0 {name=l105 lab=vdd33}
-C {lab_pin.sym} 1100 1140 0 0 {name=l106 lab=vdd33}
+C {lab_pin.sym} 1100 1110 0 0 {name=l105 lab=mx}
+C {lab_pin.sym} 1100 1140 0 0 {name=l106 lab=mx}
+C {sg13g2_pr/sg13_hv_pmos.sym} 0 1330 0 0 {name=WVX model=sg13_hv_pmos w=24u l=0.45u ng=12 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 20 1360 0 0 {name=l107 lab=wvx}
+C {lab_pin.sym} -20 1330 0 0 {name=l108 lab=enp}
+C {lab_pin.sym} 20 1300 0 0 {name=l109 lab=vdd33}
+C {lab_pin.sym} 20 1330 0 0 {name=l110 lab=mx}
+C {sg13g2_pr/sg13_hv_pmos.sym} 360 1330 0 0 {name=MP model=sg13_hv_pmos w=2u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 380 1360 0 0 {name=l111 lab=enp}
+C {lab_pin.sym} 340 1330 0 0 {name=l112 lab=en}
+C {lab_pin.sym} 380 1300 0 0 {name=l113 lab=mx}
+C {lab_pin.sym} 380 1330 0 0 {name=l114 lab=mx}
+C {sg13g2_pr/sg13_hv_nmos.sym} 720 1330 0 0 {name=MN model=sg13_hv_nmos w=4u l=0.45u ng=2 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 740 1300 0 0 {name=l115 lab=enp}
+C {lab_pin.sym} 700 1330 0 0 {name=l116 lab=en}
+C {lab_pin.sym} 740 1360 0 0 {name=l117 lab=vss}
+C {lab_pin.sym} 740 1330 0 0 {name=l118 lab=vss}
+C {sg13g2_pr/sg13_hv_pmos.sym} 1080 1330 0 0 {name=MP2 model=sg13_hv_pmos w=2u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 1100 1360 0 0 {name=l119 lab=enx}
+C {lab_pin.sym} 1060 1330 0 0 {name=l120 lab=enp}
+C {lab_pin.sym} 1100 1300 0 0 {name=l121 lab=mx}
+C {lab_pin.sym} 1100 1330 0 0 {name=l122 lab=mx}
+C {sg13g2_pr/sg13_hv_nmos.sym} 0 1520 0 0 {name=MN2 model=sg13_hv_nmos w=4u l=0.45u ng=2 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 20 1490 0 0 {name=l123 lab=enx}
+C {lab_pin.sym} -20 1520 0 0 {name=l124 lab=enp}
+C {lab_pin.sym} 20 1550 0 0 {name=l125 lab=vss}
+C {lab_pin.sym} 20 1520 0 0 {name=l126 lab=vss}
+C {sg13g2_pr/sg13_hv_pmos.sym} 360 1520 0 0 {name=MX1 model=sg13_hv_pmos w=24u l=0.45u ng=12 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 380 1550 0 0 {name=l127 lab=mx}
+C {lab_pin.sym} 340 1520 0 0 {name=l128 lab=vdd33}
+C {lab_pin.sym} 380 1490 0 0 {name=l129 lab=pad}
+C {lab_pin.sym} 380 1520 0 0 {name=l130 lab=mx}
+C {sg13g2_pr/sg13_hv_pmos.sym} 720 1520 0 0 {name=MX2 model=sg13_hv_pmos w=36u l=0.45u ng=18 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 740 1550 0 0 {name=l131 lab=mx}
+C {lab_pin.sym} 700 1520 0 0 {name=l132 lab=enp}
+C {lab_pin.sym} 740 1490 0 0 {name=l133 lab=vdd33}
+C {lab_pin.sym} 740 1520 0 0 {name=l134 lab=mx}
+C {sg13g2_pr/sg13_hv_pmos.sym} 1080 1520 0 0 {name=MX2B model=sg13_hv_pmos w=36u l=0.45u ng=18 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 1100 1550 0 0 {name=l135 lab=mx}
+C {lab_pin.sym} 1060 1520 0 0 {name=l136 lab=pad}
+C {lab_pin.sym} 1100 1490 0 0 {name=l137 lab=vdd33}
+C {lab_pin.sym} 1100 1520 0 0 {name=l138 lab=mx}
+C {sg13g2_pr/sg13_hv_pmos.sym} 0 1710 0 0 {name=WPX model=sg13_hv_pmos w=24u l=0.45u ng=12 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 20 1740 0 0 {name=l139 lab=wp}
+C {lab_pin.sym} -20 1710 0 0 {name=l140 lab=enx}
+C {lab_pin.sym} 20 1680 0 0 {name=l141 lab=mx}
+C {lab_pin.sym} 20 1710 0 0 {name=l142 lab=wp}

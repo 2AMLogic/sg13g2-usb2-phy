@@ -35,4 +35,23 @@ one K→J differential transitions.
 | `st_<device>_<term>_min/max` | terminal stress (V_DS, V_GS, V_GD) extremes of each output device over the transient, including the released tail |
 
 Replay: `python3 -m sg13g2.campaign run tx-line-drive` from `sim/` (see
-`sim/README.md`). Records: `records/`.
+`sim/README.md`). The opposing rail extremes (VDD33, VDD) = (3.0, 1.32)
+and (3.6, 1.08) V and the PDK resistor corners are separate subset
+records of the same bench: `--lv-rails 3.0:1.32,3.6:1.08` and
+`--corners <die>_res_<bcs|wcs>` with `--subset-reason`. VDD follows the
+mandated pairing from VDD33 unless `vdd_lv_ovr` names one of those rails.
+Records: `records/`.
+
+## Records
+
+- `20261228-082116-922a212`: the 45-point grid on `e608f56d`, pass; edges
+  5.951–7.754 ns, rise/fall 0.926–1.109, crossovers 1.316–1.823 V. The
+  binding grid for the mismatch populations. Supersedes
+  `20261228-034913-1294caf`.
+- `20261228-082316-922a212`: opposing rail extremes (3.0, 1.32) and
+  (3.6, 1.08) V, 45 points, fail at one: SS / −40 °C / (3.0, 1.32) V,
+  J→K crossover 1.277 V against the 1.3 V floor (previous netlist
+  1.284–1.287 V).
+- `20261228-082738-922a212`: PDK resistor corners `res_bcs` / `res_wcs`,
+  90 points; TX-DC and TX-Z pass (31.0–42.6 Ω), the rise/fall match fails
+  at 12 points (0.881–1.128) with the `rhigh` ramp-bias corners.

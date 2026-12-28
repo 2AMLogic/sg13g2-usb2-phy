@@ -4,7 +4,10 @@
 * All four controls at zero isolate the driver for the TX-Z sweep.
 * Vnote selects the Table 7-7 note values (95% of the nominal resistance).
 * VDD is derived from the swept VDD33 (vdd_val) on the mandated rail pairs.
-.param vdd_lv='1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
+* vdd_lv, the 1.2 V rail of the data and enable inputs, is the mandated pair
+* for the swept VDD33 unless the manifest's vdd_lv_ovr names an opposing
+* rail extreme (an opposing-rail run sets it per VDD33 through --lv-rails).
+.param vdd_lv='vdd_lv_ovr >= 0 ? vdd_lv_ovr : 1.2*min(1.1,max(0.9,1+1.1*(vdd_val/vdd_nom-1)))'
 .param vpu_val=3.6
 .param r_host=15k
 .param r_pullup=1.5k

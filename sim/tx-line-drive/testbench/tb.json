@@ -4,6 +4,9 @@
   "description": "TX-DC, TX-Z and TX-EDGE: driven J, K and SE0 states, pad-current sweeps, 10-90 % edges into 50 pF per line and D+/D- crossover; records per-device terminal stress in drive and release.",
   "claim": "spec/target-spec.md rows TX-DC, TX-Z, TX-EDGE at the schematic level (design/usb2_fs_tx.spice)",
   "netlist_provenance": "schematic",
+  "params": {
+    "vdd_lv_ovr": -1
+  },
   "corners": [
     "mos"
   ],
