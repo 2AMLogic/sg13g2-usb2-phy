@@ -247,9 +247,9 @@ input NMOS has V_GS = V_GD = 3.60 V and the input PMOS V_GD = 3.60 V, above
 the HV model's 3.3 V, at VDD33 = 3.3 V and at 3.0 V. Row SUP stays open on
 this evidence. [Stress record, VDD33 = 3.0 V](../sim/rx-se-stress/records/20261224-161244-279df8d.md)
 
-The 45-point fleet grid recorded at `87e9c04` passes TX-DC, TX-Z and
+The 45-point fleet grid on the current netlist (recorded at `1294caf`) passes TX-DC, TX-Z and
 TX-EDGE at every point
-([Grid record](../sim/tx-line-drive/records/20261220-074033-87e9c04.md)).
+([Grid record](../sim/tx-line-drive/records/20261228-034913-1294caf.md)).
 VOH spans 2.992–3.592 V, and VOL spans 0.077–0.091 V under the nominal
 state-dependent loads and reaches 0.0954 V under the table-note loads.
 The isolated output impedances are 32.8–40.6 Ω, every normalized I–V
@@ -259,10 +259,10 @@ are 0.918–1.101 on D+ and 0.937–1.085 on D−, and the crossovers are
 1.325–1.788 V. It supersedes the earlier grids, whose rise/fall matching
 passed at 24 of 45 points
 ([Earlier correction](../sim/tx-line-drive/records/20261220-040132-1c2a9a2-correction.md)).
-The grid predates the removal of unused slewstage parameters and the
-comment corrections. Its frozen DUT differs byte-for-byte from the
-current netlist, so a superseding fleet grid is required before selecting
-mismatch binding corners with `--binding-grid`.
+Its frozen DUT matches the current netlist byte for byte, so
+`--binding-grid` accepts it. It selects FF / −40 °C / 3.6 V for TX-DC and
+SS / 125 °C / 3.0 V for TX-Z. The 400-seed populations at those corners
+have not been run.
 
 At a released 3.6 V pad with VDD33 at 3.0 V the current into D+ is
 1.380 mA at TT / 25 °C, with 1.232 mA returned to VDD33. At FF / 125 °C
