@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_right
 from pathlib import Path
 
 from sg13g2.rx import RX_DELAY_METRICS, RX_DIFF_LIMITS, RX_DIFF_OUTPUTS, extract_rx_diff
@@ -175,12 +176,12 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
         out[f"rin_{tag}"] = worst_pad_impedance(volts, i_pad)
         out[f"rin_{tag}_above_rail"] = incremental_impedance_ohms(volts, i_pad, 3.4, 3.6)
     t, (v33, vdd, i_p, i_m, i_33, i_vdd) = read_wrdata(unit_dir / "seq.txt", 1e9)
-    seq = [i for i, value in enumerate(t) if value <= SEQ_END_NS]
-    if len(seq) < 3:
+    seq_end = bisect_right(t, SEQ_END_NS)
+    if seq_end < 3:
         raise MeasurementError(f"seq.txt: no sequencing samples up to {SEQ_END_NS:g} ns")
-    i_p, i_m, i_33, i_vdd = i_p[:seq[-1] + 1], i_m[:seq[-1] + 1], i_33[:seq[-1] + 1], i_vdd[:seq[-1] + 1]
-    out["seq_vdd33_final"] = v33[seq[-1]]
-    out["seq_vdd_final"] = vdd[seq[-1]]
+    i_p, i_m, i_33, i_vdd = (trace[:seq_end] for trace in (i_p, i_m, i_33, i_vdd))
+    out["seq_vdd33_final"] = v33[seq_end - 1]
+    out["seq_vdd_final"] = vdd[seq_end - 1]
     out["seq_pad_p_forced_v"] = 3.6
     # Positive SPICE source current flows out of the DUT into the forcing source.
     out["seq_leak_p_min"] = -max(i_p)
@@ -193,22 +194,23 @@ def extract_tx_off(unit_dir: Path) -> dict[str, float]:
     out["seq_backpower_33_max"] = max(i_33)
     out["seq_backpower_vdd_max"] = max(i_vdd)
     out["seq_backpower_33_end"] = i_33[-1]
-    t, (v33, v_p, v_m, i_p, i_m, i_33, mx_p, wp_p, gp_p, enp, mx_m, wp_m, gp_m) = \
-        read_wrdata(unit_dir / "rec.txt", 1e9)
+    t, (v33, v_p, v_m, i_p, i_m, i_33, mx_p, wp_p, gp_p, enp_p, mx_m, wp_m, gp_m, enp_m) = (
+        read_wrdata(unit_dir / "rec.txt", 1e9))
+    drivers = (
+        ("p", v_p, i_p, mx_p, wp_p, gp_p, enp_p),
+        ("m", v_m, i_m, mx_m, wp_m, gp_m, enp_m),
+    )
     for name, when in (("start", RECOVERY_START_NS), ("end", RECOVERY_END_NS)):
         rail = level(t, v33, when)
-        for tag, v_pad, i_pad, mx, wp, gp in (("p", v_p, i_p, mx_p, wp_p, gp_p),
-                                              ("m", v_m, i_m, mx_m, wp_m, gp_m)):
+        for tag, v_pad, i_pad, mx, wp, gp, enp in drivers:
             if abs(level(t, v_pad, when) - rail) > 1e-3:
                 raise MeasurementError(f"rec.txt: pad {tag} is not at VDD33 at {when:g} ns")
             out[f"rec_leak_{tag}_{name}"] = -level(t, i_pad, when)
             out[f"rec_mx_excess_{tag}_{name}"] = level(t, mx, when) - rail
             out[f"rec_wp_excess_{tag}_{name}"] = level(t, wp, when) - rail
             out[f"rec_gp_excess_{tag}_{name}"] = level(t, gp, when) - rail
-        out["rec_enp_err_p_start" if name == "start" else "rec_enp_err_p_end"] = level(t, enp, when) - rail
+            out[f"rec_enp_err_{tag}_{name}"] = level(t, enp, when) - rail
         out[f"rec_i33_{name}"] = level(t, i_33, when)
-    out["rec_enp_err_m_start"] = out["rec_enp_err_p_start"]
-    out["rec_enp_err_m_end"] = out["rec_enp_err_p_end"]
     return out
 
 

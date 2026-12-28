@@ -229,7 +229,8 @@ class PadSweepTests(unittest.TestCase):
                 (1.5e-6, [3, 1.08, 5.0, -9.0, 9.0, 4.0]),
             ])
             wrdata("rec.txt", [
-                (t, [3.0, 3.0, 3.0, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2])
+                (t, [3.0, 3.0, 3.0, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2,
+                     3.2 if t < 2e-6 else 3.1])
                 for t, i in ((1.058e-6, 40e-9), (1.06e-6, 40e-9), (1.062e-6, 40e-9), (1.1e-6, 30e-9),
                              (2.988e-6, 1e-9), (2.99e-6, 1e-9), (2.992e-6, 1e-9), (3e-6, 1e-9))
             ])
@@ -245,18 +246,21 @@ class PadSweepTests(unittest.TestCase):
             self.assertEqual(metrics["rec_leak_p_start"], 40e-9)
             self.assertEqual(metrics["rec_leak_m_end"], 1e-9)
             self.assertAlmostEqual(metrics["rec_mx_excess_p_start"], 0.2)
+            self.assertAlmostEqual(metrics["rec_enp_err_p_start"], 0.0)
             self.assertAlmostEqual(metrics["rec_enp_err_p_end"], 0.0)
+            self.assertAlmostEqual(metrics["rec_enp_err_m_start"], 0.2)
+            self.assertAlmostEqual(metrics["rec_enp_err_m_end"], 0.1)
             self.assertEqual(metrics["rec_i33_end"], -1.5e-4)
             # A pad that never comes back to VDD33 is not a recovery reading.
             wrdata("rec.txt", [
-                (t, [3.0, 3.0, 3.6, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2])
+                (t, [3.0, 3.0, 3.6, -i, -i, -1.5e-4, 3.2, 3.2, 3.2, 3.0, 3.2, 3.2, 3.2, 3.2])
                 for t, i in ((1.058e-6, 40e-9), (1.06e-6, 40e-9), (1.062e-6, 40e-9),
                              (2.988e-6, 1e-9), (2.99e-6, 1e-9), (2.992e-6, 1e-9))
             ])
             with self.assertRaises(MeasurementError):
                 benches.extract_tx_off(unit)
             # A trace that stops before the recovery window has no end reading.
-            wrdata("rec.txt", [(1e-9, [3.0, 3.0, 3.0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3])] * 3)
+            wrdata("rec.txt", [(1e-9, [3.0, 3.0, 3.0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3])] * 3)
             with self.assertRaises(MeasurementError):
                 benches.extract_tx_off(unit)
 

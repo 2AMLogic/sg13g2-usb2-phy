@@ -2,9 +2,9 @@
 *
 * Both pads are released (tx_en = 0) with the terminations removed. VFP / VFM
 * force each pad across the bus range 0 to 3.6 V (dc sweeps) and hold it at
-* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient). From 1.0 us
-* the pad stress is removed: each forced pad ramps back to VDD33 by 1.05 us and
-* the transient runs on to 3.0 us so the released driver is seen to recover.
+* 3.6 V while VDD33 and VDD ramp from zero (sequencing transient to 1.0 us).
+* In the recovery transient, each forced pad ramps back to VDD33 from 1.0 to
+* 1.05 us and the trace runs to 3.0 us so the released driver can recover.
 * Data pins are (1,1) during the D+ sweep, (0,0) during the D- sweep and (1,1)
 * during sequencing and recovery.
 * vdd_lv, the 1.2 V rail of the data and enable inputs, is the mandated pair

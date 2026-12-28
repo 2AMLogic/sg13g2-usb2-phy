@@ -20,9 +20,12 @@
     "wrdata off_m.txt i(VFM) i(V33) i(VDDLV)",
     "alter @Edp[gain] = 1",
     "alter @Edm[gain] = 1",
-    "tran 1n 3u 0 1n",
+    "tran 1n 1u 0 1n",
+    "set tx_off_seq_plot = $curplot",
     "wrdata seq.txt v(vdd33) v(vdd) i(VFP) i(VFM) i(V33) i(VDDLV)",
-    "wrdata rec.txt v(vdd33) v(padp) v(padm) i(VFP) i(VFM) i(V33) v(xdut.xdrv_p.mx) v(xdut.xdrv_p.wp) v(xdut.xdrv_p.gp) v(xdut.xdrv_p.enp) v(xdut.xdrv_m.mx) v(xdut.xdrv_m.wp) v(xdut.xdrv_m.gp)"
+    "tran 1n 3u 0 1n",
+    "wrdata rec.txt v(vdd33) v(padp) v(padm) i(VFP) i(VFM) i(V33) v(xdut.xdrv_p.mx) v(xdut.xdrv_p.wp) v(xdut.xdrv_p.gp) v(xdut.xdrv_p.enp) v(xdut.xdrv_m.mx) v(xdut.xdrv_m.wp) v(xdut.xdrv_m.gp) v(xdut.xdrv_m.enp)",
+    "setplot $tx_off_seq_plot"
   ],
   "measure": {
     "leak_p_3v6": "python:leak_p_3v6",
@@ -393,9 +396,9 @@
     "record_kind": "corner-matrix",
     "extra": {
       "Fixture": "terminations removed; each pad forced by an ideal source, 0 to 3.6 V in 0.1 V steps; data pins at (1,1) for D+ and (0,0) for D-, tx_en = 0",
-      "Sequencing": "pads held at 3.6 V while VDD33 and VDD ramp 0 to their values between 100 and 900 ns (PWL); sequencing metrics are taken over the first 1.0 us, as before the recovery phase was added",
+      "Sequencing": "pads held at 3.6 V while VDD33 and VDD ramp 0 to their values between 100 and 900 ns (PWL); all sequencing metrics, including seq_st_*, use the transient that stops at 1.0 us",
       "Leakage sign": "Pad current is positive into the DUT. Backpower metrics give the net VDD33 source current, positive into the rail.",
-      "Recovery": "the applied pad stress is removed at 1.0 us: each forced pad ramps from 3.6 V back to VDD33 by 1.05 us with the rails up and tx_en = 0; rec_* metrics give the signed pad current (positive into the DUT), the pad-domain rail mx, the XPD well and gate as excess over VDD33, the copied enable against VDD33, and the VDD33 source current at 1.06 us (start) and 2.99 us (end), so the released driver is seen to return from the stressed state"
+      "Recovery": "a second transient runs to 3.0 us. Starting at 1.0 us each forced pad ramps from 3.6 V back to VDD33 by 1.05 us with the rails up and tx_en = 0. The rec_* metrics report each pad's signed current (positive into the DUT), mx, the XPD well and gate, and enp relative to VDD33, plus the net VDD33 source current, at 1.06 us and 2.99 us. The bench probes each driver's enp independently."
     },
     "notes": []
   }
