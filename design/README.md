@@ -176,27 +176,28 @@ VDS / VGS / VGD in volts, taken over both signed extrema on both lines and
 over every unit of the three line-drive grids (paired, opposing-rail and
 resistor-corner, 180 decks) and the three TX-OFF grids (180 decks) on
 `436e59d3`. The drive transient includes enable and the released tail. The
-DC sweeps and supply ramps come from the TX-OFF fixture. From `sim/`,
-regenerate the table from the retained logs with
+DC sweeps and supply ramps use the TX-OFF grids from `d153ac8`, whose
+sequencing transient stops at 1.0 µs. From `sim/`, regenerate the table
+from the retained logs with
 
 ```sh
-python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d153ac8 --off tx-off/corners/*-0582082
+python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d153ac8 --off tx-off/corners/*-d153ac8
 ```
 
 | Device | Drive transient (180 units) | Released DC sweep (180 units) | Rail sequencing (180 units) |
 |---|---|---|---|
 | `XND` | 3.293 / 3.608 / 3.608 | 0.055 / 0.000 / 0.055 | 0.090 / 0.102 / 0.071 |
 | `XNC` | 3.815 / 4.503 / 4.503 | 3.548 / 0.055 / 3.600 | 3.549 / 0.064 / 3.600 |
-| `XPD` | 3.601 / 3.606 / 3.604 | 3.600 / 0.600 / 3.600 | 3.600 / 3.600 / 0.433 |
-| `XMP` | 3.605 / 3.619 / 4.507 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
+| `XPD` | 3.601 / 3.606 / 3.604 | 3.600 / 0.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XMP` | 3.605 / 3.619 / 4.507 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
 | `XMN` | 3.607 / 4.507 / 4.507 | 3.600 / 0.000 / 3.600 | 3.820 / 0.063 / 3.820 |
-| `XMP2` | 3.621 / 3.605 / 3.611 | 3.600 / 0.000 / 3.600 | 3.820 / 0.001 / 3.820 |
+| `XMP2` | 3.621 / 3.605 / 3.611 | 3.600 / 0.000 / 3.600 | 3.820 / 0.000 / 3.820 |
 | `XMN2` | 3.611 / 3.607 / 3.611 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
-| `XMX1` | 3.601 / 3.601 / 0.831 | 3.600 / 3.600 / 0.600 | 0.433 / 3.600 / 3.600 |
-| `XMX2` | 0.831 / 3.602 / 3.605 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.001 |
-| `XMX2B` | 0.831 / 3.601 / 3.601 | 0.600 / 3.600 / 3.600 | 3.600 / 3.600 / 0.433 |
-| `XWPX` | 0.480 / 3.621 / 3.604 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
-| `XWVX` | 0.376 / 3.602 / 3.602 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.015 |
+| `XMX1` | 3.601 / 3.601 / 0.831 | 3.600 / 3.600 / 0.600 | 0.220 / 3.600 / 3.600 |
+| `XMX2` | 0.831 / 3.602 / 3.605 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.000 |
+| `XMX2B` | 0.831 / 3.601 / 3.601 | 0.600 / 3.600 / 3.600 | 3.600 / 3.600 / 0.220 |
+| `XWPX` | 0.480 / 3.621 / 3.604 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
+| `XWVX` | 0.376 / 3.602 / 3.602 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.004 |
 | `XGPP` | 3.605 / 3.602 / 3.620 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
 
 During drive, the shifted enable `en_h` drives the gate of grounded-source
@@ -234,13 +235,15 @@ and [TX-OFF records](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bi
 
 **Recovery after the pad stress.** The TX-OFF bench now ramps each forced
 pad from 3.6 V back to VDD33 at 1.0 µs and runs to 3.0 µs. The pad-domain
-rail `mx`, the XPD gate and well and `enp` are 0.10–0.43 V above VDD33
-when the pad arrives and still 0.03–0.31 V above it at 2.99 µs, so the
-tail is slow: each pad sources at most 193 nA into the driver at the
-start of the window and 40 nA at the end, and the rail current does not
-move. An enable ties `mx` to VDD33 through `XMX2` and ends the tail. The
-specification sets no recovery bound; the readings are reported
-([record](../sim/tx-off/records/20261228-124350-0582082.md)).
+rail `mx`, the XPD gate and well and the measured D+ `enp` are 0.10–0.43 V
+above VDD33 at 1.06 µs and 0.02–0.31 V above it at 2.99 µs. Current from
+the driver into each pad reaches 193 nA at 1.06 µs and 40 nA at 2.99 µs.
+VDD33 continues to supply the bias load. An enable ties `mx` to VDD33
+through `XMX2`. The specification sets no recovery bound. The corrected
+fixture also measured D− `enp` at SS / −40 °C / 3.0 V. It was 0.432 V
+above VDD33 at 1.06 µs and 0.286 V above VDD33 at 2.99 µs.
+[Recovery grids](../sim/tx-off/README.md#grid-records-on-the-revised-slew-bias-436e59d3)
+and [corrected replay](../sim/tx-off/records/20261228-133228-af538e1.md).
 
 ## SG13G2 USB 2.0 Full-Speed single-ended receivers — `usb2_fs_rx_se.spice`
 

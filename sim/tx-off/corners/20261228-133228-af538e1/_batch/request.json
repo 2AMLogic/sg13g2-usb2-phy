@@ -1,0 +1,26 @@
+{
+  "backend": "local",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "ss_-40c_3.00v",
+      "deck": "decks/ss_-40c_3.00v.spice",
+      "outputs": [
+        "off_p.txt",
+        "off_m.txt",
+        "seq.txt",
+        "rec.txt"
+      ],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}
