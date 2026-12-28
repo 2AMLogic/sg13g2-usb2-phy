@@ -51,6 +51,38 @@ with `--subset-reason`. The per-device terminal-stress table in
 `python3 -m sg13g2.tx_stress --drive <line-drive bundles> --off <tx-off bundles>`
 from `sim/`. Records: `records/`.
 
+## Grid records with the `XNC` gate buffer and supply detector (`688824b8`)
+
+All three TX-OFF grids ran on the fleet and pass at every point with the
+same fixture as before. The manifest additionally records the buffer and
+detector terminals.
+
+- [`20261228-205658-d7a5cee`](records/20261228-205658-d7a5cee.md): the
+  45-point grid. Incremental impedance 868 kΩ (FF / 125 °C / 3.6 V) to
+  3.10 MΩ against 300 kΩ; at a powered 3.6 V pad at most 102 nA into the
+  DUT; net VDD33 source current −151 to −230 µA (`XDEP` adds up to 5 µA).
+  Supersedes `20261228-160955-081697c`.
+- [`20261228-210329-d7a5cee`](records/20261228-210329-d7a5cee.md): opposing
+  rail pairs, 45 points; least impedance 868 kΩ. Supersedes
+  `20261228-161423-081697c`.
+- [`20261228-211156-d7a5cee`](records/20261228-211156-d7a5cee.md): resistor
+  corners, 90 points; least impedance 745 kΩ, sequencing pad current
+  −1.272 µA to +113 nA. Supersedes `20261228-161817-081697c`.
+
+Sequencing differs from `86a9716a` at SS / −40 °C on the paired and
+opposing grids, and these figures are not graded:
+
+- The transient's initial operating point (rails at 0 V, pads forced to
+  3.6 V) reports 12.4 µA into each pad and 28.8 µA into VDD33. It is gone
+  1.3 ns later with no source having moved, and a 100 ms unpowered replay
+  settles at the previous netlist's values. See "Initial-point excursion"
+  in `design/README.md`.
+- The largest current out of a pad during the ramp is 2.44 µA (1.32 µA
+  before), a 4 ns pulse near VDD = 0.46 V.
+
+The recovery readings are unchanged: `mx` and `enp` are 0.098–0.432 V above
+VDD33 at 1.06 µs and 0.027–0.286 V above it at 2.99 µs.
+
 ## Grid records on the released midpoint pull-down (`86a9716a`)
 
 The DUT gained `XNPD`, which holds the low-side stack midpoint at `vss`

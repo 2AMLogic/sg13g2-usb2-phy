@@ -38,17 +38,16 @@ the other margins determine the binding corner among passing points.
 Positive reversal or envelope excess contributes a negative margin. Each
 population record identifies its source grid and limiting measurement.
 
-On the `86a9716a` grid (`tx-line-drive/corners/20261228-160649-081697c`,
-re-resolved with `resolve_bindings` after the `XNPD` change and the same
-four corners as on `436e59d3`, `20261228-122405-d153ac8`) the four bindings
-resolve to:
+On the `688824b8` grid (`tx-line-drive/corners/20261228-205654-d7a5cee`,
+re-resolved with `resolve_bindings`, same four corners as on `86a9716a`) the
+four bindings resolve to:
 
 | Population | Point | Limiting measurement | Relative margin |
 |---|---|---|---:|
 | `binding-dc` | FF / −40 °C / 3.6 V | `voh_m` against 3.6 V | 0.0079 |
 | `binding-z` | SS / 125 °C / 3.0 V | `iv_hi_m_excess` against the Fig. 7-4 envelope | 0.066 |
-| `binding-edge-upper` | SS / −40 °C / 3.6 V | `rf_ratio_p_max` against 1.1111 | 0.024 |
-| `binding-edge-lower` | FF / 125 °C / 3.6 V | `rf_ratio_p_min` against 0.900 | 0.026 |
+| `binding-edge-upper` | SS / −40 °C / 3.6 V | `rf_ratio_p_max` against 1.1111 | 0.023 |
+| `binding-edge-lower` | FF / 125 °C / 3.6 V | `rf_ratio_p_min` against 0.900 | 0.045 |
 
 `campaign.json` carries these points and their source so a run without
 `--binding-grid` selects the same corners; the earlier selections (SS /
