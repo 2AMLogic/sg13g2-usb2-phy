@@ -141,15 +141,23 @@ def parse_netlist(text: str) -> dict[str, Subckt]:
     return subckts
 
 
+def _read(path: Path) -> str:
+    try:
+        return path.read_text()
+    except OSError as exc:
+        shown = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+        raise CheckError(f"{shown} is missing or unreadable: {exc.strerror}") from exc
+
+
 def symbol_pins(cell: str) -> list[str]:
     """Pin names in order from ``design/<cell>.sym``."""
-    return [m.group(1) for m in map(SYM_PIN_RE.match, (DESIGN_DIR / f"{cell}.sym").read_text().splitlines()) if m]
+    return [m.group(1) for m in map(SYM_PIN_RE.match, _read(DESIGN_DIR / f"{cell}.sym").splitlines()) if m]
 
 
 def schematic_ports(cell: str) -> list[str]:
     """Port names in order from the ipin/opin/iopin instances of ``design/<cell>.sch``."""
     ports = []
-    for line in (DESIGN_DIR / f"{cell}.sch").read_text().splitlines():
+    for line in _read(DESIGN_DIR / f"{cell}.sch").splitlines():
         match = SCH_PIN_RE.match(line)
         if match:
             ports.append(match.group(2))
@@ -157,7 +165,7 @@ def schematic_ports(cell: str) -> list[str]:
 
 
 def symbol_attributes(cell: str) -> dict[str, str]:
-    block = K_BLOCK_RE.search((DESIGN_DIR / f"{cell}.sym").read_text())
+    block = K_BLOCK_RE.search(_read(DESIGN_DIR / f"{cell}.sym"))
     if not block:
         raise CheckError(f"{cell}.sym has no K {{...}} block")
     return {key: value.strip('"') for key, value in ATTRIBUTE_RE.findall(block.group(1))}
@@ -263,7 +271,7 @@ def run_klt_netlist(pdk: Pdk, out: Path, verbose: bool = False) -> str:
 
 
 def check(pdk: Pdk, verbose: bool = False, export: Path | None = None) -> list[str]:
-    committed = parse_netlist(COMMITTED.read_text())
+    committed = parse_netlist(_read(COMMITTED))
     with tempfile.TemporaryDirectory(prefix="sg13g2-usb2-phy-netlist-") as tmp:
         text = run_klt_netlist(pdk, Path(tmp) / f"{TOP_CELL}.spice", verbose)
     if export is not None:

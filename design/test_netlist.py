@@ -194,6 +194,15 @@ class SymbolTests(unittest.TestCase):
         committed = {cell: nl.Subckt(cell, ports, {}, []) for cell, ports in zip(nl.CELLS, (["dp"], ["in"], ["pad"]))}
         self.assertEqual(nl.check_symbols(committed), [])
 
+    def test_a_missing_symbol_or_sheet_is_a_clean_failure(self):
+        self.write("usb2_fs_lvlshev", ["a"])
+        self.write("usb2_fs_tx_slewstage", ["a"])
+        self.write("usb2_fs_tx", ["a"])
+        (self.dir / "usb2_fs_tx.sym").unlink()
+        with self.assertRaises(nl.CheckError) as caught:
+            nl.check_symbols({})
+        self.assertIn("usb2_fs_tx.sym is missing or unreadable", str(caught.exception))
+
     def test_check_symbols_rejects_a_stray_sheet(self):
         for cell in nl.CELLS:
             self.write(cell, ["a"])
