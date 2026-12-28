@@ -112,9 +112,9 @@ XCBN enc nen vss   vss   sg13_hv_nmos w=48u l=0.45u ng=24 m=1 mm_ok={mm_en}
 * XNPD holds the stack midpoint at vss while the TX is released (nen high):
 * with both stack devices off, nmid is a floating node, and the release
 * edges left it about 0.25 V below vss, which put the released 3.6 V pad
-* 3.8 V across XNC until junction leakage returned it. On enable nen falls
-* before enc rises. On release XNPD turns on before XCBN has pulled enc
-* down, so XNPD and XNC conduct together briefly.
+* 3.8 V across XNC until junction leakage returned it. nen and its inverse
+* enc cross over in finite time, so XNPD and XNC conduct together briefly at
+* enable and at release (design/README.md gives the measured charge).
 XNPD nmid nen vss vss sg13_hv_nmos w=12u l=0.45u ng=1 m=1 mm_ok={mm_en}
 XPD pad  gp  vdd33 wp sg13_hv_pmos w=630u l=0.45u ng=63 m=1 mm_ok={mm_en}
 XWP wp pad vss rhigh w=0.93u l=3076u m=1 mm_ok={mm_en}
