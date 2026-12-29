@@ -261,8 +261,8 @@ up to 2.76 V). Taking that load off `en_h` for the buffer made it much
 worse: D− reached 3.59 V at 36 of 45 points on a 1 µs ramp. The six TX
 grids **passed on that netlist**, because they ramp VDD with VDD33.
 The supply detector now holds `en_h` low by a DC path while VDD is absent,
-and all 45 points pass for 1 µs, 1 ms and 100 ms ramps: D− at most 63 mV
-and D+ at least 2.9997 V
+and all 45 points with the pull-up on D+ pass for 1 µs, 1 ms and 100 ms
+ramps (D− at most 63 mV and D+ at least 2.9997 V)
 ([records](../sim/tx-powerup/README.md)). `voff` is at most 8.8 mV in
 drive with VDD present. The cost is a static current in `XDEP` while VDD
 is up: the largest released-state VDD33 current rose from 225 to 230 µA.
