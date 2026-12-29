@@ -1,8 +1,11 @@
 v {xschem version=3.4.7 file_version=1.3
 usb2_fs_tx_slewstage -- one line of the output stage
-d / db are the HV-level data phases, en the HV-level enable, vbp / vbn the
-ramp-current biases. gn = db & en (low side on), gp = ~(d & en) (pmos on when
-gp = 0), so with en = 0 every gate rests at its off rail whatever d holds.
+d / db are the HV-level data phases, en the HV-level enable, nen its
+complement, vbp / vbn the ramp-current biases. gn = db & en (low side on),
+gp = ~(d & en) (pmos on when gp = 0), so with en = 0 every gate rests at its
+off rail whatever d holds. NPD (gate nen) holds the stack midpoint nmid at
+vss while the TX is released, so the released pad never sees more than its
+own voltage across NC.
 High side: XPD in its own n-well wp, which the XWP / XWV divider (through
 XWVX, on while enabled) holds at 0.96 of VDD33 in drive and XWPX ties to the
 pad-referenced rail mx while released. mx = max(VDD33, pad) is built from the
@@ -30,6 +33,7 @@ C {ipin.sym} -600 760 0 0 {name=p5 lab=vbp}
 C {ipin.sym} -600 950 0 0 {name=p6 lab=vbn}
 C {iopin.sym} -600 1140 0 0 {name=p7 lab=vdd33}
 C {iopin.sym} -600 1330 0 0 {name=p8 lab=vss}
+C {ipin.sym} -600 1520 0 0 {name=p9 lab=nen}
 C {title-3.sym} -600 -300 0 0 {name=t1 author="" rev=1.0 lock=false}
 C {sg13g2_pr/sg13_hv_nmos.sym} 0 0 0 0 {name=ND model=sg13_hv_nmos w=360u l=0.45u ng=36 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 20 -30 0 0 {name=l1 lab=nmid}
@@ -210,3 +214,8 @@ C {lab_pin.sym} 20 1740 0 0 {name=l139 lab=wp}
 C {lab_pin.sym} -20 1710 0 0 {name=l140 lab=enx}
 C {lab_pin.sym} 20 1680 0 0 {name=l141 lab=mx}
 C {lab_pin.sym} 20 1710 0 0 {name=l142 lab=wp}
+C {sg13g2_pr/sg13_hv_nmos.sym} 360 1710 0 0 {name=NPD model=sg13_hv_nmos w=12u l=0.45u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 380 1680 0 0 {name=l143 lab=nmid}
+C {lab_pin.sym} 340 1710 0 0 {name=l144 lab=nen}
+C {lab_pin.sym} 380 1740 0 0 {name=l145 lab=vss}
+C {lab_pin.sym} 380 1710 0 0 {name=l146 lab=vss}

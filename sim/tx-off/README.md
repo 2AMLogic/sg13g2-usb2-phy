@@ -51,6 +51,45 @@ with `--subset-reason`. The per-device terminal-stress table in
 `python3 -m sg13g2.tx_stress --drive <line-drive bundles> --off <tx-off bundles>`
 from `sim/`. Records: `records/`.
 
+## Grid records on the released midpoint pull-down (`86a9716a`)
+
+The DUT gained `XNPD`, which holds the low-side stack midpoint at `vss`
+while the TX is released (`design/README.md`). All three TX-OFF grids ran
+on the fleet from `081697c` and pass at every point with the same
+fixture as the `0582082` grids (sequencing to 1.0 µs, then each pad
+returned to VDD33 and the released driver watched to 3.0 µs); the
+manifests additionally record the `XNPD` terminals.
+
+- The 45-point grid passes. Incremental impedance 868 kΩ (FF / 125 °C / 3.6 V) to
+  3.10 MΩ (TT / 25 °C / 3.0 V) against 300 kΩ. At a powered 3.6 V pad the
+  largest current into the DUT is 102 nA (FF / 125 °C / 3.0 V); the net
+  VDD33 source current is −149 to −225 µA (the rail supplies its ramp-bias
+  load; nothing is back-powered into it). During sequencing the signed
+  current into each pad ranges from −1.320 µA to +113 nA and the net VDD33
+  source current from −229 µA to +174 nA. The released `XNC` drain-to-source
+  voltage is 3.600 V on every unit of the pad sweep (0.000 V on `XND`) and
+  3.601 V in sequencing; the sequencing `mx` peak is unchanged at 3.820 V.
+  [Record `20261228-160955-081697c`](records/20261228-160955-081697c.md).
+  Supersedes `20261228-124350-0582082`.
+- All 45 points pass with the opposing rail pairs (3.0, 1.32) and
+  (3.6, 1.08) V. The least impedance is 868 kΩ, and sequencing pad
+  current ranges from −1.356 µA to +113 nA.
+  [Record `20261228-161423-081697c`](records/20261228-161423-081697c.md).
+  Supersedes `20261228-124352-0582082`.
+- All 90 points pass at PDK resistor corners `res_bcs` and `res_wcs`.
+  The least impedance is 745 kΩ (FF / `res_bcs` / 125 °C / 3.6 V).
+  Sequencing pad current ranges from −1.319 µA to +113 nA. At a 3.6 V
+  pad, VDD33 supplies 138–246 µA.
+  [Record `20261228-161817-081697c`](records/20261228-161817-081697c.md).
+  Supersedes `20261228-124652-0582082`.
+
+The recovery readings repeat the `0582082` grids: `mx`, the XPD gate and
+well and `enp` on both drivers are 0.098–0.432 V above VDD33 at 1.06 µs
+and 0.027–0.311 V above it at 2.99 µs, and current from the driver into
+each pad reaches 193 nA at 1.06 µs and 43 nA at 2.99 µs. The directly
+probed D− `enp` now has grid coverage (`rec_enp_err_m_*` equals the D+
+reading on every unit).
+
 ## Grid records on the revised slew bias (`436e59d3`)
 
 All three TX-OFF grids from `d153ac8` pass at every point. They supply

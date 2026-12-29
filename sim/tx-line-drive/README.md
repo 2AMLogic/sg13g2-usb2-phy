@@ -66,6 +66,42 @@ SS / −40 °C / (3.0, 1.32) V J→K crossover is 1.375 V.
 [opposing-rail crossover](records/20261228-093701-21851b1.md).
 The grids below supersede these single-deck replays.
 
+## Grid records on the released midpoint pull-down (`86a9716a`)
+
+The DUT gained `XNPD`, which holds the low-side stack midpoint at `vss`
+while the TX is released (`design/README.md`). All three ran on the fleet
+from `081697c` on the same DUT and pass at every point; every graded
+metric is within numerical noise of the `436e59d3` grids, and the
+manifests additionally record the `XNPD` terminals (`st_*_npd_*`).
+
+- `20261228-160649-081697c`: the 45-point grid, pass. V_OH 2.992–3.592 V,
+  V_OL 0.077–0.091 V (0.0954 V under the table-note loads), 32.8–40.6 Ω,
+  every normalized I–V trace inside the Fig. 7-4 envelope (worst excess
+  −0.066), edges 5.462–7.604 ns, rise/fall 0.923–1.084 on D+ and
+  0.940–1.083 on D−, crossovers 1.423–1.921 V, zero reversal. Supersedes
+  `20261228-122405-d153ac8` and is the binding grid for the mismatch
+  populations (`sim/tx-mismatch/README.md`).
+- `20261228-161423-081697c`: opposing rail extremes (3.0, 1.32) and
+  (3.6, 1.08) V, 45 points, pass; the 3.3 V column repeats the mandated
+  pair. Crossovers 1.375–1.980 V (SS / −40 °C / (3.0, 1.32) V J→K is
+  1.375 V against the 1.3 V floor; SF / 125 °C / (3.6, 1.08) V K→J is
+  1.980 V against the 2.0 V ceiling), rise/fall 0.924–1.086. Supersedes
+  `20261228-122712-d153ac8`.
+- `20261228-161817-081697c`: PDK resistor corners `res_bcs` / `res_wcs`,
+  90 points, pass; 30.9–42.6 Ω, V_OL at most 0.1003 V under the note
+  loads, edges 5.180–7.984 ns, rise/fall 0.902–1.106 (the floor is
+  0.902 at FF / `res_wcs` / 125 °C / 3.6 V, the ceiling 1.106 at
+  SS / `res_bcs` / −40 °C / 3.6 V), crossovers 1.415–1.937 V. Supersedes
+  `20261228-123022-d153ac8`.
+
+In drive on these grids the `XNC` drain-to-source voltage peaks at 3.612 V
+(3.815 V before `XNPD`), in the release transient, 23 mV above the
+instantaneous external pad; `XNPD` and `XNC` conduct together briefly
+there (`design/README.md`). The `en_h` kick is
+unchanged: `XMN` VGS / VGD and `XMP` VGD reach 4.507 V and `XNC` VGS / VGD
+4.503 V at SS / `res_bcs` / 25 °C / 3.6 V, at the single-ended SE0→J and
+SE0→K edges (`design/README.md`, "Why `en_h` overshoots").
+
 ## Grid records on the revised slew bias (`436e59d3`)
 
 All three ran on the fleet from `d153ac8` on the same DUT and pass at

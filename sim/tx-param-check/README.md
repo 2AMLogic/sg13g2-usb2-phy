@@ -46,8 +46,11 @@ for the revised DUT remain open.
 [comparison](records/20261228-093433-21851b1.parameter-check.txt).
 That unit was run before this branch's resistor re-centring
 ([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)),
-so its counts are as shipped (one standard deviation high). It is not a
-check of the re-centred deck, which remains to be re-run on `436e59d3`.
+so its counts are as shipped (one standard deviation high), and it is not a
+check of the re-centred deck. It also predates `86a9716a` (the `XNPD`
+change) and has not been repeated on that DUT. A re-centred check remains to
+be run on `86a9716a`; the binding grid to check against is
+`tx-line-drive/corners/20261228-160649-081697c`.
 
 The re-centred runs on the earlier TX netlist (`20927fb6`), at SS / 125 °C / 3.0 V, used ngspice 47 and
 IHP-Open-PDK 0.3.0 on this host. With mismatch disabled every graded TX
