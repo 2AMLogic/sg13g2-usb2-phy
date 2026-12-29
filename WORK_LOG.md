@@ -10,6 +10,21 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #96**: tx: bound the released XNC stress to the pad (XNPD); record the six TX grids on 86a9716a and characterise the en_h / mx overshoots
+- **PR #95**: sim: grade every simulation limit from the captured manifest checks
+- **PR #94**: sim: qualify the TX on 436e59d3 — six grids pass, pad-stress recovery recorded, SUP verdict and bindings resolved (#4)
+- **PR #92**: Restore TX slew margins and measure released-pad impedance and internal stress (#4)
+- **PR #91**: design: draw the TX xschem sheets and check them against usb2_fs_tx.spice (#4)
+- **PR #19**: fix(sim): hold the pad through each TX edge so rise and fall match
+- **Issue #93** (closed): Use captured bench checks as the source of simulation grading limits
+
+### 2026-12-27
+
+- **PR #90**: rx: qualify the line after the synchronizers; re-derive the skew range (#58)
+- **Issue #58** (closed): RX tolerates about 9 ns receiver-output skew at clock and jitter extremes, below the estimated range
+
 ### 2026-12-26
 
 - **PR #88**: sim: remove the unused relative-spread checks and per-axis sensitivity (#66)
