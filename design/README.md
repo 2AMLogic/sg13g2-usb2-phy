@@ -181,9 +181,11 @@ over every unit of three line-drive grids (paired, opposing-rail and
 resistor-corner, 180 decks) and the three TX-OFF grids (180 decks) on
 `688824b8`. The drive transient includes enable and the released tail; the
 DC sweeps are the released-pad sweeps and the supply ramps the sequencing
-transient to 1.0 µs. The `XDEP` / `XDEN` / `XDPD` devices are shared by
-both lines and are probed under both names. From `sim/`, regenerate the
-table from the retained logs with
+transient to 1.0 µs. The three TX-OFF records measured the D− buffer
+(`XCBP`, `XCBN`) and the shared detector (`XDEP`, `XDEN`, `XDPD`) on the
+sequencing transient where their DC probes should have read the forced-pad
+sweeps. Those five DC cells are incomplete pending the corrected grids.
+From `sim/`, regenerate the table from the retained logs with
 
 ```sh
 python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d7a5cee tx-line-drive/corners/*-8cd427a --off tx-off/corners/*-d7a5cee
@@ -205,11 +207,11 @@ python3 -m sg13g2.tx_stress --drive tx-line-drive/corners/*-d7a5cee tx-line-driv
 | `XWPX` | 0.478 / 3.615 / 3.611 | 0.000 / 3.600 / 3.600 | 0.000 / 3.820 / 3.820 |
 | `XWVX` | 0.367 / 3.616 / 3.615 | 0.600 / 0.600 / 0.000 | 3.600 / 3.600 / 0.006 |
 | `XGPP` | 3.605 / 3.607 / 3.626 | 0.000 / 3.600 / 3.600 | 0.001 / 3.820 / 3.820 |
-| `XCBP` | 3.606 / 3.623 / 3.641 | 3.600 / 0.568 / 3.600 | 3.600 / 0.568 / 3.600 |
-| `XCBN` | 3.641 / 3.604 / 3.641 | 0.449 / 3.600 / 3.600 | 0.449 / 3.600 / 3.600 |
-| `XDEP` | 3.606 / 3.600 / 0.009 | 3.597 / 3.600 / 1.986 | 3.597 / 3.600 / 1.986 |
-| `XDEN` | 0.009 / 1.320 / 1.327 | 1.986 / 1.320 / 1.356 | 1.986 / 1.320 / 1.356 |
-| `XDPD` | 3.625 / 0.009 / 3.621 | 0.658 / 1.986 / 1.986 | 0.658 / 1.986 / 1.986 |
+| `XCBP` | 3.606 / 3.623 / 3.641 | incomplete | 3.600 / 0.568 / 3.600 |
+| `XCBN` | 3.641 / 3.604 / 3.641 | incomplete | 0.449 / 3.600 / 3.600 |
+| `XDEP` | 3.606 / 3.600 / 0.009 | incomplete | 3.597 / 3.600 / 1.986 |
+| `XDEN` | 0.009 / 1.320 / 1.327 | incomplete | 1.986 / 1.320 / 1.356 |
+| `XDPD` | 3.625 / 0.009 / 3.621 | incomplete | 0.658 / 1.986 / 1.986 |
 
 **The `en_h` overshoot in drive, and the buffer that removes it.** Until
 `86a9716a`, `XNC`'s gate sat on the level-shifter output `en_h`. `XNC` stays
@@ -305,13 +307,13 @@ pulse near VDD = 0.46 V where the detector lets go.
 drain-source voltage `cornerMOShv.lib` quotes for both HV devices, the
 process-specification 3.3 V gate limits (§§2.4–2.5), and the model card's
 own `VGS_MAX = VGD_MAX = VDS_MAX = 3.0 V` note in `sg13g2_moshv_parm.lib`,
-read as for the pull-up below. Every row has a terminal above the 3.0 V
-note. Against the 3.3 V figures, every `sg13_hv` device that sees a 3.6 V
-rail or pad exceeds them: at VDD33 = 3.6 V in drive (up to 3.72 V, `XMP` /
-`XMN`), with the released pad at 3.6 V (`XPD`, `XNC`, the pad-domain
-controls and `XCBP` take 3.600 V between two terminals, which is the
-3.0–3.6 V window the row forbids narrowing), and in sequencing (`XMP`,
-`XMP2`, `XMN2`, `XWPX` and `XGPP` reach 3.820 V on `mx`). These are
+read as for the pull-up below. All devices except `XDEN` have a recorded
+terminal voltage above 3.0 V. Its released DC sweep is incomplete. At
+VDD33 = 3.6 V in drive, `XMP` and `XMN` reach 3.72 V. With the released
+pad at 3.6 V, `XPD`, `XNC` and pad-domain controls including `XGPP` take
+3.600 V between two terminals. The specified window extends to 3.6 V.
+In sequencing, `XMP`, `XMP2`, `XMN2`, `XWPX` and `XGPP` reach
+3.820 V on `mx`. These are
 reported as **failing SUP items, not waived**. The design bounds the
 released pad current and the steady released `XNC` drain-to-source voltage.
 A 3.3 V device on a pad that may be 0.6 V above the local supply cannot be

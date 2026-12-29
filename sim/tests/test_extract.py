@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2 import benches
 from sg13g2.deck import load
-from sg13g2.tx_stress import devices_in, peak
+from sg13g2.tx_stress import devices_in, incomplete_dc_devices, peak
 from sg13g2.extract import (
     MeasurementError,
     crossover,
@@ -285,6 +285,20 @@ class PadSweepTests(unittest.TestCase):
         del row["st_m_pd_vds_min"]
         with self.assertRaises(KeyError):
             peak([row], "", "pd", "vds")
+
+    def test_stress_summary_handles_shared_and_legacy_detector_probes(self):
+        old = {"seq_st_p_dep_vgd_min": -1.6, "seq_st_p_dep_vgd_max": 0.1,
+               "seq_st_m_dep_vgd_min": -1.6, "seq_st_m_dep_vgd_max": 0.1}
+        shared = {"seq_st_det_dep_vgd_min": -2.0, "seq_st_det_dep_vgd_max": 0.2}
+        self.assertEqual(peak([old, shared], "seq_", "dep", "vgd"), 2.0)
+
+    def test_stress_summary_flags_incomplete_dc_coverage_in_a_frozen_manifest(self):
+        measures = {"st_p_pd_vds_min": "vecmin(dc1.v(pad)-dc1.v(vdd33))",
+                    "st_m_cbp_vds_min": "vecmin(dc2.v(enc)-v(vdd33))",
+                    "st_m_cbn_vgs_min": "vecmin(dc1.v(nen)-0)",
+                    "st_det_dep_vgd_min": "vecmin(0-dc1.v(voff))",
+                    "seq_st_p_pd_vds_min": "vecmin(v(pad)-v(vdd33))"}
+        self.assertEqual(incomplete_dc_devices(measures), {"cbp", "cbn", "dep"})
 
     def test_stress_devices_follow_the_frozen_dut(self):
         before = "XNC pad en nmid vss m\n* XNPD is only mentioned in a comment\n"

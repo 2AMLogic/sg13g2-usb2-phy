@@ -94,6 +94,23 @@ class ComposeDeckTests(unittest.TestCase):
                 self.assertEqual(len(prints), len(set(prints)))
                 self.assertEqual(set(prints), set(definitions))
 
+    def test_tx_off_stress_uses_the_same_terminals_in_the_correct_pad_sweeps(self):
+        tb = load(campaign.SIM_DIR / "tx-off")
+        dc = {name: expr for name, expr in tb.measure.items() if name.startswith("st_")}
+        seq = {name.removeprefix("seq_"): expr for name, expr in tb.measure.items()
+               if name.startswith("seq_st_")}
+        self.assertEqual(dc.keys(), seq.keys())
+        for name, expr in dc.items():
+            _, scope, device, _, bound = name.split("_")
+            p_sweep = seq[name].replace("v(", "dc1.v(")
+            m_sweep = seq[name].replace("v(", "dc2.v(")
+            with self.subTest(measure=name):
+                if device in ("dep", "den", "dpd"):
+                    self.assertEqual(scope, "det")
+                    self.assertEqual(expr, f"{bound}({p_sweep}, {m_sweep})")
+                else:
+                    self.assertEqual(expr, {"p": p_sweep, "m": m_sweep}[scope])
+
     def test_tx_off_measures_sequencing_on_the_transient_that_stops_before_recovery(self):
         tb = load(campaign.SIM_DIR / "tx-off")
         commands = control_commands(compose_deck(tb, PDK, POINT))

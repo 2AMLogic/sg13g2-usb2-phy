@@ -10,7 +10,8 @@ VDD is held at 0 V and VDD33 ramps from zero to the grid value in 1 µs,
 1.5 kΩ to a 3.3 V source. A released driver leaves D− at ground and D+ at
 3.0 V. The limits are the TX-DC levels: D− at most 0.3 V and D+ at least
 2.8 V over the whole ramp. The grid is the five MOS corners, three
-temperatures and three VDD33 values.
+temperatures and three VDD33 values. The reverse supply order, with VDD up
+first and the host pull-up present while VDD33 is off, remains untested.
 
 Replay, from `sim/`: `python3 -m sg13g2.campaign run tx-powerup`.
 

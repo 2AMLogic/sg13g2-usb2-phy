@@ -30,7 +30,8 @@ bench can measure recovery.
 | `i33_off_*`, `ivdd_off_*` | rail currents supplied at a 3.6 V pad |
 | `backpower_*_3v6` | net current into the VDD33 source with one pad forced to 3.6 V, including the TX bias load |
 | `st_<pad>_<device>_<term>_min/max` | signed VDS, VGS and VGD extrema in the pad sweep on that line, for the output stack, high side and pad-domain controls |
-| `seq_st_*` | the same extrema on each line over the first 1.0 µs |
+| `st_det_<device>_<term>_min/max` | signed extrema of the shared supply detector, taken over both forced-pad DC sweeps |
+| `seq_st_*` | the same terminal extrema over the first 1.0 µs, including one set per shared detector device |
 | `seq_leak_<pad>_min/max` | signed extrema over the first 1.0 µs, positive into the DUT, negative out of the pad |
 | `seq_backpower_33_min/max` | signed extrema of the net VDD33 source current over the first 1.0 µs, positive into the rail, negative when it supplies the circuit |
 | `seq_backpower_vdd_max` | largest net VDD source current over the first 1.0 µs |
@@ -54,8 +55,11 @@ from `sim/`. Records: `records/`.
 ## Grid records with the `XNC` gate buffer and supply detector (`688824b8`)
 
 All three TX-OFF grids ran on the fleet and pass at every point with the
-same fixture as before. The manifest additionally records the buffer and
-detector terminals.
+same fixture as before. Their buffer and detector sequencing measurements
+are valid. In these three records the D− buffer and shared detector DC
+stress expressions read the sequencing transient. The table in
+`design/README.md` marks those five DC entries incomplete pending the
+paired-rail, opposing-rail and resistor-corner reruns.
 
 - [`20261228-205658-d7a5cee`](records/20261228-205658-d7a5cee.md): the
   45-point grid. Incremental impedance 868 kΩ (FF / 125 °C / 3.6 V) to
