@@ -2,7 +2,7 @@
 
 Status: RATIFIED
 
-**Decision.** On every `*_mismatch` section, re-centre the local-mismatch counts of `rsil`, `rhigh` and `rppd` in the campaign's decks (drawn value minus 1) instead of running the PDK subcircuits as shipped. This record changes no specification row or bound and does not touch the installed PDK. It decides how the campaigns meet the "Mismatch" paragraph of [the target specification](../target-spec.md) ([issue #60](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/60)).
+**Decision.** On every `*_mismatch` section, re-centre the local-mismatch counts of `rsil`, `rhigh` and `rppd` in the campaign's decks (drawn value minus 1) instead of running the PDK subcircuits as shipped. This record changes no specification row or bound and does not touch the installed PDK. It decides how the campaigns meet the "Mismatch" paragraph of [the target specification](../target-spec.md) ([issue #60](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/60)). **Scope:** this applies to the model text of IHP-Open-PDK 0.3.0 quoted below, the release `sim/toolchain.json` pins, and to no other release (see [Retirement](#retirement)).
 
 **Ratification.** This process record requires an independent EE review of the carrying pull request's head, followed by operator ratification and a green `2am/ratification` check on that head. The decision takes effect when that pull request merges. [Repository ratification procedure](../../CLAUDE.md)
 
@@ -32,13 +32,18 @@ In ngspice, `gauss` takes a relative variation, so `gauss(0, 1, 1)` would not be
 | **Re-centre in the deck** (chosen) | The specification requires the parameter check, with mismatch disabled, to match the PVT binding point, and the corner's own process parameters in the population. Subtracting 1 from each drawn count gives exactly the plain resistor when disabled and the same standard normal deviates, centred on the corner, when enabled. |
 | Keep as shipped and state the shift | The shift is small (+0.15 % to +0.62 % on the geometries first measured) but depends on geometry, moves ratios and bias currents, and sits inside the parameter checks' tolerances, so no check would notice it. It also leaves every population off the corner it names. |
 | Vendor a corrected copy of the model library | A second copy of PDK model text to keep in step with the pinned release. |
+| Move the pin to v0.4.0, which centres the draws upstream | Not taken here. That release also changes PSP, the resistor widths and the set of model libraries, so checked values move and records on v0.3.0 would need review. [The organisation's PDK reference](https://github.com/2AMLogic/pdks/blob/main/pdks/ihp-sg13g2/README.md#pin-held-at-v030) evaluated it on 2026-12-19 and held v0.3.0: adoption is a separate decision, and it brings two HV leakage values closer to their limits. |
 
 ## How it applies
 
-- **Mechanism.** `sim/sg13g2/deck.py` (`compose_deck`) finds every resistor instance in the design and testbench netlists and writes one `alter` per count, after `setseed` / `reset`, on any deck with a `*_mismatch` section. There is no per-bench switch. A new `reset` in a bench's analysis block would redraw and undo it.
+- **Mechanism.** `sim/sg13g2/deck.py` (`compose_deck`) finds every resistor instance in the design and testbench netlists and writes one `alter` per count, after `setseed` / `reset`, on any deck with a `*_mismatch` section. No bench opts out of the centring. One population-level control undoes it afterwards: with `mm_en` 0 and no `res_nominal_point`, `sim/sg13g2/rpu_population.py` adds a prelude, applied after the centring, that restores every `nsmm_*` to the as-shipped 1. `check-as-shipped` in `sim/rpu-mismatch/campaign.check.json` uses it ([README](../../sim/rpu-mismatch/README.md)), and its records say so under "Resistor centring". A new `reset` in a bench's analysis block would redraw and undo it.
 - **Parameter check.** Run with the re-centred decks. The parameter-check scripts ignore exactly these `alter` lines when they compare a mismatch deck with a plain one.
 - **Future populations.** All are re-centred, and each record states it ("Resistor centring"). Work in progress on the pull-up population ([issue #52](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/52)) that pins `nsmm_*` to 0 for its parameter check stays consistent; its populations become re-centred when it takes this change, and it should not describe them as run as shipped.
 - **Evidence for the mechanism.** `sim/res-centring/` (`python3 -m sg13g2.resistor_probe`): one deck on `res_typ_mismatch` with every resistor geometry the designs use, plus one `rsil` (no design instantiates it). The plain model is the same subcircuit with `sw_mman` altered to 0 (the run checks that the two PDK libraries differ in nothing else), and the uncentred resistor is the control that must differ. The counts do not depend on the resistor section; `res_bcs` and `res_wcs` were not probed. The record covering the current designs is `20261228-175232-bb128c4` (15 geometries); `20261225-161720-b299b90` covers the earlier TX netlist.
+
+## Retirement
+
+Release v0.4.0 (tag `v.0.4.0`) already draws `nsmm_* = agauss(0, 1, ...)` in `resistors_mod.lib` and drops `resistors_mod_mismatch.lib`. Subtracting 1 there would put every count one standard deviation **low**. The change that moves `pdk_version` in `sim/toolchain.json` off 0.3.0 must therefore, in the same pull request, remove the re-centring (and the `rpu_population.py` control above) or show from the new model text that it is still needed, under a new decision record. `sim/tests/test_resistor_centring.py` fails on any other pin to force that step.
 
 ## Existing records
 
@@ -47,8 +52,8 @@ Records are not edited or deleted. "Needs re-run" means the record remains a tru
 | Records | Verdict under this decision |
 |---|---|
 | `tx-param-check` 20261220-034926, -034932, -034939 | already superseded by the -0551xx records |
-| `tx-param-check` 20261220-055104, -055109, -055115 | replaced by new records in this pull request |
-| `tx-param-check` 20261228-093433 (mismatch disabled, TX netlist `436e59d3`, on `main`) | **needs re-run**: ran as shipped before this decision; the records replacing -0551xx are on the earlier TX netlist `20927fb6` |
+| `tx-param-check` 20261220-055104, -055109, -055115 | **needs re-run**: the 20261225-142722, -142729 and -142736 records (PVT reference `tx-line-drive` 20261225-142753) supersede them on TX netlist `20927fb6` only (4 DUT resistors), not on the current `86a9716a` (10); [issue #99](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/99) |
+| `tx-param-check` 20261228-093433 (mismatch disabled, TX netlist `436e59d3`, on `main`) | **needs re-run**: ran as shipped before this decision; the records superseding -0551xx are on the earlier TX netlist `20927fb6`; [issue #99](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/99) |
 | `tx-mismatch` 20261220-040517 (nominal, 400 seeds) and its reconciliation | **needs re-run** |
 | `tx-mismatch` 20261220-035148, -045328 (negative controls, `rser_scale` 1.6) | stand: they show the gate fails on a 1.6× termination, which a shift below 1 % does not decide |
 | `rx-mismatch` 20261224-142715 (parameter check) | replaced by a new record in this pull request |
@@ -61,4 +66,4 @@ Records are not edited or deleted. "Needs re-run" means the record remains a tru
 
 ## Out of scope
 
-Reporting the model to IHP-Open-PDK is an operator decision and has not been done. The MOS mismatch models were not examined.
+Changing the PDK pin is a separate decision. Upstream has fixed the centring in v0.4.0, so there is no defect left to report there. The MOS mismatch models were not examined.

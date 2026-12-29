@@ -49,7 +49,7 @@ That unit was run before this branch's resistor re-centring
 so its counts are as shipped (one standard deviation high), and it is not a
 check of the re-centred deck. It also predates `86a9716a` (the `XNPD`
 change) and has not been repeated on that DUT. A re-centred check remains to
-be run on `86a9716a`; the binding grid to check against is
+be run on `86a9716a` ([issue #99](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/99)); the binding grid to check against is
 `tx-line-drive/corners/20261228-160649-081697c`.
 
 The re-centred runs on the earlier TX netlist (`20927fb6`), at SS / 125 °C / 3.0 V, used ngspice 47 and

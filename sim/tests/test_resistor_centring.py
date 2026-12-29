@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -50,6 +51,13 @@ class InstanceTests(unittest.TestCase):
         self.assertIn("alter n.xref.nr1 nsmm_l = @n.xref.nr1[nsmm_l] - 1", lines)
         self.assertEqual(strip_resistor_centring(["op", *lines, "alter n.xref.nr1 nsmm_l = 0"]),
                          ["op", "alter n.xref.nr1 nsmm_l = 0"])
+
+
+class PinTests(unittest.TestCase):
+    def test_centring_is_scoped_to_the_pinned_pdk_release(self):
+        pin = json.loads((SIM / "toolchain.json").read_text())["pdk_version"]
+        self.assertEqual(pin, "0.3.0", "DR-0006 'Retirement': later releases centre the resistor "
+                         "draws upstream; remove or re-justify the re-centring with the pin bump")
 
 
 class DesignTests(unittest.TestCase):
