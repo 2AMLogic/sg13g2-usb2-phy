@@ -1,0 +1,56 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 1,
+  "passed": 1,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 7.909,
+      "engine_version": "47",
+      "deck": "tt_25c_3.30v.spice",
+      "deck_sha256": "0c480d86be6528f2f1f1d5d01a7934c42cff2f75885d64c4b92154ec5a3212c2",
+      "stdout": "tt_25c_3.30v/stdout.bin",
+      "stderr": "tt_25c_3.30v/stderr.bin",
+      "stdout_sha256": "9d8c52e587e3148746f9d3602852a4fd51efc7784184bbd93b4b1baf06e4a55d",
+      "stderr_sha256": "0bb5bb13c419e896bad6410e5326d062633cc7a56b7ed81b5061b76ec168e384",
+      "outputs": [],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOShv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerRES.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {},
+      "input_sha256": {},
+      "include_sha256": {
+        "usb2_fs_tx.spice": "688824b83fd53bd00d9efe75deb0b559728746e27655f50a2952b3ff40400bac",
+        "tb_tx_powerup.spice": "63598bca832cfc31384bcd13778965432e23491d72ef393375caf0c3064675e5"
+      }
+    }
+  ],
+  "outdir": {
+    "path": "sim/tx-powerup/corners/20261229-063028-b8e6aeb/_batch/units",
+    "scope": "repo"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.15.dev615+ga14b44f11295",
+    "max_workers": 1,
+    "ngspice_init": null,
+    "engine_host": "local"
+  }
+}

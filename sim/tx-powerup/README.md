@@ -35,6 +35,17 @@ raise SystemExit(run(
 PYCONTROL
 ```
 
+## Both pull-up orientations at TT / 25 °C / 3.3 V
+
+The intact DUT passed all twelve pad checks. With either pad pulled up,
+its minimum was 3.000 V (rounded to 1 mV) and the other pad peaked at
+18.3 mV or less. With the stuck-low path enabled, the six checks with
+the pull-up on D+ still passed. With the pull-up on D−, its minimum was
+70.9 mV, 66.2 mV and 70.8 mV on the 1 µs, 1 ms and 100 ms ramps.
+These are single-point runs. The two-orientation fleet grid is pending.
+[Intact DUT](records/20261229-063009-b8e6aeb.md) ·
+[Stuck-low control](records/20261229-063028-b8e6aeb.md)
+
 ## Earlier records with the pull-up on D+ only
 
 | Record | DUT | Result |

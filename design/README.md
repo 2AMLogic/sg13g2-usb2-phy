@@ -262,8 +262,12 @@ worse: D− reached 3.59 V at 36 of 45 points on a 1 µs ramp. The six TX
 grids **passed on that netlist**, because they ramp VDD with VDD33.
 The supply detector now holds `en_h` low by a DC path while VDD is absent,
 and all 45 points with the pull-up on D+ pass for 1 µs, 1 ms and 100 ms
-ramps (D− at most 63 mV and D+ at least 2.9997 V)
-([records](../sim/tx-powerup/README.md)). `voff` is at most 8.8 mV in
+ramps (D− at most 63 mV and D+ at least 2.9997 V).
+The revised bench also pulls up D− to expose a stuck sink on that pad.
+At TT / 25 °C / 3.3 V the intact TX passed with both loads, and a switched
+33 Ω path to ground failed all three D− high-level checks. The revised
+45-point grid is pending ([power-up records](../sim/tx-powerup/README.md)).
+`voff` is at most 8.8 mV in
 drive with VDD present. The cost is a static current in `XDEP` while VDD
 is up: the largest released-state VDD33 current rose from 225 to 230 µA.
 
