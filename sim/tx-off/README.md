@@ -73,6 +73,14 @@ paired-rail, opposing-rail and resistor-corner reruns.
   corners, 90 points; least impedance 745 kΩ, sequencing pad current
   −1.272 µA to +113 nA. Supersedes `20261228-161817-081697c`.
 
+The [corrected single-point replay](records/20261229-024607-50c7823.md)
+at SS / −40 °C / (3.0, 1.08) V passes TX-OFF. On this host the old and
+corrected decks produced byte-identical D+ and D− sweep, sequencing and
+recovery waveforms. With the corrected probes the D− `XCBP` signed VDS
+maximum is −3.000 V in the DC sweep and approximately 0 V during sequencing.
+The shared `XDPD` VGS maximum is 3.421 mV over the two DC sweeps and
+1.635 V during sequencing.
+
 Sequencing differs from `86a9716a` at SS / −40 °C on the paired and
 opposing grids, and these figures are not graded:
 
