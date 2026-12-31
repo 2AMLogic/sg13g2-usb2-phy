@@ -53,6 +53,14 @@ active currents, 1 nA on suspend current). When supplied with `--draws`,
 the two units must match that setup with mismatch enabled and show distinct
 seeds and trip points.
 
+For a centred replay, the archived request and execution report must agree
+on the backend and PDK variant. For a batch-backed comparison the worker
+that ran each selected unit, including the plain grid reference, must report
+the executed 0.3.0 PDK. With `--population <bundle>`, the replay checks the
+frozen inputs and each successful seed's enabled deck against the disabled
+unit before taking the trip-point range. New population CSV rows carry the
+deck SHA-256 so a retired CSV with the same seed IDs cannot supply that range.
+
 Replay: `python3 -m sg13g2.campaign mismatch rx-mismatch --config
 rx-mismatch/campaign.json --label nominal` (and `--label binding` with
 `--binding-grid rx-diff/corners/<grid-record>`) or `--config
@@ -106,5 +114,6 @@ explicitly selected.
 ```sh
 python3 -m sg13g2.parameter_check --rx --uncentred \
     rx-diff/corners/20261224-140820-35c1768/ss_-40c_3.60v \
-    rx-mismatch/corners/20261224-142715-72c51e3/ss_mm_s1_-40c_3.60v -
+    rx-mismatch/corners/20261224-142715-72c51e3/ss_mm_s1_-40c_3.60v - \
+    --population rx-mismatch/corners/20261224-142716-72c51e3
 ```

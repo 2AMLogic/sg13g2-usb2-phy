@@ -152,22 +152,46 @@ class BatchPinTests(unittest.TestCase):
         self.report = json.loads(self.report_path.read_text())
         self.remote = self.report["environment"]["remote"]
         self.worker = self.remote["worker_environment"]
+        self.unit_ids = [unit["id"] for unit in self.report["units"]]
 
     def test_batch_release_checks_every_shard(self):
         self.assertIn("0.3.0", campaign.verify_batch_resistor_release(self.report, PDK.variant))
         wrong = dict(self.worker["pdk"], stamp_text="store:0.4.0",
                      stamp_sha256=hashlib.sha256(b"0.4.0").hexdigest())
-        other = {"remote": {"worker_environment": dict(self.worker, pdk=wrong)}}
+        other = {"index": 1, "job_id": "B", "unit_ids": self.unit_ids[20:],
+                 "remote": {"job_id": "B", "worker_environment": dict(self.worker, pdk=wrong)}}
         self.remote.update(split=True, shard_count=2, shards=[
-            {"worker_pdk": self.worker["pdk"]}, other,
+            {"index": 0, "job_id": "A", "unit_ids": self.unit_ids[:20], "worker_pdk": self.worker["pdk"]},
+            other,
         ])
         with self.assertRaisesRegex(campaign.CampaignError, "batch job 2.*0.4.0"):
-            campaign.verify_batch_resistor_release(self.report, PDK.variant)
+            campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids))
         other["remote"]["worker_environment"]["pdk"] = self.worker["pdk"]
-        self.assertIn("0.3.0", campaign.verify_batch_resistor_release(self.report, PDK.variant))
+        self.assertIn("0.3.0", campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids)))
         self.remote["shards"].pop()
         with self.assertRaisesRegex(campaign.CampaignError, "incomplete shard report"):
-            campaign.verify_batch_resistor_release(self.report, PDK.variant)
+            campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids))
+
+    def test_shards_must_partition_the_returned_units_and_name_distinct_jobs(self):
+        first = {"index": 0, "job_id": "A", "unit_ids": self.unit_ids[:20], "worker_pdk": self.worker["pdk"]}
+        second = {"index": 1, "job_id": "B", "unit_ids": self.unit_ids[20:], "worker_pdk": self.worker["pdk"]}
+        self.remote.update(split=True, shard_count=2)
+        for bad in (first, dict(second, index=0), dict(second, job_id="A"), dict(second, job_id=""),
+                    dict(second, remote={"job_id": "A", "worker_environment": self.worker}),
+                    dict(second, remote={"worker_environment": self.worker}), dict(second, unit_ids=[]),
+                    dict(second, unit_ids=self.unit_ids[21:]), dict(second, unit_ids=self.unit_ids[19:]),
+                    dict(second, unit_ids=[*self.unit_ids[20:], self.unit_ids[-1]]),
+                    dict(second, unit_ids=[*self.unit_ids[20:-1], "unrequested"])):
+            with self.subTest(index=bad["index"], ids=bad["unit_ids"]), self.assertRaises(campaign.CampaignError):
+                self.remote["shards"] = [first, bad]
+                campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids))
+
+        self.remote["shards"] = [first, second]
+        units = self.report["units"]
+        for bad in (units[:-1], [*units, units[-1]], [*units[:-1], dict(units[-1], id="unrequested")]):
+            self.report["units"] = bad
+            with self.assertRaises(campaign.CampaignError):
+                campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids))
 
     def test_unusable_worker_stamps_fail_closed(self):
         stamp = self.worker["pdk"]
@@ -182,7 +206,7 @@ class BatchPinTests(unittest.TestCase):
         ):
             with self.subTest(worker=worker), self.assertRaisesRegex(campaign.CampaignError, "batch job 1"):
                 self.remote["worker_environment"] = worker
-                campaign.verify_batch_resistor_release(self.report, PDK.variant)
+                campaign.verify_batch_resistor_release(self.report, PDK.variant, set(self.unit_ids))
 
     def test_campaign_checks_batch_provenance_before_grading_or_recording(self):
         for no_write in (True, False):
@@ -193,7 +217,7 @@ class BatchPinTests(unittest.TestCase):
                 with (
                     patch.object(campaign, "find_sg13g2_pdk", return_value=PDK),
                     patch.object(campaign, "ngspice_version", return_value="ngspice-47"),
-                    patch.object(campaign, "run_klt", return_value={"units": []}),
+                    patch.object(campaign, "run_klt", return_value={"units": [{"id": point.corner_id, "status": "pass"}]}),
                     patch.object(campaign, "collect") as collect,
                     redirect_stdout(StringIO()),
                     self.assertRaisesRegex(campaign.CampaignError, "DR-0006 requires verified"),

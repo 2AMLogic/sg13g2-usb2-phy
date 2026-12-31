@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     if status != ["pass"]:
         raise SystemExit(f"probe unit status {status}; no record written")
     try:
-        executed_pdk = (verify_batch_resistor_release(report, pdk.variant) if args.backend == "batch"
+        executed_pdk = (verify_batch_resistor_release(report, pdk.variant, {"probe"}) if args.backend == "batch"
                         else f"{pdk.variant} {pdk.version} (local install)")
     except CampaignError as exc:
         parser.error(str(exc))

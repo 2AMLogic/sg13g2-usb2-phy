@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 import gzip
@@ -16,7 +17,9 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from harness.runner import PointResult
 from harness.testbench import freeze
+from sg13g2.campaign import export_metrics
 from sg13g2.corners import mismatch_corner
 from sg13g2.deck import DUT_NETLIST, compose_deck, dut_path, load, resistor_centring_lines
 from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
@@ -108,6 +111,11 @@ class RecordedReplayTests(unittest.TestCase):
         meta = json.loads((unit / "unit.json").read_text())
         meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
         (unit / "unit.json").write_text(json.dumps(meta))
+        report_path = unit.parent / "_batch/report.json"
+        report = json.loads(report_path.read_bytes())
+        result = next(entry for entry in report["units"] if entry["id"] == unit.name)
+        result["deck_sha256"] = meta["key"]["deck_sha256"]
+        report_path.write_text(json.dumps(report))
 
     def test_documented_draws_pass(self):
         self.assertEqual(self.replay(self.pvt, self.second), 0)
@@ -394,6 +402,12 @@ class RxParameterCheckCliTests(unittest.TestCase):
                               for name in RX_DIFF_OUTPUTS},
         }
         (saved / "unit.json").write_text(json.dumps(record))
+        request = {"backend": "local", "models": {"pdk": PDK.variant}, "decks": [{"id": saved.name}]}
+        result = dict(record["result"], deck=deck_file.name, deck_sha256=record["key"]["deck_sha256"],
+                      engine_version="47", include_sha256=record["key"]["includes"])
+        (frozen.parent / "request.json").write_text(json.dumps(request))
+        (frozen.parent / "report.json").write_text(json.dumps(
+            {"backend": "local", "engine": "ngspice", "units": [result]}))
         return saved
 
     def run_check(self, root: Path, pvt, check, draws=(), out=True, options=()):
@@ -461,44 +475,149 @@ class RxParameterCheckCliTests(unittest.TestCase):
             report = self.assert_fails_without_writing(root, pvt, check)
             self.assertIn("FAIL: i33_act:", report)
 
-    def test_population_spread_can_show_the_perturbation(self):
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
-            spread = root / "population"
-            spread.mkdir()
-            (spread / "metrics.csv").write_text(
-                "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
-                "ss_s1_27c,ok,pass,-5.0,5.0\nss_s2_27c,ok,pass,3.0,9.0\nss_s3_27c,failed,error,,\n")
-            code, report, target = self.run_check(root, pvt, check)
-            self.assertEqual(code, 0, report)
-            self.assertNotIn("spread", report)
-            stdout = StringIO()
-            with redirect_stdout(stdout):
-                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 0)
-            self.assertIn("trip-point spread: trip_hi_mv_max 8 mV, trip_lo_mv_max 4 mV", stdout.getvalue())
-            (spread / "metrics.csv").write_text("corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
-                                                "ss_s1_27c,ok,pass,5.0,5.0\nss_s2_27c,ok,pass,5.0,5.0\n")
-            stdout = StringIO()
-            with redirect_stdout(stdout):
-                self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(spread)]), 1)
-            self.assertIn("FAIL: population_spread", stdout.getvalue())
+    def centred_population(self, root):
+        """Export enabled RX seeds using the same CSV writer as the campaign."""
+        pvt = self.recorded_unit(root / "tt_25c_3.30v")
+        disabled = self.recorded_unit(root / "tt_mm_s1_25c_3.30v", seed=1)
+        bundle = root / "population"
+        batch = bundle / "_batch"
+        shutil.copytree(disabled.parent / "_batch/frozen", batch / "frozen", copy_function=shutil.copyfile)
+        tb = load(self.sim / "rx-mismatch")
+        shutil.copyfile(dut_path(tb), bundle / dut_path(tb).name)
+        results, units = [], []
+        for seed, offset in ((2, 5.0), (3, 8.0)):
+            point = replace(POINT, corner=replace(mismatch_corner(POINT.corner), name=f"tt_mm_s{seed}"))
+            sample = self.recorded_unit(root / point.corner_id, seed=seed, enabled=True, offset_mv=offset)
+            deck = point.corner_id + ".spice"
+            shutil.copyfile(sample.parent / deck, bundle / deck)
+            units.extend(json.loads((sample.parent / "_batch/report.json").read_bytes())["units"])
+            results.append(PointResult(point, "ok", rx_metrics(sample), deck=deck))
+        request = {"backend": "local", "models": {"pdk": PDK.variant}, "decks": [{"id": u["id"]} for u in units]}
+        (batch / "request.json").write_text(json.dumps(request))
+        (batch / "report.json").write_text(json.dumps({"backend": "local", "engine": "ngspice", "units": units}))
+        export_metrics(bundle, tb, results, bind_decks=True)
+        return pvt, disabled, bundle
 
-    def test_population_across_pvt_points_cannot_show_the_perturbation(self):
+    def test_centred_population_uses_distinct_successful_seeds_and_bound_metrics(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
-            mixed = root / "population"
-            mixed.mkdir()
-            for second, reason in (("ss_s2_125c", "several PVT points"), ("ss_27c", "not a seeded unit")):
-                with self.subTest(second=second):
-                    (mixed / "metrics.csv").write_text(
-                        "corner_id,status,verdict,trip_hi_mv_max,trip_lo_mv_max\n"
-                        f"ss_s1_27c,ok,pass,-5.0,5.0\n{second},ok,pass,3.0,9.0\n")
-                    stdout = StringIO()
-                    with redirect_stdout(stdout):
-                        self.assertEqual(main(["--rx", str(pvt), str(check), "-", "--population", str(mixed)]), 1)
-                    self.assertIn(reason, stdout.getvalue())
+            pvt, disabled, bundle = self.centred_population(root)
+            options = ("--population", str(bundle))
+            code, report, _ = self.run_check(root, pvt, disabled, out=False, options=options)
+            self.assertEqual(code, 0, report)
+            self.assertIn("trip_hi_mv_max 3 mV", report)
+            path = bundle / "metrics.csv"
+            with path.open(newline="") as handle:
+                a, b = csv.DictReader(handle)
+            for rows, reason in (
+                    ([a, a], "one row per reported seed"), ([a], "one row per reported seed"),
+                    ([a, dict(b, status="failed")], "at least two"),
+                    ([a, dict(b, trip_hi_mv_max="NaN")], "nonfinite"),
+                    ([a, dict(b, trip_hi_mv_max=a["trip_hi_mv_max"], trip_lo_mv_max=a["trip_lo_mv_max"])],
+                     "FAIL: population_spread"),
+                    ([a, dict(b, deck_sha256=a["deck_sha256"])], "matching deck SHA-256"),
+                    ([{k: v for k, v in row.items() if k != "deck_sha256"} for row in (a, b)],
+                     "matching deck SHA-256")):
+                with self.subTest(reason=reason):
+                    with path.open("w", newline="") as handle:
+                        writer = csv.DictWriter(handle, fieldnames=rows[0])
+                        writer.writeheader()
+                        writer.writerows(rows)
+                    code, report, target = self.run_check(root, pvt, disabled, options=options)
+                    self.assertEqual(code, 1, report)
+                    self.assertIn(reason, report)
+                    self.assertFalse(target.exists())
+
+    def test_population_checks_each_deck_including_its_enabled_seed_and_frozen_inputs(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt, disabled, bundle = self.centred_population(root)
+            options = ("--population", str(bundle))
+            path = bundle / "_batch/report.json"
+            report = json.loads(path.read_bytes())
+            last = report["units"][-1]
+            deck = bundle / last["deck"]
+            original = deck.read_text()
+            for old, new, update_digest, reason in (
+                    ("mm_en=1", "mm_en=0", False, "successful reported unit"),
+                    ("mm_en=1", "mm_en=0", True, "enabled deck differs"),
+                    ("setseed 3", "setseed 2", True, "enabled deck differs"),
+                    ("temp_c=25.0", "temp_c=26.0", True, "enabled deck differs")):
+                with self.subTest(old=old, update_digest=update_digest):
+                    self.assertIn(old, original)
+                    deck.write_text(original.replace(old, new))
+                    if update_digest:
+                        last["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+                        path.write_text(json.dumps(report))
+                    code, diagnostic, target = self.run_check(root, pvt, disabled, options=options)
+                    self.assertEqual(code, 1, diagnostic)
+                    self.assertIn(reason, diagnostic)
+                    self.assertFalse(target.exists())
+
+            for path in (bundle / "usb2_fs_rx.spice", bundle / "_batch/frozen/tb_rx_diff.spice"):
+                with self.subTest(path=path.name):
+                    content = path.read_bytes()
+                    path.write_bytes(content + b"* changed\n")
+                    code, diagnostic, _ = self.run_check(root, pvt, disabled, options=options)
+                    self.assertEqual(code, 1)
+                    self.assertIn("frozen DUT or stimulus differs", diagnostic)
+                    path.write_bytes(content)
+
+    def test_retained_population_needs_matching_centring_and_binding_point(self):
+        populations = self.shipped.parent.parent
+        binding = populations / "20261224-142716-72c51e3"
+        nominal = populations / "20261224-171643-1e53a21"
+        cases = (
+            (self.shipped, binding, ("--uncentred",), 0, "trip_hi_mv_max 21 mV, trip_lo_mv_max 33 mV"),
+            (self.centred, binding, (), 1, "enabled deck differs"),
+            (self.shipped, nominal, ("--uncentred",), 1, "disabled unit"),
+            (self.centred, nominal, (), 1, "disabled unit"),
+        )
+        for check, population, options, expected, diagnostic in cases:
+            with self.subTest(check=check, population=population), TemporaryDirectory() as tmp:
+                code, report, target = self.run_check(Path(tmp), self.grid, check,
+                                                      options=(*options, "--population", str(population)))
+                self.assertEqual(code, expected, report)
+                self.assertIn(diagnostic, report)
+                self.assertEqual(target.exists(), expected == 0)
+
+    def test_plain_grid_requires_its_own_verified_worker_for_centred_comparison(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Only the one unit being replayed needs to be on disk.
+            bundle = root / "grid"
+            shutil.copytree(self.grid.parent / "_batch", bundle / "_batch")
+            shutil.copytree(self.grid, bundle / self.grid.name)
+            for name in (self.grid.name + ".spice", "usb2_fs_rx.spice"):
+                shutil.copyfile(self.grid.parent / name, bundle / name)
+            report_path = bundle / "_batch/report.json"
+            report = json.loads(report_path.read_bytes())
+            remote = report["environment"]["remote"]
+            ids = [unit["id"] for unit in report["units"]]
+            good = remote["worker_environment"]["pdk"]
+            wrong = dict(good, stamp_text="store:0.4.0", stamp_sha256=hashlib.sha256(b"0.4.0").hexdigest())
+            remote["worker_environment"]["pdk"] = wrong
+            report_path.write_text(json.dumps(report))
+            pvt = bundle / self.grid.name
+            self.assertIn("0.4.0", self.assert_fails_without_writing(root, pvt, self.centred))
+            remote["worker_environment"]["pdk"] = good
+            here = {"index": 0, "job_id": "job-A", "unit_ids": [self.grid.name], "worker_pdk": wrong}
+            other = {"index": 1, "job_id": "job-B", "unit_ids": [cid for cid in ids if cid != self.grid.name],
+                     "worker_pdk": good}
+            remote.update(split=True, shard_count=2, shards=[here, other])
+            report_path.write_text(json.dumps(report))
+            diagnostic = self.assert_fails_without_writing(root, pvt, self.centred)
+            self.assertIn("0.4.0", diagnostic)
+
+            here["worker_pdk"], other["worker_pdk"] = good, wrong
+            report_path.write_text(json.dumps(report))
+            code, diagnostic, _ = self.run_check(root, pvt, self.centred, out=False)
+            self.assertEqual(code, 0, diagnostic)
+
+            result = next(unit for unit in report["units"] if unit["id"] == pvt.name)
+            result["deck_sha256"] = "another deck"
+            report_path.write_text(json.dumps(report))
+            self.assertIn("reported unit", self.assert_fails_without_writing(root, pvt, self.centred))
 
     def test_committed_layout_compares_every_metric(self):
         with TemporaryDirectory() as tmp:
