@@ -98,17 +98,16 @@ def resistor_sheets(pdk) -> dict[str, dict[str, float]]:
     PDK's copies disagree on ``rhigh`` (the pinned commit and release 0.3.0
     differ by ten points of corner spread); ``rppd`` is the same in both.
     """
-    path, sections = _read_sheets(pdk, RES_SECTIONS)
-    return sections
+    return _read_sheets(pdk, RES_SECTIONS)
 
 
 def section_sheets(pdk, section: str) -> dict[str, float]:
     """``{"rppd": ohm/sq, "rhigh": ohm/sq}`` of one ``cornerRES.lib`` section,
     a ``*_mismatch`` section included."""
-    return _read_sheets(pdk, (section,))[1][section]
+    return _read_sheets(pdk, (section,))[section]
 
 
-def _read_sheets(pdk, wanted) -> tuple[Path, dict[str, dict[str, float]]]:
+def _read_sheets(pdk, wanted) -> dict[str, dict[str, float]]:
     path = Path(pdk.path) / MODELS_DIR / FAMILY_LIBS["res"]
     sections: dict[str, dict[str, float]] = {}
     current = None
@@ -132,7 +131,7 @@ def _read_sheets(pdk, wanted) -> tuple[Path, dict[str, dict[str, float]]]:
     missing = [name for name in wanted if set(sections.get(name, ())) != {"rppd", "rhigh"}]
     if missing:
         raise ValueError(f"{path}: no rsh_rppd / rsh_rhigh in section(s) {', '.join(missing)}")
-    return path, sections
+    return sections
 
 
 def mismatch_corner(corner: Corner) -> Corner:
