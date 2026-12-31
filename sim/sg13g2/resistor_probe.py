@@ -32,7 +32,7 @@ from pathlib import Path
 
 from harness.report import finalize_bundle, git_provenance, reserve_record_id
 from harness.runner import ngspice_version
-from sg13g2.campaign import CAPACITY_WAIT_S, MAX_WORKERS, SIM_DIR, run_klt
+from sg13g2.campaign import CAPACITY_WAIT_S, SIM_DIR, CampaignError, run_klt, verify_batch_resistor_release
 from sg13g2.corners import MODELS_DIR, OSDI_LIBS, osdi_lines
 from sg13g2.deck import REPO_ROOT, require_resistor_centring_release, resistor_centring_lines, resistor_instances
 from sg13g2.pdk import find_sg13g2_pdk
@@ -85,7 +85,8 @@ def deck(pdk, devices) -> str:
              f'.lib "$PDK_ROOT/{pdk.variant}/{MODELS_DIR}/cornerRES.lib" {SECTION}_mismatch',
              *(card for arm in ARMS for card in cards[arm]),
              *(f"V{name} {name} 0 {BIAS_V}" for name in names),
-             ".temp 25", ".control", "set numdgt=12", "set noaskquit", *osdi_lines(variant=pdk.variant)]
+             ".temp 25", ".control", "set num_threads=1", "set numdgt=12", "set noaskquit",
+             *osdi_lines(variant=pdk.variant)]
     for seed in drawn_seeds():
         lines += [f"echo seed {seed}", f"setseed {seed}", "reset", *point]
     return "\n".join([*lines, ".endc", ".end", ""])
@@ -176,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     (bundle / "probe.spice").write_text(probe)
     request = {"backend": args.backend, "models": {"pdk": pdk.variant},
                "decks": [{"id": "probe", "deck": "../probe.spice", "outputs": [], "timeout_s": 300}],
-               "options": {"max_workers": 1, "timeout_s": 300, "threads_per_worker": 1},
+               "options": {"max_workers": 1, "timeout_s": 300},
                "batch": {"capacity_wait_s": CAPACITY_WAIT_S}}
     (work / "request.json").write_text(json.dumps(request, indent=2))
     with (work / "transcript.log").open("w") as transcript:
@@ -185,6 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     status = [unit.get("status") for unit in report.get("units") or []]
     if status != ["pass"]:
         raise SystemExit(f"probe unit status {status}; no record written")
+    try:
+        executed_pdk = (verify_batch_resistor_release(report, pdk.variant) if args.backend == "batch"
+                        else f"{pdk.variant} {pdk.version} (local install)")
+    except CampaignError as exc:
+        parser.error(str(exc))
     shutil.copyfile(work / "units" / "probe" / "stdout.bin", bundle / "probe.log")
     ohms, counts = parse((bundle / "probe.log").read_text(errors="replace"), len(devices))
     failures, stats = grade(ohms, counts)
@@ -209,14 +215,15 @@ def main(argv: list[str] | None = None) -> int:
         "disabled and draw counts centred on zero with it enabled.", "",
         "## Environment", "",
         f"- git: {json.dumps(git, sort_keys=True)}",
-        f"- PDK: {pdk.variant} {pdk.version}",
+        f"- PDK: {executed_pdk}",
         f"- submitting host ngspice: {ngspice_version()}",
         f"- engine: {remote.get('engine_version')}; klt {remote.get('klt_version')}",
         f"- backend: {args.backend} (one deck, one operating point)",
         f"- deck, raw stdout and values: corners/{record_id}/probe.spice, probe.log, values.csv", "",
         f"## Mismatch disabled, {SECTION}_mismatch, 25 C, 0.1 V (ohm)", "",
         "`plain` is the same subcircuit with `sw_mman = 0`; `resistors_mod.lib` and "
-        "`resistors_mod_mismatch.lib` differ only in the `sw_mman` / `nsmm_*` lines (checked by this run). "
+        "`resistors_mod_mismatch.lib` in the submitting installation differ only in the "
+        "`sw_mman` / `nsmm_*` lines (checked by this run). "
         "`off` is re-centred and graded to 1e-8; `shipped` is the uncentred control. "
         "The counts do not depend on the resistor section; `res_bcs` and `res_wcs` were not probed.", "",
         "| device | plain | off | shipped | shipped shift |", "|---|---|---|---|---|", *table, "",

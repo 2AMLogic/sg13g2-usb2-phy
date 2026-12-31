@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+import hashlib
+from io import StringIO
 import json
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -138,6 +142,97 @@ class PinTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "DR-0006.*requires.*0.3.0"):
                 campaign.execute("rpu-mismatch", backend="local", points=[point], allow_toolchain_drift=True)
             reserve.assert_not_called()
+
+
+class BatchPinTests(unittest.TestCase):
+    # Use a recorded single-job report so the acceptance case tracks the fleet's JSON contract.
+    report_path = SIM / "rx-diff/corners/20261224-140820-35c1768/_batch/report.json"
+
+    def setUp(self):
+        self.report = json.loads(self.report_path.read_text())
+        self.remote = self.report["environment"]["remote"]
+        self.worker = self.remote["worker_environment"]
+
+    def test_batch_release_checks_every_shard(self):
+        self.assertIn("0.3.0", campaign.verify_batch_resistor_release(self.report, PDK.variant))
+        wrong = dict(self.worker["pdk"], stamp_text="store:0.4.0",
+                     stamp_sha256=hashlib.sha256(b"0.4.0").hexdigest())
+        other = {"remote": {"worker_environment": dict(self.worker, pdk=wrong)}}
+        self.remote.update(split=True, shard_count=2, shards=[
+            {"worker_pdk": self.worker["pdk"]}, other,
+        ])
+        with self.assertRaisesRegex(campaign.CampaignError, "batch job 2.*0.4.0"):
+            campaign.verify_batch_resistor_release(self.report, PDK.variant)
+        other["remote"]["worker_environment"]["pdk"] = self.worker["pdk"]
+        self.assertIn("0.3.0", campaign.verify_batch_resistor_release(self.report, PDK.variant))
+        self.remote["shards"].pop()
+        with self.assertRaisesRegex(campaign.CampaignError, "incomplete shard report"):
+            campaign.verify_batch_resistor_release(self.report, PDK.variant)
+
+    def test_unusable_worker_stamps_fail_closed(self):
+        stamp = self.worker["pdk"]
+        for worker in (
+            None,
+            dict(self.worker, capture="absent"),
+            dict(self.worker, pdk=dict(stamp, variant="another-variant")),
+            dict(self.worker, pdk=dict(stamp, stamp_scope="image")),
+            dict(self.worker, pdk=dict(stamp, models_staged=True)),
+            dict(self.worker, pdk=dict(stamp, stamp_scheme="sources-sha256")),
+            dict(self.worker, pdk=dict(stamp, stamp_sha256=None)),
+        ):
+            with self.subTest(worker=worker), self.assertRaisesRegex(campaign.CampaignError, "batch job 1"):
+                self.remote["worker_environment"] = worker
+                campaign.verify_batch_resistor_release(self.report, PDK.variant)
+
+    def test_campaign_checks_batch_provenance_before_grading_or_recording(self):
+        for no_write in (True, False):
+            with self.subTest(no_write=no_write), TemporaryDirectory() as tmp:
+                path = Path(tmp) / "tx-param-check"
+                tb = replace(load(SIM / path.name), directory=path / "testbench")
+                point = replace(POINT, corner=mismatch_corner(POINT.corner))
+                with (
+                    patch.object(campaign, "find_sg13g2_pdk", return_value=PDK),
+                    patch.object(campaign, "ngspice_version", return_value="ngspice-47"),
+                    patch.object(campaign, "run_klt", return_value={"units": []}),
+                    patch.object(campaign, "collect") as collect,
+                    redirect_stdout(StringIO()),
+                    self.assertRaisesRegex(campaign.CampaignError, "DR-0006 requires verified"),
+                ):
+                    campaign.execute(tb, backend="batch", points=[point], seeds={point.corner_id: 1},
+                                     no_write=no_write, subset_reason="regression probe", allow_toolchain_drift=True)
+                collect.assert_not_called()
+                self.assertFalse(list((path / "records").glob("*.md")))
+
+    def test_probe_gates_successful_batch_stdout_on_worker_provenance(self):
+        source = SIM / "res-centring/corners/20261228-175232-bb128c4/probe.log"
+        report = {"environment": {}, "units": [{"id": "probe", "status": "pass"}]}
+
+        def submit(request, backend, outdir, report_path, transcript, *, pdk):
+            unit = outdir / "probe"
+            unit.mkdir(parents=True)
+            shutil.copyfile(source, unit / "stdout.bin")
+            return report
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(resistor_probe, "EXPERIMENT_DIR", Path(tmp)),
+            patch.object(resistor_probe, "find_sg13g2_pdk", return_value=PDK),
+            patch.object(resistor_probe, "run_klt", side_effect=submit),
+            patch.object(resistor_probe, "library_differences", return_value=[]),
+            patch.object(resistor_probe, "ngspice_version", return_value="ngspice-47"),
+            redirect_stdout(StringIO()),
+            redirect_stderr(StringIO()) as stderr,
+        ):
+            records = Path(tmp) / "records"
+            with self.assertRaises(SystemExit) as error:
+                resistor_probe.main(["--backend", "batch"])
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("DR-0006 requires verified", stderr.getvalue())
+            self.assertFalse(records.exists())
+            report["environment"] = self.report["environment"]
+            self.assertEqual(resistor_probe.main(["--backend", "batch"]), 0)
+            record, = records.glob("*.md")
+            self.assertIn("executed PDK release verified on each batch worker", record.read_text())
 
 
 class DesignTests(unittest.TestCase):

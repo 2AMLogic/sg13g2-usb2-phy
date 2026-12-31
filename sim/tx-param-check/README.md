@@ -17,7 +17,8 @@ temperature and supply, requires every graded metric to agree (3 % on
 impedances, edge times and ratios, 5 mV on levels, 0.1 V on crossover), and
 reads the sheet resistance the mismatch deck measured through its divider
 (it must match the resistor section's value at that temperature within
-2 %). Supply the log that belongs to the disabled unit. The replay checks
+2 %). The replay reads the reference from the disabled unit's stdout after
+checking its recorded SHA-256. It also checks
 the model sections, temperature, rail settings, DUT, stimulus and analysis
 commands against the archived decks and frozen fixtures, and checks the
 SHA-256 of each consumed waveform against its unit metadata (after
@@ -30,13 +31,14 @@ own DUT and fixture
 ([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)),
 directly after `reset`. To replay a comparison recorded before the
 re-centring, add `--uncentred`; those decks must carry none, and the report
-says the resistors were as shipped.
+says the resistors were as shipped. The oldest units retain only an adjacent
+`.log` with no stdout digest. Their replay identifies the log as the source.
+The optional third positional argument can still supply a copy of that log.
 
 ```sh
 python3 -m sg13g2.parameter_check \
     tx-line-drive/corners/20261225-142753-1ec245c/ss_125c_3.00v \
     tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v \
-    tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v.log \
     --resistor-section res_typ --temp-c 125 --draws \
     tx-param-check/corners/20261225-142729-1ec245c/ss_mm_s20001_125c_3.00v \
     tx-param-check/corners/20261225-142736-1ec245c/ss_mm_s20002_125c_3.00v

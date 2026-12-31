@@ -64,8 +64,9 @@ from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measur
 from harness.testbench import LIMIT_KEYS, Testbench, freeze
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import (EXTRACTORS, OUTPUTS, RX_DELAY_METRICS, evaluate, extract_rpu_cal)
-from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
-                         require_resistor_centring_release, resistor_instances, scale_param, uses_resistor_mismatch)
+from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RESISTOR_CENTRING_PDK_VERSION, RX_DIFF_DUT,
+                         compose_deck, dut_path, load, require_resistor_centring_release, resistor_instances,
+                         scale_param, uses_resistor_mismatch)
 from sg13g2.pdk import find_sg13g2_pdk
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
@@ -143,14 +144,44 @@ def resistor_model_note(pdk) -> str:
             f"{pdk.variant} {pdk.version} (sha256 {_sha256(path)})")
 
 
-def resistor_centring_note(points, design: Path, fixture: Path) -> dict[str, str]:
-    """A record's statement of its mismatch resistor centring (DR-0006);
-    nothing for a run on the plain sections."""
-    if not any(uses_resistor_mismatch(point) for point in points):
-        return {}
-    count = len(resistor_instances(design.read_text(), fixture.read_text()))
-    return {"Resistor centring": f"local-mismatch counts re-centred (drawn - 1) on {count} "
-                                 f"resistor instance(s), DR-0006"}
+def verify_batch_resistor_release(report: dict, variant: str) -> str:
+    """Require the pinned release stamp of the executed PDK on every batch job."""
+    version = RESISTOR_CENTRING_PDK_VERSION
+    expected = hashlib.sha256(version.encode()).hexdigest()
+    environment = report.get("environment")
+    remote = environment.get("remote") if isinstance(environment, dict) else None
+    jobs = [{"remote": remote}]
+    if isinstance(remote, dict) and (remote.get("split") is True or "shards" in remote):
+        shards = remote.get("shards")
+        if (not isinstance(shards, list) or not shards
+                or remote.get("shard_count", len(shards)) != len(shards)):
+            raise CampaignError("DR-0006 cannot verify batch worker PDKs from an incomplete shard report; "
+                                "no record written")
+        jobs = shards
+
+    for number, job in enumerate(jobs, 1):
+        # Older split reports carry the same observed stamp directly on the shard.
+        job = job if isinstance(job, dict) else {}
+        job_remote = job.get("remote")
+        worker = job_remote.get("worker_environment") if isinstance(job_remote, dict) else None
+        stamp = job.get("worker_pdk") if "remote" not in job else None
+        if isinstance(worker, dict) and worker.get("capture") == "ok":
+            stamp = worker.get("pdk")
+        stamp = stamp if isinstance(stamp, dict) else {}
+        if not (stamp.get("variant") == variant
+                and stamp.get("stamp_scope") == "executed"
+                and stamp.get("models_staged") is False
+                and stamp.get("stamp_scheme") == "store-version-sha256"
+                and stamp.get("stamp_text") == f"store:{version}"
+                and stamp.get("stamp_sha256") == expected):
+            observed = {key: stamp.get(key) for key in ("variant", "stamp_text", "stamp_scope", "stamp_scheme",
+                                                       "stamp_sha256")}
+            raise CampaignError(
+                f"DR-0006 requires verified {variant} {version} on batch job {number}. "
+                f"Observed worker PDK stamp: {json.dumps(observed)}. No record written. "
+                "Use a fleet with the pinned PDK and worker PDK capture, or run a local debug deck."
+            )
+    return f"{variant} {version} (executed PDK release verified on each batch worker)"
 
 
 def build_points(
@@ -518,7 +549,8 @@ def execute(
     drifts = toolchain_mod.check(pdk_version, ngspice, sys.version.split()[0], pins)
     if drifts and not allow_toolchain_drift:
         raise CampaignError("toolchain drift (pass --allow-toolchain-drift to override):\n  " + "\n  ".join(map(str, drifts)))
-    if any(uses_resistor_mismatch(point) for point in points):
+    resistor_mismatch = any(uses_resistor_mismatch(point) for point in points)
+    if resistor_mismatch:
         require_resistor_centring_release(pdk_version)
     matrix = matrix_conformance(tb, points)
     if not no_write and not matrix["full"] and not subset_reason.strip():
@@ -546,6 +578,14 @@ def execute(
     outdir = work_root / "units"
     entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds,
                           prelude=prelude)
+    resistor_count = 0
+    resistor_evidence = {}
+    if resistor_mismatch:
+        resistor_count = len(resistor_instances(
+            (deck_dir / design.name).read_text(), (deck_dir / tb.netlist.name).read_text()))
+        resistor_evidence["Resistor centring"] = (
+            f"local-mismatch counts re-centred (drawn - 1) on {resistor_count} resistor instance(s), DR-0006"
+        )
     # ``threads_per_worker`` is deliberately absent: every deck pins
     # ``set num_threads=1`` itself, and the fleet runner image (klt 0.10.0)
     # refuses a request that carries the option (batch_runner_feature_unsupported).
@@ -569,6 +609,8 @@ def execute(
     if lost:
         raise CampaignError(f"the fleet returned no result for {len(lost)} of {len(points)} unit(s) "
                             f"({lost[0]}); no record written, run again")
+    if backend == "batch" and resistor_count:
+        resistor_evidence["Resistor centring PDK"] = verify_batch_resistor_release(report, pdk.variant)
     results = collect(tb, points, units, outdir, bundle, derived + optional_metrics)
     if annotate is not None:
         annotate(deepcopy(tb), results)
@@ -591,7 +633,7 @@ def execute(
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
         "Resistor model": resistor_model_note(pdk),
-        **resistor_centring_note(points, archived_dut, work_root / "frozen" / tb.netlist.name),
+        **resistor_evidence,
         "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),

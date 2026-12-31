@@ -16,3 +16,7 @@ designs instantiate, and one `rsil`, at 0.1 V. It passes only if
 The graded resistors re-centre their counts (drawn − 1). Records are in
 `records/`. `res_bcs` and `res_wcs` are not probed: the counts do not depend
 on the section.
+
+With `--backend batch`, the probe requires the worker's executed PDK release
+stamp to identify IHP-Open-PDK 0.3.0 before grading. The library comparison reads
+the submitting installation of that release.

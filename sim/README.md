@@ -85,6 +85,11 @@ Grids run on the EDA batch fleet through `klt sim` deck-list requests (the
 host rule for this repository's dispatch workers forbids local `ngspice`
 grids); a single deck may run on this host for a debug probe.
 
+Batch decks that apply [DR-0006](../spec/decision-records/DR-0006-resistor-mismatch-centring.md)
+require the `klt sim` report to carry the executed IHP-Open-PDK 0.3.0
+release stamp for every job. A run with a missing or different worker stamp
+stops before grading and leaves the report as diagnostics.
+
 For a fresh local installation, with ngspice ≥ 46 on PATH, run both
 installers from the [klayout-tools](https://github.com/2AMLogic/klayout-tools)
 checkout:

@@ -15,7 +15,6 @@ graded electrical metrics.
 from __future__ import annotations
 
 import argparse
-import filecmp
 import gzip
 import hashlib
 import json
@@ -247,11 +246,24 @@ CENTRING_NOTE = {False: "resistor centring: re-centred (DR-0006)",
                  True: "resistor centring: as shipped (recorded before DR-0006)"}
 
 
-def validate_inputs(pvt: Path, baseline: Path, log: Path, draws, temp_c: float, resistor: str,
-                    uncentred: bool = False):
-    if not filecmp.cmp(log, baseline.parent / (baseline.name + ".log"), shallow=False):
-        raise ValueError("supply the stdout log from the mismatch-disabled baseline")
-    validate_recorded_setups(pvt, baseline, draws, temp_c, resistor, uncentred, receiver=False)
+def tx_reference(unit: Path, legacy_log: Path | None, *, uncentred: bool) -> tuple[float | None, str]:
+    """Read the reference from the exact stdout bytes verified for this unit."""
+    record = json.loads((unit / "unit.json").read_text())
+    digest = record["result"].get("stdout_sha256")
+    if digest is not None:
+        stdout = unit_stdout(unit)
+        content = stdout.read_bytes() if stdout is not None else None
+        if content is None or hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError(f"{unit}: recorded stdout is missing or has a different SHA-256")
+        source = "stdout verified against the unit SHA-256"
+    elif uncentred and not (unit / "stdout.bin").exists():
+        content = (unit.parent / (unit.name + ".log")).read_bytes()
+        if legacy_log is not None and legacy_log.read_bytes() != content:
+            raise ValueError("supply the stdout log from the mismatch-disabled baseline")
+        source = "historical log with no recorded stdout SHA-256"
+    else:
+        raise ValueError(f"{unit}: missing recorded stdout SHA-256")
+    return parse_measurements(content.decode(errors="replace")).get("ref_rppd_ohm"), source
 
 
 def validate_recorded_setups(pvt: Path, baseline: Path, draws, temp_c: float | None, resistor: str | None,
@@ -325,11 +337,6 @@ def perturbation(a: Path, b: Path, name: str = "wave_main.txt") -> float:
         for x, y in zip(xa, column):
             worst = max(worst, abs(y - sample(xb, yb[index], x)))
     return worst
-
-
-def sheet_resistance(log: Path) -> float | None:
-    match = re.search(r"^m_ref_rppd_ohm\s*=\s*([-+0-9.eE]+)", log.read_text(), re.MULTILINE)
-    return float(match.group(1)) if match else None
 
 
 #: RX-DIFF metrics the parameter check compares: the graded electrical
@@ -429,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sg13g2.parameter_check", description=__doc__)
     parser.add_argument("pvt_unit", type=Path, help="tx-line-drive unit directory (waveform files)")
     parser.add_argument("check_unit", type=Path, help="tx-param-check unit directory")
-    parser.add_argument("check_log", type=Path, help="tx-param-check unit stdout log")
+    parser.add_argument("check_log", type=Path, nargs="?", help="optional log for legacy TX units without a stdout digest")
     parser.add_argument("--resistor-section", choices=SHEET_SECTIONS_V, help="expected resistor section (TX default: res_typ)")
     parser.add_argument("--temp-c", type=float, help="the binding point's temperature (TX form: required)")
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
@@ -443,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
                              "of one PVT point and must show a trip-point spread")
     parser.add_argument("--rx", action="store_true",
                         help="RX-DIFF form: PVT_UNIT CHECK_UNIT are rx-diff / rx-mismatch unit directories, "
-                             "--draws are two enabled seeds, CHECK_LOG is ignored (pass '-')")
+                             "--draws are two enabled seeds")
     args = parser.parse_args(argv)
     if args.temp_c is None and not args.rx:
         parser.error("--temp-c is required")
@@ -465,8 +472,9 @@ def main(argv: list[str] | None = None) -> int:
         report.append(text)
     resistor = args.resistor_section or "res_typ"
     try:
-        validate_inputs(args.pvt_unit, args.check_unit, args.check_log, args.draws,
-                        args.temp_c, resistor, args.uncentred)
+        validate_recorded_setups(args.pvt_unit, args.check_unit, args.draws,
+                                 args.temp_c, resistor, args.uncentred, receiver=False)
+        measured, reference_source = tx_reference(args.check_unit, args.check_log, uncentred=args.uncentred)
     except (OSError, EOFError, KeyError, ValueError) as exc:
         parser.error(str(exc))
     say(CENTRING_NOTE[args.uncentred])
@@ -476,12 +484,12 @@ def main(argv: list[str] | None = None) -> int:
     for name in names:
         if name in pvt and name in check:
             say(f"{name:18s} pvt {pvt[name]:10.5g}  mismatch-disabled {check[name]:10.5g}")
-    measured = sheet_resistance(args.check_log)
     delta_t = args.temp_c - 27.0
     nominal = SHEET_SECTIONS_V[resistor]
     expected = nominal * (1.0 + RPPD_TC1 * delta_t + RPPD_TC2 * delta_t ** 2) + RPPD_END_OHM
     say(f"rppd reference: {measured} ohm; expected {expected:.1f} ohm ({resistor} "
           f"{nominal:g} ohm/sq at 27 C, temperature coefficients to {args.temp_c:g} C, plus {RPPD_END_OHM:g} ohm ends)")
+    say(f"rppd reference source: {reference_source}")
     if measured is None or abs(measured - expected) / expected > REFERENCE_TOLERANCE:
         disagreements.append(("ref_rppd_ohm", expected, measured or float("nan"), expected * REFERENCE_TOLERANCE))
     if args.draws:

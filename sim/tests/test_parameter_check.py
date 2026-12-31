@@ -249,6 +249,38 @@ class CentredReplayTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("expected no re-centring commands", message)
 
+    def test_reference_comes_from_verified_stdout_even_if_the_adjacent_log_changes(self):
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "disabled"
+            shutil.copytree(self.disabled.parent, bundle)
+            unit = bundle / self.disabled.name
+            log = bundle / (unit.name + ".log")
+            log.write_text("m_ref_rppd_ohm = 1\n")
+            with redirect_stdout(StringIO()) as stdout:
+                self.assertEqual(main([str(self.pvt), str(unit), str(log), "--temp-c", "125"]), 0)
+            self.assertIn("rppd reference: 271.3697506 ohm", stdout.getvalue())
+            self.assertIn("stdout verified against the unit SHA-256", stdout.getvalue())
+
+    def test_bad_or_missing_stdout_provenance_refuses_a_centred_reference(self):
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "disabled"
+            shutil.copytree(self.disabled.parent, bundle)
+            unit = bundle / self.disabled.name
+            stdout = unit / "stdout.bin"
+            stdout.write_bytes(stdout.read_bytes() + b"\n")
+            code, message = self.replay(unit)
+            self.assertEqual(code, 2)
+            self.assertIn("recorded stdout is missing or has a different SHA-256", message)
+
+            metadata = unit / "unit.json"
+            record = json.loads(metadata.read_text())
+            del record["result"]["stdout_sha256"]
+            metadata.write_text(json.dumps(record))
+            stdout.unlink()
+            code, message = self.replay(unit)
+            self.assertEqual(code, 2)
+            self.assertIn("missing recorded stdout SHA-256", message)
+
     def test_altered_blocks_are_refused(self):
         deck = (self.disabled.parent / (self.disabled.name + ".spice")).read_text()
         block = [line for line in deck.splitlines(keepends=True) if line.startswith("alter n.")]
