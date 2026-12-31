@@ -30,9 +30,11 @@ In ngspice, `gauss` takes a relative variation, so `gauss(0, 1, 1)` would not be
 | Option | Assessment |
 |---|---|
 | **Re-centre in the deck** (chosen) | The specification requires the parameter check, with mismatch disabled, to match the PVT binding point, and the corner's own process parameters in the population. Subtracting 1 from each drawn count gives exactly the plain resistor when disabled and the same standard normal deviates, centred on the corner, when enabled. |
-| Keep as shipped and state the shift | The shift is small (+0.15 % to +0.62 % on the geometries first measured) but depends on geometry, moves ratios and bias currents, and sits inside the parameter checks' tolerances, so no check would notice it. It also leaves every population off the corner it names. |
+| Keep as shipped and state the shift | With mismatch disabled, the shipped resistance exceeded the plain value by +0.021 % to +1.176 % in the [first probe](../../sim/res-centring/records/20261225-161720-b299b90.md) and +0.021 % to +0.622 % in the [probe of the current designs](../../sim/res-centring/records/20261228-175232-bb128c4.md). The shift depends on geometry, moves ratios and bias currents, and leaves each population off its named corner even when the parameter check passes. |
 | Vendor a corrected copy of the model library | A second copy of PDK model text to keep in step with the pinned release. |
 | Move the pin to v0.4.0, which centres the draws upstream | Not taken here. That release also changes PSP, the resistor widths and the set of model libraries, so checked values move and records on v0.3.0 would need review. [The organisation's PDK reference](https://github.com/2AMLogic/pdks/blob/main/pdks/ihp-sg13g2/README.md#pin-held-at-v030) evaluated it on 2026-12-19 and held v0.3.0: adoption is a separate decision, and it brings two HV leakage values closer to their limits. |
+
+The [sg13g2-ldo bench](https://github.com/2AMLogic/sg13g2-ldo/blob/8a515b273cffbf7a80ae0b213470f32ae82200eb/sim/ldo-cmos5l-monte-carlo/README.md) and [sg13g2-aib probe](https://github.com/2AMLogic/sg13g2-aib/blob/fda4ee67a001a54a5a88813e6728bdc69ab3a20c/sim/mc/probe_rppd_mismatch.cir) document the mean-one draws and use them as shipped. The common shift cancels in the LDO's equal-geometry divider ratio. Here TX-Z limits the absolute impedance of each line, including its series resistor, so the shift contributes directly to the measurement.
 
 ## How it applies
 
@@ -54,13 +56,13 @@ Records are not edited or deleted. "Needs re-run" means the record remains a tru
 | `tx-param-check` 20261220-034926, -034932, -034939 | already superseded by the -0551xx records |
 | `tx-param-check` 20261220-055104, -055109, -055115 | **needs re-run**: the 20261225-142722, -142729 and -142736 records (PVT reference `tx-line-drive` 20261225-142753) supersede them on TX netlist `20927fb6` only (4 DUT resistors), not on the current `86a9716a` (10); [issue #99](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/99) |
 | `tx-param-check` 20261228-093433 (mismatch disabled, TX netlist `436e59d3`, on `main`) | **needs re-run**: ran as shipped before this decision; the records superseding -0551xx are on the earlier TX netlist `20927fb6`; [issue #99](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/99) |
-| `tx-mismatch` 20261220-040517 (nominal, 400 seeds) and its reconciliation | **needs re-run** |
-| `tx-mismatch` 20261220-035148, -045328 (negative controls, `rser_scale` 1.6) | stand: they show the gate fails on a 1.6× termination, which a shift below 1 % does not decide |
+| `tx-mismatch` 20261220-040517 (nominal, 400 seeds) and its reconciliation | **needs re-run** under [issue #64](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/64) |
+| `tx-mismatch` 20261220-035148, -045328 (negative controls, `rser_scale` 1.6) | stand as negative controls. With the 1.6× termination, all four impedances exceeded the 44 Ω limit in runs [20261220-035148](../../sim/tx-mismatch/records/20261220-035148-1c2a9a2.md) and [-045328](../../sim/tx-mismatch/records/20261220-045328-6df87bb.md) (minimum 45.5039 Ω). The [first probe](../../sim/res-centring/records/20261225-161720-b299b90.md) measured +1.176 % on the 0.93 µm × 14 µm `rhigh` bias geometry (`XRBP`, `XRBN` on TX `588f3f32`). Both controls deliberately lengthened the separate series resistors by 60 % |
 | `rx-mismatch` 20261224-142715 (parameter check) | replaced by a new record in this pull request |
-| `rx-mismatch` 20261224-142716 (binding, 400 seeds), -171643 (nominal, 400 seeds) | **need re-run** |
+| `rx-mismatch` 20261224-142716 (binding, 400 seeds), -171643 (nominal, 400 seeds) | **need re-run** under [issue #64](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/64) |
 | `rx-mismatch` 20261224-174235 | already superseded by -180727 |
 | `rx-mismatch` 20261224-180727 (negative control, 220 mV offset) | stands: the offset decides it |
-| `rx-se` mismatch-section records (20261224-160035 … -162219) | stand unaffected: `usb2_fs_rx_se` contains no resistor |
+| All `rx-se` mismatch-section records | stand unaffected: `usb2_fs_rx_se` contains no resistor |
 | `rpu-*` | no record ran on a mismatch section |
 | All plain-section records | unaffected |
 
