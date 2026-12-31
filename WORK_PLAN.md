@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T05:56:38Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T11:30:34Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -52,7 +52,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#97**: tx: remove the en_h overshoot and define the power-up enable state (#4)
+- **#97**: tx: remove the en_h overshoot and define the power-up enable state (#4) *(held)*
 
 ## Approved (Awaiting Merge)
 
@@ -72,7 +72,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#100**: Return only the resistor section mapping from _read_sheets *(hermit)*
+- **#103**: Remove the unused absolute-path deck format from the SG13G2 campaign *(hermit)* *(held)*
 
 ## Epics
 
@@ -87,7 +87,7 @@ _None._
 | Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 2 |
-| Held, no other bucket | 2 |
+| Held, no other bucket | 3 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 5 |

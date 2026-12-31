@@ -10,6 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #104**: Return the resistor section mapping directly from _read_sheets
+- **Issue #100** (closed): Return only the resistor section mapping from _read_sheets
+
 ### 2026-12-28
 
 - **PR #96**: tx: bound the released XNC stress to the pad (XNPD); record the six TX grids on 86a9716a and characterise the en_h / mx overshoots
