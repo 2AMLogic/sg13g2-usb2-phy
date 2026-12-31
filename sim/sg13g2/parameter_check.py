@@ -8,27 +8,36 @@ sections, ``mm_en = 0``) and from the `tx-line-drive` unit of the same
 corner, temperature and supply, compares every graded metric, and reads the
 `rppd` sheet resistance the mismatch deck measured through its reference
 divider (one square of `rppd` against an ideal 260 ohm).
+The RX-DIFF form verifies the recorded setup and compares the receiver's
+graded electrical metrics.
 """
 
 from __future__ import annotations
 
 import argparse
-import filecmp
+import csv
 import gzip
 import hashlib
 import json
+import math
 import re
 import sys
-from collections.abc import Callable
+import tarfile
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.benches import LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
-from sg13g2.corners import FAMILY_LIBS
-from sg13g2.deck import DUT_NETLIST
-from sg13g2.extract import level, read_wrdata, slope_ohms
 from harness.runner import parse_measurements
+from harness.testbench import directive_kind
+from sg13g2.benches import LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
+from sg13g2.campaign import CampaignError, units_by_id, verify_batch_resistor_release
+from sg13g2.corners import FAMILY_LIBS, RES_SECTIONS
+from sg13g2.deck import (DUT_NETLIST, RX_DIFF_DUT, require_resistor_centring_release,
+                         resistor_centring_lines, strip_resistor_centring)
+from sg13g2.extract import level, read_wrdata, slope_ohms
+from sg13g2.rx import RX_DIFF_OUTPUTS, extract_rx_diff, unit_stdout
 
 SHEET_SECTIONS_V: dict[str, float] = {"res_typ": 260.0, "res_bcs": 234.0, "res_wcs": 286.0}
 #: rppd temperature coefficients and the end resistance the PDK subcircuit
@@ -112,6 +121,8 @@ def recorded_deck(unit: Path, frozen: Path,
         raise ValueError(f"{unit}: expected a successful unit with its recorded deck")
     deck = deck_bytes.decode()
     includes = re.findall(r'^\.include "([^"]+)"$', deck, re.MULTILINE)
+    if len(includes) != sum(directive_kind(line.split()[0]) == ".include" for line in spice_lines(deck)):
+        raise ValueError(f"{unit}: malformed generated include")
     dut_name, fixture_name = names(includes)
     fixture_bytes = (frozen / fixture_name).read_bytes()
     hashes = {fixture_name: hashlib.sha256(fixture_bytes).hexdigest(),
@@ -121,48 +132,123 @@ def recorded_deck(unit: Path, frozen: Path,
     return record, deck, includes, fixture_bytes, hashes
 
 
-def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
-    """Bind the TX replay to the successful unit's deck, DUT, frozen stimulus and outputs."""
+def archived_run(bundle: Path, pdk: str, *, uncentred: bool,
+                 selected: set[str] | None = None) -> tuple[str, dict[str, dict]]:
+    """Read the run that executed these units, including its actual batch workers."""
+    batch = bundle / "_batch"
+    request = json.loads((batch / "request.json").read_bytes())
+    path = batch / "report.json"
+    if path.is_file():
+        report = json.loads(path.read_bytes())
+    else:
+        with gzip.open(batch / "report.json.gz", "rb") as handle:
+            report = json.load(handle)
+    backend = request["backend"]
+    variant, _, version = pdk.rpartition("@")
+    environment = report.get("environment", {})
+    if backend == "local" and (environment.get("remote") or environment.get("engine_host", "local") != "local"):
+        raise ValueError(f"{bundle}: local request has worker execution metadata")
+    if (backend not in ("batch", "local") or report["backend"] != backend
+            or request["models"]["pdk"] != variant):
+        raise ValueError(f"{bundle}: request, report and recorded PDK disagree")
+    requested = set(units_by_id(request["decks"]))
+    units = units_by_id(report["units"])
+    if units.keys() != requested or (selected is not None and not selected <= requested):
+        raise ValueError(f"{bundle}: requested and reported unit IDs do not match the comparison")
+    if not uncentred:
+        require_resistor_centring_release(version)
+        if backend == "batch":
+            verify_batch_resistor_release(report, variant, requested, selected=selected)
+    return report["engine"], units
 
-    def tx_names(includes):
-        if includes != [DUT_NETLIST, fixture_name] or Path(fixture_name).name != fixture_name:
-            raise ValueError(f"{unit}: generated deck and frozen inputs disagree")
-        return DUT_NETLIST, fixture_name
 
-    record, deck, _, fixture_bytes, hashes = recorded_deck(unit, frozen, tx_names)
-    verify_outputs(unit, record, outputs)
-    return deck, spice_lines(fixture_bytes.decode()), hashes, (record["key"]["engine"], record["key"]["engine_version"])
+def require_reported_deck(unit_id: str, result: dict, version: str, digest: str, includes: dict) -> None:
+    """Bind the deck and its inputs to the successful unit in the execution report."""
+    if (result["status"] != "pass" or result["deck"] != f"{unit_id}.spice"
+            or result["deck_sha256"] != digest or result["engine_version"] != version
+            or (result.get("include_sha256") is not None and result["include_sha256"] != includes)):
+        raise ValueError(f"{unit_id}: deck, inputs or engine differ from the successful reported unit")
 
 
-def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
+@dataclass
+class RecordedSetup:
+    unit_id: str
+    common: dict
+    commands: list[str]
+    includes: dict[str, str]
+    seed: int | None
+
+    def enabled_commands(self, seed: int) -> list[str]:
+        """The verified executable deck with mismatch enabled at the given seed."""
+        changes = {".param mm_en=0": ".param mm_en=1",
+                   f".param mc_seed={self.seed}": f".param mc_seed={seed}",
+                   f"setseed {self.seed}": f"setseed {seed}"}
+        return [changes.get(line, line) for line in self.commands]
+
+
+def recorded_checks(manifest: dict) -> dict:
+    return {name: {k: v for k, v in limits.items() if k != "description"}
+            for name, limits in manifest["checks"].items()}
+
+
+def recorded_setup(unit: Path, role: str, temp_c: float | None, resistor: str | None,
+                   uncentred: bool = False, *, receiver: bool = False) -> RecordedSetup:
     """Compare generated campaign decks, including their frozen DUT and stimulus."""
     frozen = unit.parent / "_batch/frozen"
     manifest = json.loads((frozen / "tb.json").read_text())
-    benches = {"PVT": ("tx-line-drive",), "baseline": ("tx-param-check",),
-               "draw": ("tx-param-check", "tx-mismatch")}
+    if receiver:
+        benches = {"PVT": ("rx-diff",), "baseline": ("rx-mismatch",), "draw": ("rx-mismatch",)}
+        dut_name = RX_DIFF_DUT.name
+    else:
+        benches = {"PVT": ("tx-line-drive",), "baseline": ("tx-param-check",),
+                   "draw": ("tx-param-check", "tx-mismatch")}
+        dut_name = DUT_NETLIST
     bench = manifest["name"]
     if bench not in benches[role]:
         raise ValueError(f"{unit}: {role} requires {' or '.join(benches[role])}, got {bench}")
 
-    if role == "draw":
+    if receiver:
+        outputs = RX_DIFF_OUTPUTS
+    elif role == "draw":
         outputs = ("wave_main.txt",)
     elif "wrdata wave_note.txt v(padp) v(padm)" in manifest["analyses"]:
         outputs = ("wave_main.txt", "wave_note.txt", "z_hi_p.txt", "z_hi_m.txt", "z_lo_p.txt", "z_lo_m.txt")
     else:
         outputs = LINE_DRIVE_OUTPUTS
-    deck, fixture, hashes, engine = recorded_circuit(unit, frozen, manifest["netlist"], outputs)
+    fixture_name = manifest["netlist"]
+
+    def include_names(includes):
+        if includes != [dut_name, fixture_name] or Path(fixture_name).name != fixture_name:
+            raise ValueError(f"{unit}: generated deck and frozen inputs disagree")
+        return dut_name, fixture_name
+
+    record, deck, _, fixture_bytes, hashes = recorded_deck(unit, frozen, include_names)
+    verify_outputs(unit, record, outputs)
+    stdout_sha = record["result"].get("stdout_sha256")
+    if receiver and stdout_sha is not None:
+        stdout = unit_stdout(unit)
+        if stdout is None or hashlib.sha256(stdout.read_bytes()).hexdigest() != stdout_sha:
+            raise ValueError(f"{unit}: recorded stdout is missing or has a different SHA-256")
+
+    fixture = spice_lines(fixture_bytes.decode())
     lines = spice_lines(deck)
+    kinds = [directive_kind(line.split()[0]) for line in lines]
     params = dict(re.findall(r"^\.param (\w+)=(.+)$", deck, re.MULTILINE))
-    if len(params) != sum(line.startswith(".param ") for line in lines):
+    if len(params) != kinds.count(".param"):
         raise ValueError(f"{unit}: malformed or duplicate generated parameter")
-    if not {"vdd_nom", "vdd_val", "rser_scale", "ramp_scale"} <= params.keys():
+    dut_params = {"vdd_lv", "vos_mv"} if receiver else {"rser_scale", "ramp_scale"}
+    if not {"vdd_nom", "vdd_val", "temp_c", "mm_en", *dut_params} <= params.keys():
         raise ValueError(f"{unit}: missing rail or DUT parameters")
     seeds = re.findall(r"^setseed (\d+)$", deck, re.MULTILINE)
-    expected_seeds = [] if role == "PVT" else [params.pop("mc_seed")]
-    if seeds != expected_seeds or params.pop("mm_en") != ("0" if role == "baseline" else "1"):
+    parameter_seed = params.pop("mc_seed", None)
+    if ((role == "PVT" and (seeds or parameter_seed is not None))
+            or (role != "PVT" and (parameter_seed is None or seeds != [parameter_seed]))
+            or params.pop("mm_en") != ("0" if role == "baseline" else "1")):
         raise ValueError(f"{unit}: invalid seed or mm_en for {role}")
     seed = int(seeds[0]) if seeds else None
-    if float(params["temp_c"]) != temp_c or f".temp {params['temp_c']}" not in lines:
+    if kinds.count(".temp") != 1 or f".temp {params['temp_c']}" not in lines:
+        raise ValueError(f"{unit}: deck .temp does not match its temperature parameter")
+    if temp_c is not None and float(params["temp_c"]) != temp_c:
         raise ValueError(f"{unit}: deck temperature differs from {temp_c:g} C")
 
     sections = {}
@@ -171,64 +257,106 @@ def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
             raise ValueError(f"{unit}: wrong model section {section} for {role}")
         sections[lib] = section.removesuffix("_mismatch")
     by_family = {Path(lib).name: section for lib, section in sections.items()}
-    if (len(by_family) != sum(line.startswith(".lib ") for line in lines)
-            or by_family.keys() != set(FAMILY_LIBS.values()) or by_family[FAMILY_LIBS["res"]] != resistor):
+    res_section = by_family.get(FAMILY_LIBS["res"])
+    if (len(by_family) != kinds.count(".lib") or by_family.keys() != set(FAMILY_LIBS.values())
+            or res_section not in RES_SECTIONS or (resistor is not None and res_section != resistor)):
         raise ValueError(f"{unit}: unexpected model libraries or resistor section")
 
+    release = re.search(r" pdk=(\S+)", deck)
+    if not release:
+        raise ValueError(f"{unit}: missing PDK release")
     # Preserve every executable statement except the explicit role differences.
     # The reference divider and its readout occur only on the parameter bench.
-    tx_fixture = [line for line in fixture if bench != "tx-param-check"
-                  or line.split()[0].upper() not in ("XREF", "RREF")]
-    controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
-    if seed is not None:
-        i = controls.index(f"setseed {seed}")
-        if controls[i + 1:i + 2] != ["reset"]:
-            raise ValueError(f"{unit}: missing reset after setseed")
-        del controls[i:i + 2]
-    tx_controls = [line for line in controls if bench != "tx-param-check"
-                   or not line.startswith(("let m_ref_rppd_ohm =", "print m_ref_rppd_ohm"))]
+    controls = [line for line, kind in zip(lines, kinds) if kind not in (".lib", ".param", ".include")]
+    try:
+        corrections = []
+        if seed is not None and not uncentred:
+            require_resistor_centring_release(release[1].rpartition("@")[2])
+            corrections = resistor_centring_lines((unit.parent / dut_name).read_text(), fixture_bytes.decode())
+        controls = strip_resistor_centring(controls, corrections, seed)
+    except ValueError as exc:
+        raise ValueError(f"{unit}: {exc}") from None
+    if bench == "tx-param-check":
+        fixture = [line for line in fixture if line.split()[0].upper() not in ("XREF", "RREF")]
+        controls = [line for line in controls
+                    if not line.startswith(("let m_ref_rppd_ohm =", "print m_ref_rppd_ohm"))]
     # SPICE accepts 1 and 1.0 for the same parameter.
     for name, value in params.items():
         try:
             params[name] = float(value)
         except ValueError:
             pass
-    release = re.search(r" pdk=(\S+)", deck)
-    if not release:
-        raise ValueError(f"{unit}: missing PDK release")
     common = {
         "model sections": sections,
         "PDK release": release[1],
-        "engine": engine,
+        "engine": (record["key"]["engine"], record["key"]["engine_version"]),
         "rails and DUT parameters": params,
-        "DUT": hashes[DUT_NETLIST],
-        "stimulus circuit": tx_fixture,
-        "analysis commands": tx_controls,
-        "checks": {name: {k: v for k, v in limits.items() if k != "description"}
-                   for name, limits in manifest["checks"].items()},
+        "DUT": hashes[dut_name],
+        "stimulus circuit": hashes[fixture_name] if receiver else fixture,
+        "analysis commands": controls,
+        "checks": recorded_checks(manifest),
     }
-    # For enabled draws even the reference divider and its readout must match.
-    draw_deck = [line for line in lines if not line.startswith(("setseed ", ".param mc_seed="))]
-    return common, (draw_deck, hashes), seed
+    if not uncentred:
+        engine, results = archived_run(unit.parent, release[1], uncentred=False, selected={unit.name})
+        if engine != common["engine"][0]:
+            raise ValueError(f"{unit}: report engine differs from the recorded unit")
+        result = results[unit.name]
+        require_reported_deck(unit.name, result, record["key"]["engine_version"], record["key"]["deck_sha256"], hashes)
+        # Older workers reported duration and deck identity but no output digests.
+        # Compare every available digest with the metadata used to verify the replay.
+        if result.get("duration_s") != record["result"].get("duration_s"):
+            raise ValueError(f"{unit}: recorded execution duration differs from the reported unit")
+        if result.get("stdout_sha256") and result["stdout_sha256"] != record["result"].get("stdout_sha256"):
+            raise ValueError(f"{unit}: missing recorded stdout SHA-256 or mismatch with the execution report")
+        for name, digest in (result.get("output_sha256") or {}).items():
+            if digest is not None and digest != record["output_sha256"].get(name):
+                raise ValueError(f"{unit}: output SHA-256 differs from the execution report for {name}")
+    return RecordedSetup(unit.name, common, lines, hashes, seed)
 
 
-def validate_inputs(pvt: Path, baseline: Path, log: Path, draws, temp_c: float, resistor: str):
-    if not filecmp.cmp(log, baseline.parent / (baseline.name + ".log"), shallow=False):
-        raise ValueError("supply the stdout log from the mismatch-disabled baseline")
-    reference, _, _ = recorded_setup(pvt, "PVT", temp_c, resistor)
+#: Which resistor setup a replayed comparison was made on.
+CENTRING_NOTE = {False: "resistor centring: re-centred (DR-0006)",
+                 True: "resistor centring: as shipped (recorded before DR-0006)"}
+
+
+def tx_reference(unit: Path, legacy_log: Path | None, *, uncentred: bool) -> tuple[float | None, str]:
+    """Read the reference from the exact stdout bytes verified for this unit."""
+    record = json.loads((unit / "unit.json").read_text())
+    digest = record["result"].get("stdout_sha256")
+    if digest is not None:
+        stdout = unit_stdout(unit)
+        content = stdout.read_bytes() if stdout is not None else None
+        if content is None or hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError(f"{unit}: recorded stdout is missing or has a different SHA-256")
+        source = "stdout verified against the unit SHA-256"
+    elif uncentred and not (unit / "stdout.bin").exists():
+        content = (unit.parent / (unit.name + ".log")).read_bytes()
+        if legacy_log is not None and legacy_log.read_bytes() != content:
+            raise ValueError("supply the stdout log from the mismatch-disabled baseline")
+        source = "historical log with no recorded stdout SHA-256"
+    else:
+        raise ValueError(f"{unit}: missing recorded stdout SHA-256")
+    return parse_measurements(content.decode(errors="replace")).get("ref_rppd_ohm"), source
+
+
+def validate_recorded_setups(pvt: Path, baseline: Path, draws, temp_c: float | None, resistor: str | None,
+                             uncentred: bool, *, receiver: bool) -> RecordedSetup:
+    reference = recorded_setup(pvt, "PVT", temp_c, resistor, uncentred, receiver=receiver)
 
     def match_pvt(unit, role):
-        settings, draw_setup, seed = recorded_setup(unit, role, temp_c, resistor)
-        differences = [name for name in reference if settings[name] != reference[name]]
+        setup = recorded_setup(unit, role, temp_c, resistor, uncentred, receiver=receiver)
+        differences = [name for name in reference.common if setup.common[name] != reference.common[name]]
         if differences:
             raise ValueError(f"{unit}: {', '.join(differences)} differ from the PVT unit")
-        return draw_setup, seed
+        return setup
 
-    match_pvt(baseline, "baseline")
+    disabled = match_pvt(baseline, "baseline")
     if draws:
-        (first, seed_a), (second, seed_b) = [match_pvt(unit, "draw") for unit in draws]
-        if seed_a == seed_b or first != second:
+        first, second = [match_pvt(unit, "draw") for unit in draws]
+        if (first.seed == second.seed or first.includes != second.includes
+                or first.enabled_commands(second.seed) != second.commands):
             raise ValueError("enabled draws must use identical fixtures and differ only by seed")
+    return disabled
 
 
 def recorded_metrics(unit: Path):
@@ -286,11 +414,6 @@ def perturbation(a: Path, b: Path, name: str = "wave_main.txt") -> float:
     return worst
 
 
-def sheet_resistance(log: Path) -> float | None:
-    match = re.search(r"^m_ref_rppd_ohm\s*=\s*([-+0-9.eE]+)", log.read_text(), re.MULTILINE)
-    return float(match.group(1)) if match else None
-
-
 #: RX-DIFF metrics the parameter check compares: the graded electrical
 #: behaviour. The terminal stress is structural and reported only.
 RX_CHECK_METRICS = ("trip_hi_mv_max", "trip_lo_mv_max", "v_hi_frac_min", "v_lo_frac_max", "hyst_mv_max",
@@ -303,8 +426,6 @@ RX_PERTURBATION_FLOOR_MV = 1e-4
 
 def rx_metrics(unit: Path) -> dict[str, float]:
     """The RX-DIFF metrics of one unit: printed operating points plus files."""
-    from sg13g2.rx import extract_rx_diff, unit_stdout
-
     unit = Path(unit)
     stdout = unit_stdout(unit)
     if stdout is None:
@@ -314,33 +435,94 @@ def rx_metrics(unit: Path) -> dict[str, float]:
     return {name: metrics[name] for name in RX_CHECK_METRICS if name in metrics}
 
 
-def population_spread(bundle: Path) -> dict[str, float]:
-    """Trip-point spread of a mismatch population's ``metrics.csv``.
-
-    The rows must be seeds of one PVT point (``<section>_s<seed>_<temp>_<vdd>``);
-    otherwise the spread could come from PVT rather than from mismatch.
-    """
-    import csv
-
-    with (Path(bundle) / "metrics.csv").open(newline="") as handle:
-        rows = [row for row in csv.DictReader(handle) if row["status"] == "ok"]
-    points = set()
-    for row in rows:
-        point, seeded = re.subn(r"_s\d+_", "_", row["corner_id"])
-        if seeded != 1:
-            raise ValueError(f"population row {row['corner_id']} is not a seeded unit")
-        points.add(point)
-    if len(points) > 1:
-        raise ValueError(f"population spans several PVT points: {', '.join(sorted(points))}")
-    out = {}
-    for name in ("trip_hi_mv_max", "trip_lo_mv_max"):
-        values = [float(row[name]) for row in rows if row.get(name)]
-        if values:
-            out[name] = max(values) - min(values)
-    return out
+def population_decks(bundle: Path, ids: set[str]) -> Iterator[tuple[str, bytes]]:
+    """Read retained deck bytes in one pass, including campaigns packed by archive_points."""
+    archive = bundle / "points.tar.gz"
+    if not archive.is_file():
+        for cid in ids:
+            yield cid, (bundle / f"{cid}.spice").read_bytes()
+        return
+    pending = {f"{cid}.spice": cid for cid in ids}
+    with tarfile.open(archive, "r|gz") as tar:
+        for member in tar:
+            if not member.name.endswith(".spice"):
+                continue
+            cid = pending.pop(member.name, None)
+            if cid is None or not member.isfile():
+                raise ValueError(f"{archive}: unexpected or duplicate deck {member.name}")
+            yield cid, tar.extractfile(member).read()
+    if pending:
+        raise ValueError(f"{archive}: missing deck {next(iter(pending))}")
 
 
-def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path | None = None) -> tuple[bool, list[str]]:
+def population_spread(bundle: Path, disabled: RecordedSetup, *, uncentred: bool) -> dict[str, float]:
+    """Compare each enabled seed with the verified disabled RX deck before using its CSV row."""
+    common = disabled.common
+    frozen = bundle / "_batch/frozen"
+    manifest = json.loads((frozen / "tb.json").read_bytes())
+    fixture = manifest["netlist"]
+    if manifest["name"] != "rx-mismatch" or {fixture, RX_DIFF_DUT.name} != disabled.includes.keys():
+        raise ValueError(f"{bundle}: expected the same rx-mismatch bench and fixture")
+    for path in (bundle / RX_DIFF_DUT.name, frozen / fixture):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != disabled.includes[path.name]:
+            raise ValueError(f"{bundle}: frozen DUT or stimulus differs from the disabled unit")
+    if recorded_checks(manifest) != common["checks"]:
+        raise ValueError(f"{bundle}: population checks differ from the disabled unit")
+
+    engine, units = archived_run(bundle, common["PDK release"], uncentred=uncentred)
+    if engine != common["engine"][0]:
+        raise ValueError(f"{bundle}: population engine differs from the disabled unit")
+    with (bundle / "metrics.csv").open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    by_id = {row["corner_id"]: row for row in rows}
+    if len(rows) != len(by_id) or by_id.keys() != units.keys():
+        raise ValueError(f"{bundle}: population CSV must have one row per reported seed")
+
+    corner, separator, conditions = disabled.unit_id.partition(f"_s{disabled.seed}_")
+    if not separator:
+        raise ValueError(f"{disabled.unit_id}: expected a seeded disabled unit ID")
+    same_point = re.compile(re.escape(corner) + r"_s([0-9]+)_" + re.escape(conditions))
+    seed_ids = {}
+    for cid in by_id:
+        match = same_point.fullmatch(cid)
+        if not match:
+            raise ValueError(f"{cid}: expected a seed at the disabled unit's PVT point")
+        seed_ids[cid] = int(match[1])
+    if len(set(seed_ids.values())) != len(seed_ids):
+        raise ValueError(f"{bundle}: duplicate population seed")
+    values = {"trip_hi_mv_max": [], "trip_lo_mv_max": []}
+    for cid, content in population_decks(bundle, set(by_id)):
+        row = by_id[cid]
+        if row["status"] == "failed":
+            continue
+        if row["status"] != "ok":
+            raise ValueError(f"{cid}: unknown population row status")
+        digest = hashlib.sha256(content).hexdigest()
+        require_reported_deck(cid, units[cid], common["engine"][1], digest, disabled.includes)
+        deck = content.decode()
+        release = re.search(r" pdk=(\S+)", deck)
+        if (not release or release[1] != common["PDK release"]
+                or spice_lines(deck) != disabled.enabled_commands(seed_ids[cid])):
+            raise ValueError(f"{cid}: enabled deck differs from the disabled unit's setup")
+        # Re-runs can use the same seed IDs as the retired population. Bind the
+        # measured row to this deck even when both CSVs have identical IDs.
+        if (not uncentred or "deck_sha256" in row) and row.get("deck_sha256") != digest:
+            raise ValueError(f"{cid}: population CSV lacks the matching deck SHA-256")
+        for name, samples in values.items():
+            if not row.get(name):
+                raise ValueError(f"{cid}: missing {name}")
+            value = float(row[name])
+            if not math.isfinite(value):
+                raise ValueError(f"{cid}: nonfinite {name}")
+            samples.append(value)
+    if len(values["trip_hi_mv_max"]) < 2:
+        raise ValueError(f"{bundle}: population needs at least two successful distinct enabled seeds")
+    return {name: max(samples) - min(samples) for name, samples in values.items()}
+
+
+def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path | None = None, *,
+                       uncentred: bool = False, temp_c: float | None = None,
+                       resistor: str | None = None) -> tuple[bool, list[str]]:
     """Mismatch-disabled RX unit against its PVT unit; ``draws`` are two
     enabled seeds that must differ.
 
@@ -352,13 +534,12 @@ def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path
     lines: list[str] = []
     ok = False
     try:
+        disabled = validate_recorded_setups(pvt_unit, check_unit, draws, temp_c, resistor, uncentred, receiver=True)
         pvt, check = rx_metrics(pvt_unit), rx_metrics(check_unit)
         lines.append(f"{'metric':18s} {'pvt':>14s} {'mismatch-disabled':>18s}")
         lines += [f"{name:18s} {pvt.get(name, float('nan')):14.6g} {check.get(name, float('nan')):18.6g}"
                   for name in RX_CHECK_METRICS]
-        disagreements = [(name, float("nan"), float("nan"), 0.0)
-                         for name in RX_CHECK_METRICS if name not in pvt or name not in check]
-        disagreements += compare(pvt, check, RX_CHECK_METRICS)
+        disagreements = compare(pvt, check, RX_CHECK_METRICS)
         if draws:
             first, second = (rx_metrics(unit) for unit in draws)
             gaps = {name: abs(first[name] - second[name]) for name in first if name.startswith("trip_")
@@ -369,16 +550,17 @@ def rx_parameter_check(pvt_unit: Path, check_unit: Path, draws, population: Path
                 disagreements.append(("seed_perturbation", RX_PERTURBATION_FLOOR_MV,
                                       max(gaps.values()) if gaps else float("nan"), 0.0))
         if population is not None:
-            spread = population_spread(population)
+            spread = population_spread(population, disabled, uncentred=uncentred)
             lines.append("Population " + Path(population).name + " trip-point spread: "
                          + ", ".join(f"{name} {gap:.3g} mV" for name, gap in spread.items()))
-            if not spread or max(spread.values()) <= RX_PERTURBATION_FLOOR_MV:
-                disagreements.append(("population_spread", RX_PERTURBATION_FLOOR_MV,
-                                      max(spread.values()) if spread else float("nan"), 0.0))
+            gap = max(spread.values())
+            if gap <= RX_PERTURBATION_FLOOR_MV:
+                disagreements.append(("population_spread", RX_PERTURBATION_FLOOR_MV, gap, 0.0))
         lines += [f"FAIL: {name}: PVT {reference:.5g} vs mismatch-disabled {value:.5g} (allowed gap {allowed:.3g})"
                   for name, reference, value, allowed in disagreements]
+        lines.append(CENTRING_NOTE[uncentred])
         ok = not disagreements
-    except (OSError, EOFError, KeyError, ValueError) as exc:
+    except (OSError, EOFError, KeyError, ValueError, CampaignError, tarfile.TarError) as exc:
         lines.append(f"FAIL: cannot judge the units: {exc}")
     lines.append("PARAMETER CHECK: " + ("PASS" if ok else "FAIL"))
     return ok, lines
@@ -388,25 +570,29 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sg13g2.parameter_check", description=__doc__)
     parser.add_argument("pvt_unit", type=Path, help="tx-line-drive unit directory (waveform files)")
     parser.add_argument("check_unit", type=Path, help="tx-param-check unit directory")
-    parser.add_argument("check_log", type=Path, help="tx-param-check unit stdout log")
-    parser.add_argument("--resistor-section", choices=SHEET_SECTIONS_V, default="res_typ")
+    parser.add_argument("check_log", type=Path, nargs="?", help="optional log for legacy TX units without a stdout digest")
+    parser.add_argument("--resistor-section", choices=SHEET_SECTIONS_V, help="expected resistor section (TX default: res_typ)")
     parser.add_argument("--temp-c", type=float, help="the binding point's temperature (TX form: required)")
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
                         help="unit directories of two enabled mismatch seeds")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
+    parser.add_argument("--uncentred", action="store_true",
+                        help="the mismatch units predate DR-0006 and keep the PDK's shipped "
+                             "resistor offsets (their decks must carry no re-centring)")
     parser.add_argument("--population", type=Path,
-                        help="with --rx: a mismatch population bundle whose metrics.csv rows are seeds "
-                             "of one PVT point and must show a trip-point spread")
+                        help="with --rx: a recorded mismatch population at the disabled unit's PVT point, "
+                             "with matching enabled decks and measurable trip-point spread")
     parser.add_argument("--rx", action="store_true",
                         help="RX-DIFF form: PVT_UNIT CHECK_UNIT are rx-diff / rx-mismatch unit directories, "
-                             "--draws are two enabled seeds, CHECK_LOG is ignored (pass '-')")
+                             "--draws are two enabled seeds")
     args = parser.parse_args(argv)
     if args.temp_c is None and not args.rx:
         parser.error("--temp-c is required")
     if args.rx:
         # The verdict, not the report text, sets the exit code and decides
         # whether anything enters the append-only evidence tree.
-        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws, args.population)
+        ok, report = rx_parameter_check(args.pvt_unit, args.check_unit, args.draws, args.population,
+                                        uncentred=args.uncentred, temp_c=args.temp_c, resistor=args.resistor_section)
         print("\n".join(report))
         if ok and args.out is not None:
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -418,23 +604,26 @@ def main(argv: list[str] | None = None) -> int:
     def say(text: str) -> None:
         print(text)
         report.append(text)
+    resistor = args.resistor_section or "res_typ"
     try:
-        validate_inputs(args.pvt_unit, args.check_unit, args.check_log, args.draws,
-                        args.temp_c, args.resistor_section)
-    except (OSError, EOFError, KeyError, ValueError) as exc:
+        validate_recorded_setups(args.pvt_unit, args.check_unit, args.draws,
+                                 args.temp_c, resistor, args.uncentred, receiver=False)
+        measured, reference_source = tx_reference(args.check_unit, args.check_log, uncentred=args.uncentred)
+    except (OSError, EOFError, KeyError, ValueError, CampaignError) as exc:
         parser.error(str(exc))
+    say(CENTRING_NOTE[args.uncentred])
     names, pvt = recorded_metrics(args.pvt_unit)
     _, check = recorded_metrics(args.check_unit)
     disagreements = compare(pvt, check, names)
     for name in names:
         if name in pvt and name in check:
             say(f"{name:18s} pvt {pvt[name]:10.5g}  mismatch-disabled {check[name]:10.5g}")
-    measured = sheet_resistance(args.check_log)
     delta_t = args.temp_c - 27.0
-    nominal = SHEET_SECTIONS_V[args.resistor_section]
+    nominal = SHEET_SECTIONS_V[resistor]
     expected = nominal * (1.0 + RPPD_TC1 * delta_t + RPPD_TC2 * delta_t ** 2) + RPPD_END_OHM
-    say(f"rppd reference: {measured} ohm; expected {expected:.1f} ohm ({args.resistor_section} "
+    say(f"rppd reference: {measured} ohm; expected {expected:.1f} ohm ({resistor} "
           f"{nominal:g} ohm/sq at 27 C, temperature coefficients to {args.temp_c:g} C, plus {RPPD_END_OHM:g} ohm ends)")
+    say(f"rppd reference source: {reference_source}")
     if measured is None or abs(measured - expected) / expected > REFERENCE_TOLERANCE:
         disagreements.append(("ref_rppd_ohm", expected, measured or float("nan"), expected * REFERENCE_TOLERANCE))
     if args.draws:

@@ -17,17 +17,17 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import Corner, PvtPoint
-from harness.pdk import Pdk
 from harness.report import analyze_results, matrix_conformance
 from harness.runner import PointResult
 from harness.testbench import freeze
 from sg13g2 import campaign
 from sg13g2.benches import EXTRACTORS, evaluate
 from sg13g2.campaign import lv_rail_override
-from sg13g2.corners import register_corners
+from sg13g2.corners import mismatch_corner, register_corners
 from sg13g2.deck import dut_path, load
 from sg13g2.parameter_check import spice_lines
 from sg13g2.pdk import find_sg13g2_pdk
+from tests.test_deck import PDK
 
 
 def retained_calibration(unit_dir: Path, code: int, *, compress: bool = False) -> None:
@@ -591,7 +591,7 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertEqual(dut_path(load(campaign.SIM_DIR / "tx-off")).name, "usb2_fs_tx.spice")
         self.assertEqual(dut_path(load(campaign.SIM_DIR / "rx-mismatch")).name, "usb2_fs_rx.spice")
         self.assertEqual(dut_path(load(campaign.SIM_DIR / "rpu-attach")).name, "usb2_fs_rpu.spice")
-        pdk = SharedFixtureTests.PDK
+        pdk = PDK
         expectations = {"tx-off": ("rser_scale=1", "ramp_scale=1"), "rx-diff": ("vos_mv=0",),
                         "rpu-cal": ("mm_en=1",)}
         for experiment, parameters in expectations.items():
@@ -616,7 +616,7 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertEqual(campaign.lv_rail_override(tb, points, None), {})
         with TemporaryDirectory() as tmp:
             deck_dir = Path(tmp) / "decks"
-            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            campaign.write_decks(tb, PDK, points, deck_dir, style="klt", point_params=params)
             deck = (deck_dir / f"{points[0].corner_id}.spice").read_text()
             # The override replaces the manifest's VDD-from-VDD33 expression.
             self.assertIn(".param vdd_lv=1.32\n", deck)
@@ -635,7 +635,7 @@ class ReceiverCampaignTests(unittest.TestCase):
                 points[0].corner_id: {"vdd_lv_ovr": "1.32"}, points[1].corner_id: {"vdd_lv_ovr": "1.08"}})
             with TemporaryDirectory() as tmp:
                 deck_dir = Path(tmp) / "decks"
-                campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+                campaign.write_decks(tb, PDK, points, deck_dir, style="klt", point_params=params)
                 for point, rail in zip(points, ("1.32", "1.08")):
                     text = (deck_dir / f"{point.corner_id}.spice").read_text()
                     self.assertIn(f".param vdd_lv_ovr={rail}\n", text)
@@ -822,7 +822,7 @@ class PullUpCampaignTests(unittest.TestCase):
                 return [PointResult(p, "ok", dict(metrics)) for p in points]
 
             with patch.object(campaign, "load", load_grid), patch.object(campaign, "SIM_DIR", root), \
-                    patch.object(campaign, "find_sg13g2_pdk", return_value=SharedFixtureTests.PDK), \
+                    patch.object(campaign, "find_sg13g2_pdk", return_value=PDK), \
                     patch.object(campaign, "ngspice_version", return_value="ngspice-47"), \
                     patch.object(campaign, "run_klt", return_value={}), patch.object(campaign, "collect", collect), \
                     redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as errors:
@@ -932,7 +932,7 @@ class PullUpCampaignTests(unittest.TestCase):
             params[point.corner_id].update(campaign.lv_rail_override(tb, [point], 1.32)[point.corner_id])
         with TemporaryDirectory() as tmp:
             deck_dir = Path(tmp) / "decks"
-            campaign.write_decks(tb, SharedFixtureTests.PDK, points, deck_dir, style="klt", point_params=params)
+            campaign.write_decks(tb, PDK, points, deck_dir, style="klt", point_params=params)
             deck = (deck_dir / "tt_25c_3.00v.spice").read_text()
             self.assertIn(".param vdd_lv=1.32\n", deck)
             self.assertIn(".param rpu_code=16\n", deck)
@@ -941,8 +941,6 @@ class PullUpCampaignTests(unittest.TestCase):
 
 
 class SharedFixtureTests(unittest.TestCase):
-    PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
-              model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
     FRAGMENT = "tb_line_drive.spice"
 
     def test_parameter_check_adds_only_the_reference_divider_to_line_drive(self):
@@ -981,19 +979,22 @@ class SharedFixtureTests(unittest.TestCase):
                     self.assertEqual(getattr(derived, key), getattr(base, key), key)
 
     def test_mismatch_decks_are_the_source_decks_under_another_name(self):
-        for twin, source in (("rx-mismatch", "rx-diff"), ("tx-mismatch", "tx-line-drive")):
+        for twin, source, resistor_count in (("rx-mismatch", "rx-diff", 2),
+                                             ("tx-mismatch", "tx-line-drive", 10)):
             with self.subTest(twin=twin), TemporaryDirectory() as tmp:
                 decks = []
                 for bench in (twin, source):
                     tb = load(campaign.SIM_DIR / bench)
-                    point, = campaign.build_points(tb, ["tt"], [25], [3.3])
+                    pvt, = campaign.build_points(tb, ["tt"], [25], [3.3])
+                    point = PvtPoint(mismatch_corner(pvt.corner), pvt.temp_c, pvt.vdd)
                     directory = Path(tmp) / bench
-                    campaign.write_decks(tb, self.PDK, [point], directory, style="klt",
+                    campaign.write_decks(tb, PDK, [point], directory, style="klt",
                                          seeds={point.corner_id: 10001})
                     decks.append((directory / f"{point.corner_id}.spice").read_text())
                 header = f"* {twin} @ {point.corner_id} -- GENERATED"
                 self.assertTrue(decks[0].startswith(header), decks[0].splitlines()[0])
                 self.assertEqual(decks[0].replace(header, f"* {source} @ {point.corner_id} -- GENERATED", 1), decks[1])
+                self.assertEqual(decks[0].count("\nalter n."), 3 * resistor_count)
 
     def test_shared_fragment_freezes_and_stages_as_a_regular_file(self):
         tb = load(campaign.SIM_DIR / "tx-mismatch")
@@ -1002,7 +1003,7 @@ class SharedFixtureTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             frozen = freeze(tb, root / "frozen")
-            campaign.write_decks(tb, self.PDK, [point], root / "decks", style="klt",
+            campaign.write_decks(tb, PDK, [point], root / "decks", style="klt",
                                  seeds={point.corner_id: 10001})
             for path in (frozen / self.FRAGMENT, root / "decks" / self.FRAGMENT):
                 self.assertTrue(path.is_file() and not path.is_symlink(), path)

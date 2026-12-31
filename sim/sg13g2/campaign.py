@@ -64,8 +64,9 @@ from harness.runner import PointResult, _ERROR_RE, ngspice_version, parse_measur
 from harness.testbench import LIMIT_KEYS, Testbench, freeze
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import (EXTRACTORS, OUTPUTS, RX_DELAY_METRICS, evaluate, extract_rpu_cal)
-from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
-                         scale_param)
+from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RESISTOR_CENTRING_PDK_VERSION, RX_DIFF_DUT,
+                         compose_deck, dut_path, load, require_resistor_centring_release, resistor_instances,
+                         scale_param, uses_resistor_mismatch)
 from sg13g2.pdk import find_sg13g2_pdk
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
@@ -141,6 +142,97 @@ def resistor_model_note(pdk) -> str:
                      for device in ("rppd", "rhigh"))
     return (f"{rows} ohm/sq at {' / '.join(sg_corners.RES_SECTIONS)}, read from {library} of "
             f"{pdk.variant} {pdk.version} (sha256 {_sha256(path)})")
+
+
+def units_by_id(entries: list[dict]) -> dict[str, dict]:
+    """Index a deck-list request or report without losing duplicate or absent IDs."""
+    if not isinstance(entries, list) or not entries:
+        raise CampaignError("expected a nonempty deck list")
+    units = {}
+    for entry in entries:
+        cid = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(cid, str) or not cid or cid in units:
+            raise CampaignError(f"missing or duplicate deck-list unit ID: {cid!r}")
+        units[cid] = entry
+    return units
+
+
+def _batch_jobs(remote: dict, returned: set[str]) -> list[tuple[dict, set[str]]]:
+    """Bind each returned unit to exactly one job in the klt report."""
+    if not any(key in remote for key in ("shards", "shard_count", "shard_map")) and not remote.get("split"):
+        return [({"remote": remote}, returned)]
+
+    shards = remote.get("shards")
+    count = remote.get("shard_count")
+    if (not isinstance(shards, list) or not shards
+            or ("shard_count" in remote and (type(count) is not int or count != len(shards)))):
+        raise CampaignError("DR-0006 cannot verify batch worker PDKs from an incomplete shard report")
+    jobs = []
+    indices, job_ids, covered = set(), set(), set()
+    for shard in shards:
+        if not isinstance(shard, dict):
+            raise CampaignError("DR-0006: missing shard identity")
+        index, job_id, ids = shard.get("index"), shard.get("job_id"), shard.get("unit_ids")
+        job_remote = shard.get("remote")
+        if (type(index) is not int or index not in range(len(shards)) or index in indices
+                or not isinstance(job_id, str) or not job_id.strip() or job_id in job_ids
+                or ("remote" in shard and (not isinstance(job_remote, dict) or job_remote.get("job_id") != job_id))):
+            raise CampaignError("DR-0006: missing, duplicate or inconsistent shard identity")
+        if (not isinstance(ids, list) or not ids or not all(isinstance(cid, str) for cid in ids)
+                or len(set(ids)) != len(ids) or covered.intersection(ids)):
+            raise CampaignError(f"DR-0006: missing or overlapping unit IDs on batch job {job_id}")
+        indices.add(index)
+        job_ids.add(job_id)
+        covered.update(ids)
+        jobs.append((shard, set(ids)))
+    if covered != returned:
+        raise CampaignError("DR-0006: shard unit IDs do not cover exactly the returned units")
+    return jobs
+
+
+def verify_batch_resistor_release(report: dict, variant: str, requested: set[str] | None = None, *,
+                                  selected: set[str] | None = None) -> str:
+    """Verify the executed PDK on every job contributing a unit to the comparison."""
+    version = RESISTOR_CENTRING_PDK_VERSION
+    expected = hashlib.sha256(version.encode()).hexdigest()
+    returned = set(units_by_id(report.get("units")))
+    if "unit_count" in report and report["unit_count"] != len(returned):
+        raise CampaignError("DR-0006: reported unit count differs from the returned units")
+    if requested is not None and requested != returned:
+        raise CampaignError("DR-0006: returned unit IDs differ from the requested units")
+    if selected is not None and (not selected or not selected <= returned):
+        raise CampaignError("DR-0006: selected unit is absent from the report")
+    environment = report.get("environment")
+    remote = environment.get("remote") if isinstance(environment, dict) else None
+    jobs = _batch_jobs(remote if isinstance(remote, dict) else {}, returned)
+    for number, (job, ids) in enumerate(jobs, 1):
+        if selected is not None and selected.isdisjoint(ids):
+            continue
+        # Older split reports carry the same observed stamp directly on the shard.
+        job_remote = job.get("remote")
+        worker = job_remote.get("worker_environment") if isinstance(job_remote, dict) else None
+        stamp = job.get("worker_pdk") if "remote" not in job else None
+        if isinstance(worker, dict) and worker.get("capture") == "ok":
+            stamp = worker.get("pdk")
+        stamp = stamp if isinstance(stamp, dict) else {}
+        job_id = job.get("job_id") if job_remote is None else job_remote.get("job_id")
+        if not (stamp.get("variant") == variant
+                and stamp.get("stamp_scope") == "executed"
+                and stamp.get("models_staged") is False
+                and stamp.get("stamp_scheme") == "store-version-sha256"
+                and stamp.get("stamp_text") == f"store:{version}"
+                and stamp.get("stamp_sha256") == expected):
+            observed = {key: stamp.get(key) for key in ("variant", "stamp_text", "stamp_scope", "stamp_scheme",
+                                                       "stamp_sha256")}
+            raise CampaignError(
+                f"DR-0006 requires verified {variant} {version} on batch job {number} ({job_id}). "
+                f"Observed worker PDK stamp: {json.dumps(observed)}. No record written. "
+                "Use a fleet with the pinned PDK and worker PDK capture, or run a local debug deck."
+            )
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise CampaignError("DR-0006: the executed PDK stamp has no batch job ID")
+    scope = "each batch worker" if selected is None else "the selected units' batch workers"
+    return f"{variant} {version} (executed PDK release verified on {scope})"
 
 
 def build_points(
@@ -341,14 +433,16 @@ def graded_columns(experiment: str, checks: dict) -> list[str]:
     return [name for name in recorded if name in graded] + [name for name in graded if name not in recorded]
 
 
-def export_metrics(bundle: Path, tb, results, *, optional_metrics: tuple[str, ...] = ()) -> Path:
+def export_metrics(bundle: Path, tb, results, *, optional_metrics: tuple[str, ...] = (),
+                   bind_decks: bool = False) -> Path:
     """Write every point's metrics to ``metrics.csv`` beside the record's
     bundle, so a large population's per-trial values survive without its
     waveforms.
 
     The columns and the limits come from ``tb``, the testbench the run froze:
     a manifest edited while its decks ran cannot drop or add a column here,
-    nor move the limit a verdict was graded against.
+    nor move the limit a verdict was graded against. RX mismatch rows carry
+    the digest of the deck that produced them for population replay.
     """
     graded = graded_columns(tb.experiment, tb.checks)
     # The graded metrics first, then every other measurement of the bench:
@@ -357,7 +451,10 @@ def export_metrics(bundle: Path, tb, results, *, optional_metrics: tuple[str, ..
     names = graded + [name for name in tb.measure if name not in graded]
     path = bundle / "metrics.csv"
     with path.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["corner_id", "status", "verdict", *names], lineterminator="\n")
+        fields = ["corner_id", "status", "verdict", *names]
+        if bind_decks:
+            fields.append("deck_sha256")
+        writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         for result in results:
             row = {"corner_id": result.point.corner_id, "status": result.status, "verdict": "error"}
@@ -365,6 +462,8 @@ def export_metrics(bundle: Path, tb, results, *, optional_metrics: tuple[str, ..
                 failures = evaluate(tb.checks, result.measurements, optional_metrics=optional_metrics)
                 row["verdict"] = "fail" if failures else "pass"
                 row.update({name: result.measurements[name] for name in names if name in result.measurements})
+            if bind_decks:
+                row["deck_sha256"] = _sha256(bundle / result.deck)
             writer.writerow(row)
     return path
 
@@ -504,9 +603,13 @@ def execute(
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
-    drifts = toolchain_mod.check(pdk.version, ngspice, sys.version.split()[0], pins)
+    pdk_version = pdk.version
+    drifts = toolchain_mod.check(pdk_version, ngspice, sys.version.split()[0], pins)
     if drifts and not allow_toolchain_drift:
         raise CampaignError("toolchain drift (pass --allow-toolchain-drift to override):\n  " + "\n  ".join(map(str, drifts)))
+    resistor_mismatch = any(uses_resistor_mismatch(point) for point in points)
+    if resistor_mismatch:
+        require_resistor_centring_release(pdk_version)
     matrix = matrix_conformance(tb, points)
     if not no_write and not matrix["full"] and not subset_reason.strip():
         raise CampaignError(
@@ -533,6 +636,14 @@ def execute(
     outdir = work_root / "units"
     entries = write_decks(tb, pdk, points, deck_dir, style="klt", point_params=point_params, seeds=seeds,
                           prelude=prelude)
+    resistor_count = 0
+    resistor_evidence = {}
+    if resistor_mismatch:
+        resistor_count = len(resistor_instances(
+            (deck_dir / design.name).read_text(), (deck_dir / tb.netlist.name).read_text()))
+        resistor_evidence["Resistor centring"] = (
+            f"local-mismatch counts re-centred (drawn - 1) on {resistor_count} resistor instance(s), DR-0006"
+        )
     # ``threads_per_worker`` is deliberately absent: every deck pins
     # ``set num_threads=1`` itself, and the fleet runner image (klt 0.10.0)
     # refuses a request that carries the option (batch_runner_feature_unsupported).
@@ -556,13 +667,17 @@ def execute(
     if lost:
         raise CampaignError(f"the fleet returned no result for {len(lost)} of {len(points)} unit(s) "
                             f"({lost[0]}); no record written, run again")
+    if backend == "batch" and resistor_count:
+        resistor_evidence["Resistor centring PDK"] = verify_batch_resistor_release(
+            report, pdk.variant, {point.corner_id for point in points})
     results = collect(tb, points, units, outdir, bundle, derived + optional_metrics)
     if annotate is not None:
         annotate(deepcopy(tb), results)
     if bundle is not None and bundle_hook is not None:
         bundle_hook(bundle, results)
     if bundle is not None and (matrix["full"] or len(points) > MAX_INLINE_POINTS):
-        export_metrics(bundle, tb, results, optional_metrics=optional_metrics)
+        export_metrics(bundle, tb, results, optional_metrics=optional_metrics,
+                       bind_decks=experiment == "rx-mismatch" and bool(resistor_count))
     if record_id is None:
         return report_disposable(tb, points, results), None, results
 
@@ -578,6 +693,7 @@ def execute(
         "Engine version": str(remote.get("engine_version")),
         "klt version": str(remote.get("klt_version")),
         "Resistor model": resistor_model_note(pdk),
+        **resistor_evidence,
         "DUT netlist": f"design/{design.name} sha256 {_sha256(archived_dut)}",
         "Deck list request": f"{EVIDENCE_DIR}/{record_id}/_batch/request.json",
         **(extra or {}),

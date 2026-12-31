@@ -26,8 +26,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.corners import Corner, PvtPoint
-from harness.pdk import Pdk
+from harness.corners import PvtPoint
 from harness.report import analyze_results
 from harness.runner import PointResult
 from sg13g2 import campaign
@@ -47,10 +46,8 @@ from sg13g2.benches import (
 from sg13g2.deck import LV_RAIL_DEFAULT, LV_RAIL_PARAM, compose_deck, dut_path, load, scale_param
 from sg13g2 import rx_parameter_check
 from sg13g2.extract import MeasurementError, read_wrdata, trip_voltage
+from tests.test_deck import PDK, POINT
 
-PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
-          model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
-POINT = PvtPoint(Corner("tt", ("mos_tt", "mos_tt", "res_typ")), 25.0, 3.3)
 RAMP_STEP = 0.02
 PADS = [round(index * RAMP_STEP, 6) for index in range(int(3.6 / RAMP_STEP) + 1)]
 #: The captured checks of the RX-SE bench.

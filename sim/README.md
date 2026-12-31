@@ -16,6 +16,7 @@ this repository owns lives in `sg13g2/` and is shared by every bench:
 | `sg13g2/rpu.py` | ATTACH verdict mechanics for the switched D+ pull-up: the branch-current envelope over a D+ sweep and the fixed-trim calibration. The campaign grades each die against its grid’s captured checks. Pure functions, unit-tested on synthetic sweeps (`tests/test_rpu.py`). |
 | `sg13g2/pdk.py` | `Pdk` subclass that reads the install's `.fetched-version` marker. |
 | `sg13g2/parameter_check.py` | The "Mismatch" parameter check: a mismatch-disabled unit must reproduce its PVT unit. TX form compares the line-drive metrics and the `rppd` reference divider; `--rx` compares the RX-DIFF metrics and requires two enabled seeds to differ. The single-ended receivers use `sg13g2/rx_parameter_check.py`. |
+| `sg13g2/resistor_probe.py` | The recorded probe of the resistor mismatch centring (`res-centring/`, DR-0006). `deck.py` re-centres the PDK's resistor mismatch counts on every `*_mismatch` deck. |
 | `tests/` | Synthetic-trace and synthetic-unit tests of the extractors, the gates, the harness check schema and limit evaluator, deck composition and the campaign (`python3 -m unittest discover -s tests`). |
 
 ## Configuration this slice owns
@@ -68,6 +69,7 @@ stress record that says so:
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing, recovery after the pad stress | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V, then each pad ramped back to VDD33 and the released driver watched to 3.0 µs |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
+| `res-centring/` | "Mismatch": resistor draws centred on the corner (DR-0006) | one deck: every design resistor geometry at 0.1 V on `res_typ_mismatch`, against the plain model (`sw_mman = 0`) |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
 | `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-se/` | RX-SE, IF-RX, the single-ended part of IF-CTRL / BUS-SUSP / PWR-SUSP | each pad ramped up and down with the other low and high, SE0, resume K and reset SE0, idle rail current, power-up and partial-rail output state (`design/usb2_fs_rx_se.spice`) |
@@ -82,6 +84,11 @@ Each has its own README with the stimulus and the metric definitions.
 Grids run on the EDA batch fleet through `klt sim` deck-list requests (the
 host rule for this repository's dispatch workers forbids local `ngspice`
 grids); a single deck may run on this host for a debug probe.
+
+Batch decks that apply [DR-0006](../spec/decision-records/DR-0006-resistor-mismatch-centring.md)
+require the `klt sim` report to carry the executed IHP-Open-PDK 0.3.0
+release stamp for every job. A run with a missing or different worker stamp
+stops before grading and leaves the report as diagnostics.
 
 For a fresh local installation, with ngspice ≥ 46 on PATH, run both
 installers from the [klayout-tools](https://github.com/2AMLogic/klayout-tools)
