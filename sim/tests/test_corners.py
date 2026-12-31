@@ -22,6 +22,7 @@ from sg13g2.corners import (
     mismatch_corner,
     register_corners,
     resistor_sheets,
+    section_sheets,
 )
 
 
@@ -76,8 +77,8 @@ class RailTests(unittest.TestCase):
 .include resistors_mod.lib
 .ENDL res_typ
 
-.LIB res_typ_mismatch          * ignored: not a plain corner section
-  .param rsh_rhigh = 1360
+.LIB res_typ_mismatch          * distinct fixture value to identify this section
+  .param rsh_rhigh = 1361
   .param rsh_rppd  = 260.0
 .ENDL res_typ_mismatch
 .LIB res_bcs
@@ -102,6 +103,7 @@ class RailTests(unittest.TestCase):
                 "res_bcs": {"rhigh": 1020.0, "rppd": 234.0},
                 "res_wcs": {"rhigh": 1700.0, "rppd": 286.0},
             })
+            self.assertEqual(section_sheets(pdk, "res_typ_mismatch"), {"rhigh": 1361.0, "rppd": 260.0})
             # A section without the sheet resistances is an error, not a blank record line.
             library.write_text(self.RES_LIB.replace("  .param rsh_rppd  = 286.0\n", ""))
             with self.assertRaisesRegex(ValueError, "res_wcs"):
