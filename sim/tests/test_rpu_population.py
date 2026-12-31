@@ -16,12 +16,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness.corners import CORNERS, Corner, PvtPoint
-from harness.pdk import Pdk
 from harness.runner import PointResult
 from sg13g2 import campaign, rpu_population as pop
 from sg13g2.corners import register_corners
 from sg13g2.deck import compose_deck, load
-from tests.test_deck import PDK
+from tests.test_deck import PDK, FixturePdk
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 #: The captured checks of the population bench.
@@ -348,7 +347,7 @@ class RecordedPopulationTests(unittest.TestCase):
         cal.update(cal_code=16.0, cal_min_step_a=step, cal_monotonic=float(step > 0), cal_i_sel=0.0022)
         measured = {name: 0.0 for name in load(self.root / "rpu-mismatch").measure if name not in pop.DERIVED}
         measured.update(code_reached=16.0, i_anchor_a=0.0022, env_margin_min=margin, t_attach_us=attach_us)
-        pdk = Pdk("sg13g2", self.root, "ihp-sg13g2", "test", "models.lib")
+        pdk = FixturePdk("sg13g2", self.root, "ihp-sg13g2", "test", "models.lib")
 
         def submit(request, backend, outdir, *args, **kwargs):
             units = [{"id": deck["id"], "status": "pass"} for deck in json.loads(request.read_text())["decks"]]

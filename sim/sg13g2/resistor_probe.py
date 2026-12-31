@@ -34,7 +34,7 @@ from harness.report import finalize_bundle, git_provenance, reserve_record_id
 from harness.runner import ngspice_version
 from sg13g2.campaign import CAPACITY_WAIT_S, MAX_WORKERS, SIM_DIR, run_klt
 from sg13g2.corners import MODELS_DIR, OSDI_LIBS, osdi_lines
-from sg13g2.deck import REPO_ROOT, resistor_centring_lines, resistor_instances
+from sg13g2.deck import REPO_ROOT, require_resistor_centring_release, resistor_centring_lines, resistor_instances
 from sg13g2.pdk import find_sg13g2_pdk
 
 EXPERIMENT_DIR = SIM_DIR / "res-centring"
@@ -71,6 +71,7 @@ def geometries() -> list[tuple[str, str, str, str]]:
 def deck(pdk, devices) -> str:
     """The probe deck. Each seed is announced by a ``seed <n>`` line; seed 1
     runs again at the end to show that a seed repeats its draws."""
+    require_resistor_centring_release(pdk.version)
     cards = {arm: [f"X{arm}{i} {arm}{i} 0 0 {cell} w={w} l={l} m=1 mm_ok={int(arm == 'draws')}"
                    for i, (_, cell, w, l) in enumerate(devices)] for arm in ARMS}
     names = [f"{arm}{i}" for arm in ARMS for i in range(len(devices))]
@@ -162,13 +163,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     pdk = find_sg13g2_pdk()
     devices = geometries()
+    try:
+        probe = deck(pdk, devices)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(REPO_ROOT)
     record_id, bundle = reserve_record_id(REPO_ROOT, EXPERIMENT_DIR, started, git)
     work = bundle / "_batch"
     work.mkdir()
-    (bundle / "probe.spice").write_text(deck(pdk, devices))
+    (bundle / "probe.spice").write_text(probe)
     request = {"backend": args.backend, "models": {"pdk": pdk.variant},
                "decks": [{"id": "probe", "deck": "../probe.spice", "outputs": [], "timeout_s": 300}],
                "options": {"max_workers": 1, "timeout_s": 300, "threads_per_worker": 1},

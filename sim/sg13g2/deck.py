@@ -38,7 +38,7 @@ from harness.testbench import (
     validate_fragment_param_ownership,
 )
 
-from sg13g2.corners import MODELS_DIR, lib_sections, osdi_lines
+from sg13g2.corners import FAMILY_LIBS, MODELS_DIR, lib_sections, osdi_lines
 
 #: The transmitter every bench simulated before a manifest could name its
 #: own design; still the default when a manifest carries no ``dut`` key.
@@ -135,8 +135,25 @@ def dut_params(tb: Testbench) -> dict[str, str | float]:
 #: IHP resistor subcircuits whose ``*_mismatch`` form draws its deviation
 #: counts around 1 (DR-0006); each holds one r3_cmc device, ``nr1``.
 RESISTOR_SUBCKTS: tuple[str, ...] = ("rsil", "rhigh", "rppd")
+RESISTOR_CENTRING_PDK_VERSION = "0.3.0"
 #: Any control line that rewrites a mismatch count.
-_COUNT_ALTER = re.compile(r"alter\b.*\bnsmm_", re.IGNORECASE)
+_COUNT_ALTER = re.compile(r"alter(?:mod|param)?\b.*\bnsmm_", re.IGNORECASE)
+_DRAW_COMMAND = re.compile(r"\s*(?:setseed|reset)\b", re.IGNORECASE)
+_CONTROL_SETUP = re.compile(r"(?:set (?:numdgt=\d+|noaskquit|num_threads=\d+)|pre_osdi [^\s;]+)")
+_CARD_COMMENT = re.compile(r";|//|(?:^|\s)\$")
+_CONDITIONAL_CARD = re.compile(r"\.(?:if|elseif|else|endif)\b", re.IGNORECASE)
+
+
+def require_resistor_centring_release(version: str) -> None:
+    """DR-0006 covers the shipped offset in exactly this PDK release."""
+    if version != RESISTOR_CENTRING_PDK_VERSION:
+        raise ValueError(f"DR-0006 resistor centring requires IHP-Open-PDK "
+                         f"{RESISTOR_CENTRING_PDK_VERSION}, found {version}")
+
+
+def uses_resistor_mismatch(point: PvtPoint) -> bool:
+    return any(library == FAMILY_LIBS["res"] and section.endswith("_mismatch")
+               for library, section in lib_sections(point.corner))
 
 
 @dataclass
@@ -153,7 +170,7 @@ def _cards(text: str) -> list[str]:
     reduced to ``w=1u``."""
     cards: list[str] = []
     for raw in text.splitlines():
-        line = re.split(r";|(?:^|\s)(?:\$|//)(?:\s|$)", raw.strip())[0].strip()
+        line = _CARD_COMMENT.split(raw, maxsplit=1)[0].strip()
         if line.startswith("+") and cards:
             cards[-1] += " " + line[1:].strip()
         elif line and not line.startswith("*"):
@@ -167,7 +184,8 @@ def resistor_instances(*netlists: str) -> list[tuple[str, str]]:
 
     Directives are read as ngspice reads them (:func:`directive_kind`), so
     ``.macro`` / ``.eom`` delimit a subcircuit too, and a definition nested in
-    another is visible only inside it.
+    another is visible only inside it. Conditional cards require evaluation
+    by ngspice, so refuse them before generating a resistor inventory.
     """
     top = _Scope()
     for text in netlists:
@@ -175,6 +193,8 @@ def resistor_instances(*netlists: str) -> list[tuple[str, str]]:
         for card in _cards(text):
             tokens = card.split()
             kind = directive_kind(tokens[0])
+            if _CONDITIONAL_CARD.match(tokens[0]):
+                raise ValueError("resistor centring cannot inventory a conditional netlist")
             if kind == ".subckt":
                 stack.append(stack[-1].subckts.setdefault(tokens[1].lower(), _Scope()))
             elif kind == ".ends":
@@ -210,26 +230,32 @@ def resistor_centring_lines(*netlists: str) -> list[str]:
             for device, _ in resistor_instances(*netlists) for what in ("rsh", "w", "l")]
 
 
-def strip_resistor_centring(controls: list[str], expected: list[str]) -> list[str]:
-    """``controls`` of a seeded mismatch deck without its re-centring block,
-    for the parameter checks that compare it with a plain deck.
+def strip_resistor_centring(controls: list[str], expected: list[str], seed: int | None) -> list[str]:
+    """Validate the draw setup and return the deck statements shared with PVT.
 
-    ``expected`` is :func:`resistor_centring_lines` of the deck's own
-    netlists, or empty for a deck recorded before DR-0006 (resistors as the
-    PDK ships them). The block must be exactly those lines, directly after
-    the ``setseed`` / ``reset`` pair and so ahead of every analysis (a
-    ``reset`` discards them), with no other command rewriting a count.
+    A seeded deck starts its bench commands with ``setseed`` / ``reset`` and
+    the expected corrections. An empty list covers as-shipped mismatch
+    records and designs without resistors. A plain deck has no draw setup.
     """
-    seeds = [i for i, line in enumerate(controls) if line.startswith("setseed ")]
-    if len(seeds) != 1 or controls[seeds[0] + 1:seeds[0] + 2] != ["reset"]:
-        raise ValueError("expected one setseed followed by reset")
-    start = seeds[0] + 2
-    end = start + len(expected)
+    if controls.count(".control") != 1 or controls.count(".endc") != 1:
+        raise ValueError("expected one generated .control block")
+    start, stop = controls.index(".control") + 1, controls.index(".endc")
+    if start > stop:
+        raise ValueError("expected one generated .control block")
+    while start < stop and _CONTROL_SETUP.fullmatch(controls[start]):
+        start += 1
+    setup = [f"setseed {seed}", "reset"] if seed is not None else []
+    if controls[start:start + len(setup)] != setup:
+        raise ValueError("expected setseed followed by reset before the first bench command")
+    first_count = start + len(setup)
+    end = first_count + len(expected)
     rest = controls[:start] + controls[end:]
-    if controls[start:end] != expected or any(_COUNT_ALTER.match(line) for line in rest):
+    if controls[first_count:end] != expected or any(_COUNT_ALTER.match(line) for line in rest):
         want = (f"the {len(expected)} re-centring commands of its netlists directly after reset"
                 if expected else "no re-centring commands")
         raise ValueError(f"resistor centring: expected {want}")
+    if any(_DRAW_COMMAND.match(line) for line in rest):
+        raise ValueError("unexpected setseed or reset outside the initial mismatch setup")
     return rest
 
 
@@ -301,8 +327,8 @@ def compose_deck(
     reproducible. ``design_path`` is the staged copy of the DUT netlist a
     ``klt``-style deck includes by name (the manifest's ``dut``, staged
     beside the deck) or the file an ``absolute``-style deck includes by
-    path; it defaults to the manifest's design. On a ``*_mismatch`` section
-    every resistor's draws are re-centred (:func:`resistor_centring_lines`).
+    path; it defaults to the manifest's design. On a resistor mismatch
+    section every resistor's draws are re-centred (:func:`resistor_centring_lines`).
     The ``prelude`` commands run after re-centring and before the first analysis.
     """
     for key in reserved_param_collisions(tb.params):
@@ -312,10 +338,19 @@ def compose_deck(
     for key in reserved_param_collisions(point_params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
     design = design_path if design_path is not None else dut_path(tb)
+    version = pdk.version
+    commands = (*prelude, *_analysis_commands(tb))
+    centring = []
+    if uses_resistor_mismatch(point):
+        require_resistor_centring_release(version)
+        if any(_DRAW_COMMAND.match(line) for command in commands for line in command.splitlines()):
+            raise ValueError(f"{tb.name}: setseed and reset belong in the initial mismatch setup")
+        netlists = (Path(design).read_text(), tb.captured_netlist().decode())
+        centring = resistor_centring_lines(*netlists)
     lines: list[str] = [
         f"* {tb.name} @ {point.corner_id} -- GENERATED by sim/sg13g2, do not edit",
         f"* corner={point.corner.name} ({point.corner.description})",
-        f"* temp={point.temp_c} C  vdd33={point.vdd} V  pdk={pdk.variant}@{pdk.version}",
+        f"* temp={point.temp_c} C  vdd33={point.vdd} V  pdk={pdk.variant}@{version}",
         "",
         "* ---- PVT parameters -------------------------------------------------",
         f".param vdd_nom={tb.nominal_supply_v!r}",
@@ -341,9 +376,7 @@ def compose_deck(
     lines += osdi_lines(style, variant=pdk.variant)
     if seed is not None:
         lines += [f"setseed {seed}", "reset"]
-    if any(section.endswith("_mismatch") for section in point.corner.sections):
-        netlists = (Path(design).read_text(), tb.captured_netlist().decode())
-        lines.extend(resistor_centring_lines(*netlists))
-    lines.extend(f"  {command}" for command in (*prelude, *_analysis_commands(tb)))
+    lines.extend(centring)
+    lines.extend(f"  {command}" for command in commands)
     lines += [".endc", ".end", ""]
     return "\n".join(lines)

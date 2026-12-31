@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 import gzip
 import hashlib
 import json
@@ -15,8 +16,12 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg13g2.deck import DUT_NETLIST, load
+from harness.testbench import freeze
+from sg13g2.corners import mismatch_corner
+from sg13g2.deck import DUT_NETLIST, compose_deck, dut_path, load, resistor_centring_lines
 from sg13g2.parameter_check import RX_CHECK_METRICS, compare, main, perturbation, sample, rx_metrics
+from sg13g2.rx import RX_DIFF_OUTPUTS
+from tests.test_deck import PDK, POINT
 from tests.test_rx import unit
 
 #: The graded metrics of the TX benches, as their manifest names them.
@@ -93,10 +98,13 @@ class RecordedReplayTests(unittest.TestCase):
         return root / self.second.name
 
     @staticmethod
-    def edit_deck(unit: Path, old: str, new: str) -> None:
+    def edit_deck(unit: Path, old: str, new: str, count: int = -1) -> None:
         """Replace ``old`` by ``new`` in ``unit``'s deck and record the new digest."""
         deck = unit.parent / (unit.name + ".spice")
-        deck.write_text(deck.read_text().replace(old, new))
+        text = deck.read_text()
+        if old not in text:
+            raise AssertionError(f"{deck}: missing test input {old!r}")
+        deck.write_text(text.replace(old, new, count))
         meta = json.loads((unit / "unit.json").read_text())
         meta["key"]["deck_sha256"] = meta["result"]["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
         (unit / "unit.json").write_text(json.dumps(meta))
@@ -226,11 +234,11 @@ class CentredReplayTests(unittest.TestCase):
     pvt = sim / "tx-line-drive/corners/20261225-142753-1ec245c/ss_125c_3.00v"
     disabled = sim / "tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v"
 
-    def replay(self, unit, *options):
+    def replay(self, unit, *options, pvt=None):
         stderr = StringIO()
         with redirect_stdout(StringIO()), redirect_stderr(stderr):
             try:
-                code = main([str(self.pvt), str(unit), str(unit) + ".log", "--temp-c", "125", *options])
+                code = main([str(pvt or self.pvt), str(unit), str(unit) + ".log", "--temp-c", "125", *options])
             except SystemExit as exit_:
                 code = exit_.code
         return code, stderr.getvalue()
@@ -263,6 +271,36 @@ class CentredReplayTests(unittest.TestCase):
                 RecordedReplayTests.edit_deck(unit, old, new)
                 self.assertEqual(self.replay(unit)[0], 2)
 
+    def test_complete_draw_setup_after_the_measurements_is_refused(self):
+        pvt = self.sim / "tx-line-drive/corners/20261228-093439-21851b1/ss_125c_3.00v"
+        shipped = self.sim / "tx-param-check/corners/20261228-093433-21851b1/ss_mm_s1_125c_3.00v"
+        fixture = shipped.parent / "_batch/frozen/tb_param_check.spice"
+        corrections = resistor_centring_lines((shipped.parent / DUT_NETLIST).read_text(), fixture.read_text())
+        self.assertEqual(len(corrections), 33)
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "shipped"
+            shutil.copytree(shipped.parent, bundle)
+            copy = bundle / shipped.name
+            RecordedReplayTests.edit_deck(copy, "setseed 1\nreset\n", "")
+            RecordedReplayTests.edit_deck(copy, ".endc", "\n".join(["setseed 1", "reset", *corrections, ".endc"]))
+            code, message = self.replay(copy, pvt=pvt)
+            self.assertEqual(code, 2)
+            self.assertIn("before the first bench command", message)
+
+    def test_shared_reset_cannot_make_an_invalid_comparison_pass(self):
+        with TemporaryDirectory() as tmp:
+            copies = []
+            for index, original in enumerate((self.pvt, self.disabled)):
+                bundle = Path(tmp) / str(index)
+                shutil.copytree(original.parent, bundle)
+                copy = bundle / original.name
+                RecordedReplayTests.edit_deck(copy, "  dc ", "  reset\n  dc ", count=1)
+                copies.append(copy)
+            pvt, disabled = copies
+            code, message = self.replay(disabled, pvt=pvt)
+            self.assertEqual(code, 2)
+            self.assertIn("unexpected setseed or reset", message)
+
 
 class PerturbationTests(unittest.TestCase):
     def setUp(self):
@@ -293,9 +331,42 @@ class RxParameterCheckCliTests(unittest.TestCase):
     """The ``--rx`` gate: its verdict sets the exit code and what may be
     appended to the evidence tree; nothing unreadable can pass."""
 
-    def run_check(self, root: Path, pvt, check, draws=(), out=True):
+    sim = Path(__file__).resolve().parents[1]
+    grid = sim / "rx-diff/corners/20261224-140820-35c1768/ss_-40c_3.60v"
+    centred = sim / "rx-mismatch/corners/20261225-161742-9ef6e94/ss_mm_s1_-40c_3.60v"
+    shipped = sim / "rx-mismatch/corners/20261224-142715-72c51e3/ss_mm_s1_-40c_3.60v"
+
+    def recorded_unit(self, path: Path, *, seed=None, enabled=False, offset_mv=5.0) -> Path:
+        """Pair a synthetic waveform fixture with its generated deck and archive metadata."""
+        saved = unit(path / path.name, offset_mv=offset_mv)
+        tb = load(self.sim / ("rx-diff" if seed is None else "rx-mismatch"))
+        design = dut_path(tb)
+        shutil.copyfile(design, path / design.name)
+        frozen = path / "_batch/frozen"
+        freeze(tb, frozen)
+        point, params = POINT, {}
+        if seed is not None:
+            point = replace(POINT, corner=mismatch_corner(POINT.corner))
+            params = {"mc_seed": seed, "mm_en": int(enabled)}
+        deck = compose_deck(tb, PDK, point, seed=seed, point_params=params).encode()
+        deck_file = path / (saved.name + ".spice")
+        deck_file.write_bytes(deck)
+        record = {
+            "key": {"engine": "ngspice", "engine_version": "47", "deck": deck_file.name,
+                    "deck_sha256": hashlib.sha256(deck).hexdigest(),
+                    "includes": {design.name: hashlib.sha256(design.read_bytes()).hexdigest(),
+                                 tb.netlist.name: tb.netlist_sha256},
+                    "outputs": RX_DIFF_OUTPUTS},
+            "result": {"id": saved.name, "status": "pass"},
+            "output_sha256": {name: hashlib.sha256((saved / name).read_bytes()).hexdigest()
+                              for name in RX_DIFF_OUTPUTS},
+        }
+        (saved / "unit.json").write_text(json.dumps(record))
+        return saved
+
+    def run_check(self, root: Path, pvt, check, draws=(), out=True, options=()):
         target = root / "records" / "check.parameter-check.txt"
-        argv = ["--rx", str(pvt), str(check), "-"]
+        argv = ["--rx", str(pvt), str(check), "-", *options]
         if draws:
             argv += ["--draws", *(str(unit_dir) for unit_dir in draws)]
         if out:
@@ -308,8 +379,9 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_clean_pass_exits_zero_and_writes_the_pass_verdict(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
-            first, second = unit(root / "first"), unit(root / "second", offset_mv=8.0)
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
+            first = self.recorded_unit(root / "first", seed=2, enabled=True)
+            second = self.recorded_unit(root / "second", seed=3, enabled=True, offset_mv=8.0)
             code, report, target = self.run_check(root, pvt, check, (first, second))
             self.assertEqual(code, 0, report)
             self.assertTrue(report.endswith("PARAMETER CHECK: PASS\n"), report)
@@ -329,14 +401,16 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_disagreement_fails_and_keeps_the_table(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            report = self.assert_fails_without_writing(root, unit(root / "pvt"), unit(root / "check", offset_mv=220.0))
+            pvt = self.recorded_unit(root / "pvt")
+            check = self.recorded_unit(root / "check", seed=1, offset_mv=220.0)
+            report = self.assert_fails_without_writing(root, pvt, check)
             self.assertIn("trip_hi_mv_max: PVT 5.5 vs", report)
             self.assertIn("metric", report.splitlines()[0])
 
     def test_missing_or_truncated_unit_fails_with_its_diagnostic(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt = unit(root / "pvt")
+            pvt = self.recorded_unit(root / "pvt")
             for broken in (root / "absent", pvt):
                 with self.subTest(unit=broken.name):
                     if broken == pvt:
@@ -348,7 +422,7 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_unit_without_every_metric_fails(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
             lines = [line for line in (check / "stdout.bin").read_text().splitlines()
                      if not line.startswith("m_i33_act ")]
             (check / "stdout.bin").write_text("\n".join(lines) + "\n")
@@ -358,7 +432,7 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_population_spread_can_show_the_perturbation(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
             spread = root / "population"
             spread.mkdir()
             (spread / "metrics.csv").write_text(
@@ -381,7 +455,7 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_population_across_pvt_points_cannot_show_the_perturbation(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
             mixed = root / "population"
             mixed.mkdir()
             for second, reason in (("ss_s2_125c", "several PVT points"), ("ss_27c", "not a seeded unit")):
@@ -397,25 +471,59 @@ class RxParameterCheckCliTests(unittest.TestCase):
     def test_committed_layout_compares_every_metric(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
             expected = rx_metrics(check)
             for unit_dir in (pvt, check):
-                (unit_dir / "stdout.bin").rename(root / (unit_dir.name + ".log"))
+                (unit_dir / "stdout.bin").rename(unit_dir.parent / (unit_dir.name + ".log"))
             self.assertEqual(sorted(expected), sorted(RX_CHECK_METRICS))
             self.assertEqual(rx_metrics(check), expected)
             code, report, _ = self.run_check(root, pvt, check)
             self.assertEqual(code, 0, report)
-            (root / "check.log").unlink()
+            (check.parent / "check.log").unlink()
             report = self.assert_fails_without_writing(root / "gone", pvt, check)
             self.assertIn("no stdout.bin or check.log", report)
 
     def test_identical_draws_fail_the_perturbation_check(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pvt, check = unit(root / "pvt"), unit(root / "check")
-            same_a, same_b = unit(root / "a"), unit(root / "b")
+            pvt, check = self.recorded_unit(root / "pvt"), self.recorded_unit(root / "check", seed=1)
+            same_a = self.recorded_unit(root / "a", seed=2, enabled=True)
+            same_b = self.recorded_unit(root / "b", seed=3, enabled=True)
             report = self.assert_fails_without_writing(root, pvt, check, (same_a, same_b))
             self.assertIn("FAIL: seed_perturbation", report)
+
+    def test_real_archives_require_matching_roles_and_resistor_setup(self):
+        cases = (
+            (self.centred, (), 0, "re-centred (DR-0006)"),
+            (self.shipped, ("--uncentred",), 0, "as shipped (recorded before DR-0006)"),
+            (self.shipped, (), 1, "expected the 6 re-centring commands"),
+            (self.centred, ("--uncentred",), 1, "expected no re-centring commands"),
+            (self.grid, (), 1, "baseline requires rx-mismatch"),
+        )
+        with TemporaryDirectory() as tmp:
+            for check, options, expected, diagnostic in cases:
+                with self.subTest(check=check, options=options):
+                    code, report, _ = self.run_check(Path(tmp), self.grid, check, out=False, options=options)
+                    self.assertEqual(code, expected, report)
+                    self.assertIn(diagnostic, report)
+
+    def test_rx_checks_the_archived_dut_fixture_sections_seed_and_switch(self):
+        edits = (
+            ('.include "usb2_fs_rx.spice"', '.include "usb2_fs_tx.spice"', "generated deck and frozen inputs"),
+            ('.include "tb_rx_diff.spice"', '.include "other.spice"', "generated deck and frozen inputs"),
+            ("mos_tt_mismatch", "mos_ss_mismatch", "model sections differ"),
+            ("setseed 1", "setseed 2", "invalid seed or mm_en"),
+            ("mm_en=0", "mm_en=1", "invalid seed or mm_en"),
+        )
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pvt = self.recorded_unit(root / "pvt")
+            for index, (old, new, diagnostic) in enumerate(edits):
+                with self.subTest(old=old):
+                    check = self.recorded_unit(root / f"check-{index}", seed=1)
+                    RecordedReplayTests.edit_deck(check, old, new)
+                    report = self.assert_fails_without_writing(root, pvt, check)
+                    self.assertIn(diagnostic, report)
 
 
 if __name__ == "__main__":

@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.corners import PvtPoint, resolve_corners
-from sg13g2 import resistor_probe
+from harness.corners import Corner, PvtPoint, resolve_corners
+from sg13g2 import campaign, resistor_probe
 from sg13g2.corners import mismatch_corner, register_corners
 from sg13g2.deck import (REPO_ROOT, compose_deck, dut_path, load, resistor_centring_lines,
                          resistor_instances, strip_resistor_centring)
-from tests.test_deck import PDK
+from tests.test_deck import PDK, POINT
 
 SIM = Path(__file__).resolve().parents[1]
 
@@ -25,7 +27,7 @@ XR a b 0 rppd w=1u
 + l=2u mm_ok={mm_en}  ; continued card
 XM a b 0 0 sg13_hv_nmos w=1u l=1u
 .ends
-.subckt wrap a b
+.subckt wrap a b unused=1
 Xone a b leaf
 Xtwo a b leaf mm_en=0
 .ends
@@ -50,10 +52,10 @@ class InstanceTests(unittest.TestCase):
         lines = resistor_centring_lines(NETLIST)
         self.assertEqual(len(lines), 9)
         self.assertIn("alter n.xref.nr1 nsmm_l = @n.xref.nr1[nsmm_l] - 1", lines)
-        controls = ["setseed 1", "reset", *lines, "op"]
-        self.assertEqual(strip_resistor_centring(controls, lines), ["setseed 1", "reset", "op"])
+        controls = [".control", "setseed 1", "reset", *lines, "op", ".endc"]
+        self.assertEqual(strip_resistor_centring(controls, lines, 1), [".control", "op", ".endc"])
         with self.assertRaisesRegex(ValueError, "resistor centring"):
-            strip_resistor_centring([*controls, "alter n.xref.nr1 nsmm_l = 0"], lines)
+            strip_resistor_centring([*controls[:-1], "alter n.xref.nr1 nsmm_l = 0", ".endc"], lines, 1)
 
     def test_equivalent_ngspice_spellings_give_the_same_deck(self):
         forms = {
@@ -61,9 +63,13 @@ class InstanceTests(unittest.TestCase):
             "params keyword": NETLIST.replace("rppd w=1u", "rppd params: w=1u"),
             "macro / eom": NETLIST.replace(".subckt", ".macro").replace(".ends", ".eom"),
             "comment inside a continuation": NETLIST.replace("w=1u\n+", "w=1u $ width\n* note\n\n+"),
+            "dollar comment on wrapper": NETLIST.replace("XDUT p n wrap", "XDUT p n wrap $stage\n+ unused=1"),
+            "slash comment on wrapper": NETLIST.replace("XDUT p n wrap", "XDUT p n wrap //stage\n+ unused=1"),
+            "attached slash comment": NETLIST.replace("XDUT p n wrap", "XDUT p n wrap//stage\n+ unused=1"),
         }
         leaf = NETLIST[NETLIST.index(".subckt leaf"):NETLIST.index(".subckt wrap")]
-        forms["nested definition"] = NETLIST.replace(leaf, "").replace(".subckt wrap a b\n", ".subckt wrap a b\n" + leaf)
+        forms["nested definition"] = NETLIST.replace(leaf, "").replace(".subckt wrap a b unused=1\n",
+                                                                      ".subckt wrap a b unused=1\n" + leaf)
         tb = load(SIM / "rx-mismatch")
         register_corners()
         point = PvtPoint(mismatch_corner(resolve_corners(["tt"])[0]), 25.0, 3.3)
@@ -82,12 +88,56 @@ class InstanceTests(unittest.TestCase):
                 self.assertNotEqual(text, NETLIST)
                 self.assertEqual(alters(text), expected)
 
+    def test_conditional_instance_inventory_is_refused(self):
+        text = NETLIST.replace(
+            "XR a b 0 rppd w=1u\n+ l=2u mm_ok={mm_en}  ; continued card",
+            ".if (1)\nXR a b 0 rppd w=1u l=2u\n.else\nXR a b 0 rhigh w=1u l=2u\n.endif",
+        )
+        register_corners()
+        point = PvtPoint(mismatch_corner(resolve_corners(["tt"])[0]), 25.0, 3.3)
+        with TemporaryDirectory() as tmp:
+            design = Path(tmp) / "design.spice"
+            design.write_text(text)
+            with self.assertRaisesRegex(ValueError, "conditional netlist"):
+                compose_deck(load(SIM / "rx-mismatch"), PDK, point, seed=1, design_path=design)
+
 
 class PinTests(unittest.TestCase):
     def test_centring_is_scoped_to_the_pinned_pdk_release(self):
         pin = json.loads((SIM / "toolchain.json").read_text())["pdk_version"]
         self.assertEqual(pin, "0.3.0", "DR-0006 'Retirement': later releases centre the resistor "
                          "draws upstream; remove or re-justify the re-centring with the pin bump")
+
+    def test_resolved_release_is_checked_by_campaign_deck_writer_and_probe(self):
+        register_corners()
+        corner = resolve_corners(["tt"])[0]
+        mismatch = PvtPoint(mismatch_corner(corner), 25.0, 3.3)
+        tb = load(SIM / "rpu-mismatch")
+        for version in ("0.4.0", "unknown"):
+            with self.subTest(version), TemporaryDirectory() as tmp:
+                pdk = replace(PDK, version=version)
+                deck_dir = Path(tmp) / "decks"
+                with self.assertRaisesRegex(ValueError, "DR-0006.*requires.*0.3.0"):
+                    campaign.write_decks(tb, pdk, [mismatch], deck_dir, style="klt")
+                self.assertFalse(list(deck_dir.glob(f"{mismatch.corner_id}.spice")))
+                with self.assertRaisesRegex(ValueError, "DR-0006.*requires.*0.3.0"):
+                    resistor_probe.deck(pdk, [])
+        pdk = replace(PDK, version="0.4.0")
+        mos_only = Corner("mos_mm_only", ("mos_tt_mismatch", "mos_tt_mismatch", "res_typ"))
+        for plain_resistors in (corner, mos_only):
+            deck = compose_deck(tb, pdk, PvtPoint(plain_resistors, 25.0, 3.3))
+            self.assertNotIn("alter n.", deck)
+
+    def test_drift_override_refuses_before_preparing_a_campaign(self):
+        point = replace(POINT, corner=mismatch_corner(POINT.corner))
+        with (
+            patch.object(campaign, "find_sg13g2_pdk", return_value=replace(PDK, version="0.4.0")),
+            patch.object(campaign, "ngspice_version", return_value="ngspice-47"),
+            patch.object(campaign, "reserve_record_id") as reserve,
+        ):
+            with self.assertRaisesRegex(ValueError, "DR-0006.*requires.*0.3.0"):
+                campaign.execute("rpu-mismatch", backend="local", points=[point], allow_toolchain_drift=True)
+            reserve.assert_not_called()
 
 
 class DesignTests(unittest.TestCase):
@@ -122,6 +172,15 @@ class DesignTests(unittest.TestCase):
         self.assertEqual(len(shifts), 6)
         self.assertGreater(shifts[0], lines.index("reset"))
         self.assertNotIn("alter n.", mismatch_decks("rx-mismatch", mismatch=False))
+
+    def test_mismatch_deck_rejects_resets_in_analysis_or_prelude(self):
+        register_corners()
+        point = PvtPoint(mismatch_corner(resolve_corners(["tt"])[0]), 25.0, 3.3)
+        tb = load(SIM / "rx-mismatch")
+        with self.assertRaisesRegex(ValueError, "initial mismatch setup"):
+            compose_deck(replace(tb, analyses=("RESET ; new draw", *tb.analyses)), PDK, point, seed=1)
+        with self.assertRaisesRegex(ValueError, "initial mismatch setup"):
+            compose_deck(tb, PDK, point, seed=1, prelude=("reset",))
 
 
 class ProbeGradeTests(unittest.TestCase):

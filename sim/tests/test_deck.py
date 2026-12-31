@@ -3,6 +3,7 @@ netlist whose subcircuits consume every parameter they declare."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import re
 import shutil
 import subprocess
@@ -20,8 +21,13 @@ from sg13g2 import campaign
 from sg13g2.benches import EXTRACTORS
 from sg13g2.deck import compose_deck, load
 
-PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
-          model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
+@dataclass(frozen=True)
+class FixturePdk(Pdk):
+    version: str = "0.3.0"
+
+
+PDK = FixturePdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
+                 model_lib_rel="libs.tech/ngspice/models/cornerMOSlv.lib")
 POINT = PvtPoint(Corner("tt", ("mos_tt", "mos_tt", "res_typ")), 25.0, 3.3)
 DESIGNS = Path(__file__).resolve().parents[2] / "design"
 

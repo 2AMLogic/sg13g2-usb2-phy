@@ -104,20 +104,20 @@ def unit_setup(unit: Path, role: str, uncentred: bool = False) -> dict:
         raise ValueError(f"{unit}: a mismatch unit has *_mismatch sections, one seed and mc_seed")
     lines = spice_lines(deck)
     controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
-    if seeds:
-        netlists = ((unit.parent / dut_name).read_text(), fixture_bytes.decode())
-        try:
-            controls = strip_resistor_centring(controls, [] if uncentred else resistor_centring_lines(*netlists))
-        except ValueError as exc:
-            raise ValueError(f"{unit}: {exc}") from None
-        controls.remove("reset")
-        controls.remove(f"setseed {seeds[0]}")
+    seed = int(seeds[0]) if seeds else None
+    corrections = []
+    if seed is not None and not uncentred:
+        corrections = resistor_centring_lines((unit.parent / dut_name).read_text(), fixture_bytes.decode())
+    try:
+        controls = strip_resistor_centring(controls, corrections, seed)
+    except ValueError as exc:
+        raise ValueError(f"{unit}: {exc}") from None
     return {
         "experiment": manifest["name"], "unit": unit, "dut": dut_name, "fixture": fixture_name,
         "fixture_lines": spice_lines(fixture_bytes.decode()), "hashes": hashes,
         # mm_en and mc_seed are the intended differences, checked by role.
         "params": {k: v for k, v in params.items() if k not in ("mc_seed", "mm_en")},
-        "seed": int(seeds[0]) if seeds else None, "mm_en": int(mm_en),
+        "seed": seed, "mm_en": int(mm_en),
         "sections": [section.removesuffix("_mismatch") for _, section in _LIB.findall(deck)],
         "limits": list(manifest["checks"]),
         "commands": controls,

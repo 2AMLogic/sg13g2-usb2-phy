@@ -41,15 +41,17 @@ live ones.
 python3 -m sg13g2.parameter_check --rx \
     rx-diff/corners/<grid-record>/<binding-corner-id> \
     rx-mismatch/corners/<check-record>/<mm-disabled-unit> - \
-    --draws rx-mismatch/corners/<population-record>/<seed-a> rx-mismatch/corners/<population-record>/<seed-b> \
     --out rx-mismatch/records/<check-record>.parameter-check.txt
 ```
 
-It compares the graded electrical metrics of the mismatch-disabled unit with
-the PVT unit of the same corner, temperature and rails (0.2 mV on trip
-points, 10 mV-equivalent on fractions, 1 µA on active currents, 1 nA on
-suspend current) and requires the two enabled seeds to produce different
-trip points, which confirms the model perturbs the input devices.
+The check verifies the captured DUT, fixture and model sections against the
+recorded decks. The seeded deck must disable mismatch and apply all six
+resistor count corrections before the first analysis. It then compares the
+graded electrical metrics with the PVT unit of the same corner, temperature
+and rails (0.2 mV on trip points, 10 mV-equivalent on fractions, 1 µA on
+active currents, 1 nA on suspend current). When supplied with `--draws`,
+the two units must match that setup with mismatch enabled and show distinct
+seeds and trip points.
 
 Replay: `python3 -m sg13g2.campaign mismatch rx-mismatch --config
 rx-mismatch/campaign.json --label nominal` (and `--label binding` with
@@ -97,3 +99,12 @@ over 21 mV (rising) and 33 mV (falling), which confirms the model perturbs
 the input devices. `--population` reads that spread from a population's
 `metrics.csv`; `--draws` does the same for two units kept with their
 waveforms (`campaign.draws.json`).
+
+Replay this historical comparison from `sim/` with its as-shipped setup
+explicitly selected.
+
+```sh
+python3 -m sg13g2.parameter_check --rx --uncentred \
+    rx-diff/corners/20261224-140820-35c1768/ss_-40c_3.60v \
+    rx-mismatch/corners/20261224-142715-72c51e3/ss_mm_s1_-40c_3.60v -
+```

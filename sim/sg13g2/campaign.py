@@ -65,7 +65,7 @@ from harness.testbench import LIMIT_KEYS, Testbench, freeze
 from sg13g2 import corners as sg_corners
 from sg13g2.benches import (EXTRACTORS, OUTPUTS, RX_DELAY_METRICS, evaluate, extract_rpu_cal)
 from sg13g2.deck import (LV_RAIL_DEFAULT, LV_RAIL_PARAM, RX_DIFF_DUT, compose_deck, dut_path, load,
-                         resistor_instances, scale_param)
+                         require_resistor_centring_release, resistor_instances, scale_param, uses_resistor_mismatch)
 from sg13g2.pdk import find_sg13g2_pdk
 from sg13g2.rpu import CAL_TEMP_C, CAL_VDD33_V, CODE_MAX
 
@@ -146,7 +146,7 @@ def resistor_model_note(pdk) -> str:
 def resistor_centring_note(points, design: Path, fixture: Path) -> dict[str, str]:
     """A record's statement of its mismatch resistor centring (DR-0006);
     nothing for a run on the plain sections."""
-    if not any(section.endswith("_mismatch") for point in points for section in point.corner.sections):
+    if not any(uses_resistor_mismatch(point) for point in points):
         return {}
     count = len(resistor_instances(design.read_text(), fixture.read_text()))
     return {"Resistor centring": f"local-mismatch counts re-centred (drawn - 1) on {count} "
@@ -514,9 +514,12 @@ def execute(
     pdk = find_sg13g2_pdk()
     ngspice = ngspice_version()
     pins = toolchain_mod.load_pins(SIM_DIR)
-    drifts = toolchain_mod.check(pdk.version, ngspice, sys.version.split()[0], pins)
+    pdk_version = pdk.version
+    drifts = toolchain_mod.check(pdk_version, ngspice, sys.version.split()[0], pins)
     if drifts and not allow_toolchain_drift:
         raise CampaignError("toolchain drift (pass --allow-toolchain-drift to override):\n  " + "\n  ".join(map(str, drifts)))
+    if any(uses_resistor_mismatch(point) for point in points):
+        require_resistor_centring_release(pdk_version)
     matrix = matrix_conformance(tb, points)
     if not no_write and not matrix["full"] and not subset_reason.strip():
         raise CampaignError(
