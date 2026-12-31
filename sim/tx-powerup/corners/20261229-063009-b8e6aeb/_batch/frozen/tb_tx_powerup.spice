@@ -1,0 +1,34 @@
+* tb_tx_powerup.spice -- released state while VDD33 powers up with VDD absent
+*
+* IF section of spec/target-spec.md: the analog macro owns a high-impedance
+* default during power-up. VDD (1.2 V) is held at 0 V, so the data and enable
+* inputs and the level shifters' input inverters are unpowered, and VDD33
+* ramps from 0 to vdd_val in ramp_s seconds. The pads carry the bus loads of
+* an idle line: 15 kOhm to ground and 50 pF each, plus a single 1.5 kOhm pull-up to
+* 3.3 V. Repeat each ramp from its own operating point with that pull-up
+* on the other pad. A released pad follows either load (3.0 V or 0 V).
+.param ramp_s=1u pullup_on_m=0
+
+V33   vdd33 0 DC 0 PWL(0 0 {ramp_s/10} 0 {1.1*ramp_s} {vdd_val})
+VDDLV vdd   0 0
+Vdp   tx_dp 0 0
+Vdm   tx_dm 0 0
+Ven   tx_en 0 0
+XDUT  padp padm tx_dp tx_dm tx_en vdd33 vdd 0 usb2_fs_tx
++ mm_en={mm_en} rser_scale={rser_scale} ramp_scale={ramp_scale}
+Rp    padp 0 15k
+Rm    padm 0 15k
+.if (pullup_on_m)
+Rpu_m padm vpu 1.5k
+.else
+Rpu_p padp vpu 1.5k
+.endif
+Vpu   vpu 0 3.3
+Cp    padp 0 50p
+Cm    padm 0 50p
+
+* Negative control: a low-side driver stuck on once VDD33 crosses 0.85 V.
+.if (stuck_dm_low)
+Sfault padm 0 vdd33 0 stuck_low
+.model stuck_low SW(Ron=33 Roff=1e12 Vt=0.85 Vh=0)
+.endif

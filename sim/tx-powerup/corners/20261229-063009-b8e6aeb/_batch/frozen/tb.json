@@ -1,0 +1,112 @@
+{
+  "name": "tx-powerup",
+  "netlist": "tb_tx_powerup.spice",
+  "description": "Released pad levels with the 1.2 V rail absent. At each of three VDD33 ramp rates the 1.5 kOhm pull-up is fitted first to D+ and then to D-.",
+  "claim": "spec/target-spec.md interface section, high-impedance default during power-up (design/usb2_fs_tx.spice), graded against the TX-DC output levels",
+  "netlist_provenance": "schematic",
+  "corners": [
+    "mos"
+  ],
+  "params": {
+    "stuck_dm_low": 0
+  },
+  "analyses": [
+    "tran 1e-09 2e-06 0 2e-09",
+    "alterparam ramp_s = 0.001",
+    "reset",
+    "tran 1e-06 0.002 0 2e-06",
+    "alterparam ramp_s = 0.1",
+    "reset",
+    "tran 0.0001 0.2 0 0.0002",
+    "alterparam pullup_on_m = 1",
+    "alterparam ramp_s = 1e-6",
+    "reset",
+    "tran 1e-09 2e-06 0 2e-09",
+    "alterparam ramp_s = 0.001",
+    "reset",
+    "tran 1e-06 0.002 0 2e-06",
+    "alterparam ramp_s = 0.1",
+    "reset",
+    "tran 0.0001 0.2 0 0.0002"
+  ],
+  "measure": {
+    "pad_m_max_fast": "vecmax(tran1.v(padm))",
+    "pad_p_min_fast": "vecmin(tran1.v(padp))",
+    "pad_p_max_fast": "vecmax(tran4.v(padp))",
+    "pad_m_min_fast": "vecmin(tran4.v(padm))",
+    "en_h_max_fast": "max(vecmax(tran1.v(xdut.en_h)), vecmax(tran4.v(xdut.en_h)))",
+    "i33_max_fast": "max(vecmax(abs(tran1.i(v33))), vecmax(abs(tran4.i(v33))))",
+    "pad_m_max_mid": "vecmax(tran2.v(padm))",
+    "pad_p_min_mid": "vecmin(tran2.v(padp))",
+    "pad_p_max_mid": "vecmax(tran5.v(padp))",
+    "pad_m_min_mid": "vecmin(tran5.v(padm))",
+    "en_h_max_mid": "max(vecmax(tran2.v(xdut.en_h)), vecmax(tran5.v(xdut.en_h)))",
+    "i33_max_mid": "max(vecmax(abs(tran2.i(v33))), vecmax(abs(tran5.i(v33))))",
+    "pad_m_max_slow": "vecmax(tran3.v(padm))",
+    "pad_p_min_slow": "vecmin(tran3.v(padp))",
+    "pad_p_max_slow": "vecmax(tran6.v(padp))",
+    "pad_m_min_slow": "vecmin(tran6.v(padm))",
+    "en_h_max_slow": "max(vecmax(tran3.v(xdut.en_h)), vecmax(tran6.v(xdut.en_h)))",
+    "i33_max_slow": "max(vecmax(abs(tran3.i(v33))), vecmax(abs(tran6.i(v33))))"
+  },
+  "checks": {
+    "pad_m_max_fast": {
+      "max": 0.3,
+      "description": "released D- stays at or below the 0.3 V low level through a 1 us VDD33 ramp with VDD absent"
+    },
+    "pad_p_min_fast": {
+      "min": 2.8,
+      "description": "released D+ stays at or above the 2.8 V high level through a 1 us VDD33 ramp with VDD absent"
+    },
+    "pad_p_max_fast": {
+      "max": 0.3,
+      "description": "D+ with the pull-up on D- stays at or below 0.3 V through the 1 us ramp"
+    },
+    "pad_m_min_fast": {
+      "min": 2.8,
+      "description": "D- with the pull-up on D- stays at or above 2.8 V through the 1 us ramp"
+    },
+    "pad_m_max_mid": {
+      "max": 0.3,
+      "description": "released D- stays at or below the 0.3 V low level through a 1 ms VDD33 ramp with VDD absent"
+    },
+    "pad_p_min_mid": {
+      "min": 2.8,
+      "description": "released D+ stays at or above the 2.8 V high level through a 1 ms VDD33 ramp with VDD absent"
+    },
+    "pad_p_max_mid": {
+      "max": 0.3,
+      "description": "D+ with the pull-up on D- stays at or below 0.3 V through the 1 ms ramp"
+    },
+    "pad_m_min_mid": {
+      "min": 2.8,
+      "description": "D- with the pull-up on D- stays at or above 2.8 V through the 1 ms ramp"
+    },
+    "pad_m_max_slow": {
+      "max": 0.3,
+      "description": "released D- stays at or below the 0.3 V low level through a 100 ms VDD33 ramp with VDD absent"
+    },
+    "pad_p_min_slow": {
+      "min": 2.8,
+      "description": "released D+ stays at or above the 2.8 V high level through a 100 ms VDD33 ramp with VDD absent"
+    },
+    "pad_p_max_slow": {
+      "max": 0.3,
+      "description": "D+ with the pull-up on D- stays at or below 0.3 V through the 100 ms ramp"
+    },
+    "pad_m_min_slow": {
+      "min": 2.8,
+      "description": "D- with the pull-up on D- stays at or above 2.8 V through the 100 ms ramp"
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Fixture": "VDD held at 0 V, 15 kOhm and 50 pF to ground per pad. Each ramp starts from DC with a 1.5 kOhm pull-up to 3.3 V on D+, then repeats from DC with the pull-up on D-.",
+      "Ramps": "VDD33 from 0 to the grid value in 1 us, 1 ms and 100 ms"
+    },
+    "notes": [
+      "The supply axis of the grid is VDD33. VDD is 0 V on every point, so the mandated rail pairing does not apply."
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -17,7 +18,7 @@ from harness.pdk import Pdk
 from harness.runner import parse_measurements
 from harness.testbench import Testbench, _logical_lines
 from sg13g2 import campaign
-from sg13g2.benches import EXTRACTORS
+from sg13g2.benches import EXTRACTORS, evaluate
 from sg13g2.deck import compose_deck, load
 
 PDK = Pdk(name="sg13g2", path=Path("/nonexistent-pdk"), variant="ihp-sg13g2", source="test",
@@ -93,6 +94,54 @@ class ComposeDeckTests(unittest.TestCase):
                 self.assertEqual(len(definitions), len(set(definitions)))
                 self.assertEqual(len(prints), len(set(prints)))
                 self.assertEqual(set(prints), set(definitions))
+
+    @unittest.skipUnless(shutil.which("ngspice"), "ngspice is unavailable")
+    def test_powerup_loads_accept_released_pads_and_reject_a_stuck_low_dm(self):
+        tb = load(campaign.SIM_DIR / "tx-powerup")
+        speeds = ("fast", "mid", "slow")
+        self.assertGreaterEqual(set(tb.checks), {
+            f"pad_{pad}_{bound}_{speed}"
+            for pad in ("p", "m") for bound in ("min", "max") for speed in speeds
+        })
+        with TemporaryDirectory() as tmp:
+            # Open pads isolate the fixture from any particular transistor model.
+            (Path(tmp) / tb.netlist.name).write_bytes(tb.captured_netlist())
+            driver = Path(tmp) / "usb2_fs_tx.spice"
+            driver.write_text(
+                ".subckt usb2_fs_tx p m dp dm en v33 vdd vss mm_en=1 rser_scale=1 ramp_scale=1\n"
+                "Ven_h en_h vss 0\n"
+                ".ends\n"
+            )
+            for stuck in (0, 1):
+                with self.subTest(stuck_dm_low=stuck):
+                    deck = compose_deck(tb, PDK, POINT, point_params={"stuck_dm_low": stuck})
+                    lines = [line for line in deck.splitlines()
+                             if not line.lstrip().startswith((".lib ", "pre_osdi "))]
+                    lines.insert(lines.index(".endc"), "quit")
+                    run = subprocess.run(["ngspice", "-b"], input="\n".join(lines) + "\n",
+                                         cwd=tmp, capture_output=True, text=True, check=True, timeout=15)
+                    metrics = parse_measurements(run.stdout)
+                    self.assertEqual(set(metrics), set(tb.measure), run.stderr)
+                    failures = evaluate(tb.checks, metrics)
+                    expected = {(f"pad_m_min_{speed}", "min") for speed in speeds} if stuck else set()
+                    self.assertEqual({(f["measurement"], f["kind"]) for f in failures}, expected)
+
+    def test_tx_off_stress_uses_the_same_terminals_in_the_correct_pad_sweeps(self):
+        tb = load(campaign.SIM_DIR / "tx-off")
+        dc = {name: expr for name, expr in tb.measure.items() if name.startswith("st_")}
+        seq = {name.removeprefix("seq_"): expr for name, expr in tb.measure.items()
+               if name.startswith("seq_st_")}
+        self.assertEqual(dc.keys(), seq.keys())
+        for name, expr in dc.items():
+            _, scope, device, _, bound = name.split("_")
+            p_sweep = seq[name].replace("v(", "dc1.v(")
+            m_sweep = seq[name].replace("v(", "dc2.v(")
+            with self.subTest(measure=name):
+                if device in ("dep", "den", "dpd"):
+                    self.assertEqual(scope, "det")
+                    self.assertEqual(expr, f"{bound}({p_sweep}, {m_sweep})")
+                else:
+                    self.assertEqual(expr, {"p": p_sweep, "m": m_sweep}[scope])
 
     def test_tx_off_measures_sequencing_on_the_transient_that_stops_before_recovery(self):
         tb = load(campaign.SIM_DIR / "tx-off")

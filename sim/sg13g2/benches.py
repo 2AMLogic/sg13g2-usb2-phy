@@ -508,11 +508,17 @@ def extract_rx_stress(unit_dir: Path) -> dict[str, float]:
     return out
 
 
+def extract_tx_powerup(unit_dir: Path) -> dict[str, float]:
+    """tx-powerup grades only ngspice measures; there is no waveform to derive."""
+    return {}
+
+
 EXTRACTORS: dict[str, object] = {
     "tx-line-drive": extract_line_drive,
     "tx-mismatch": extract_line_drive,
     "tx-param-check": extract_line_drive,
     "tx-off": extract_tx_off,
+    "tx-powerup": extract_tx_powerup,
     "rx-se": extract_rx_se,
     "rx-se-stress": extract_rx_stress,
     "rx-diff": extract_rx_diff,
@@ -526,6 +532,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "tx-mismatch": LINE_DRIVE_OUTPUTS,
     "tx-param-check": LINE_DRIVE_OUTPUTS,
     "tx-off": TX_OFF_OUTPUTS,
+    "tx-powerup": (),
     "rx-se": RX_SE_OUTPUTS,
     "rx-se-stress": RX_STRESS_OUTPUTS,
     "rx-diff": RX_DIFF_OUTPUTS,

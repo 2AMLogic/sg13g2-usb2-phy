@@ -67,6 +67,7 @@ stress record that says so:
 |---|---|---|
 | `tx-line-drive/` | TX-DC, TX-Z, TX-EDGE, terminal stress in drive | state-dependent DC loads on both pads, isolated source/sink sweeps, differential edges into 50 pF per line |
 | `tx-off/` | TX-OFF, terminal stress in disable and sequencing, recovery after the pad stress | terminations removed, each pad forced 0 to 3.6 V, rails ramped with the pads held at 3.6 V, then each pad ramped back to VDD33 and the released driver watched to 3.0 µs |
+| `tx-powerup/` | "High-impedance default during power-up" (interface section) | VDD held at 0 V, VDD33 ramped in 1 µs, 1 ms and 100 ms with the 1.5 kΩ pull-up on each pad in turn |
 | `tx-mismatch/` | "Mismatch" for the TX-DC / TX-Z / TX-EDGE rows | the `tx-line-drive` stimulus on corner-matched mismatch sections, one deck per seed |
 | `rx-diff/` | RX-DIFF, IF-RX / IF-CTRL (suspend), receiver share of PWR-ACT and PWR-SUSP, terminal stress in receive, disable and sequencing | pads driven as mean common mode ± dv/2, `dv` swept through zero both ways at 1 mV over 0.8–2.5 V; endpoint operating points; suspend operating points; per-device stress sweeps; rail sequencing; propagation delay |
 | `rx-mismatch/` | "Mismatch" for RX-DIFF | the `rx-diff` stimulus on corner-matched mismatch sections, one deck per seed |

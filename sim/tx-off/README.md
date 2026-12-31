@@ -30,7 +30,8 @@ bench can measure recovery.
 | `i33_off_*`, `ivdd_off_*` | rail currents supplied at a 3.6 V pad |
 | `backpower_*_3v6` | net current into the VDD33 source with one pad forced to 3.6 V, including the TX bias load |
 | `st_<pad>_<device>_<term>_min/max` | signed VDS, VGS and VGD extrema in the pad sweep on that line, for the output stack, high side and pad-domain controls |
-| `seq_st_*` | the same extrema on each line over the first 1.0 µs |
+| `st_det_<device>_<term>_min/max` | signed extrema of the shared supply detector, taken over both forced-pad DC sweeps |
+| `seq_st_*` | the same terminal extrema over the first 1.0 µs, including one set per shared detector device |
 | `seq_leak_<pad>_min/max` | signed extrema over the first 1.0 µs, positive into the DUT, negative out of the pad |
 | `seq_backpower_33_min/max` | signed extrema of the net VDD33 source current over the first 1.0 µs, positive into the rail, negative when it supplies the circuit |
 | `seq_backpower_vdd_max` | largest net VDD source current over the first 1.0 µs |
@@ -50,6 +51,49 @@ with `--subset-reason`. The per-device terminal-stress table in
 `design/README.md` is regenerated from the grid logs with
 `python3 -m sg13g2.tx_stress --drive <line-drive bundles> --off <tx-off bundles>`
 from `sim/`. Records: `records/`.
+
+## Grid records with the `XNC` gate buffer and supply detector (`688824b8`)
+
+All three TX-OFF grids ran on the fleet and pass at every point with the
+same fixture as before. Their buffer and detector sequencing measurements
+are valid. In these three records the D− buffer and shared detector DC
+stress expressions read the sequencing transient. The table in
+`design/README.md` marks those five DC entries incomplete pending the
+paired-rail, opposing-rail and resistor-corner reruns.
+
+- [`20261228-205658-d7a5cee`](records/20261228-205658-d7a5cee.md): the
+  45-point grid. Incremental impedance 868 kΩ (FF / 125 °C / 3.6 V) to
+  3.10 MΩ against 300 kΩ; at a powered 3.6 V pad at most 102 nA into the
+  DUT; net VDD33 source current −151 to −230 µA (`XDEP` adds up to 5 µA).
+  Supersedes `20261228-160955-081697c`.
+- [`20261228-210329-d7a5cee`](records/20261228-210329-d7a5cee.md): opposing
+  rail pairs, 45 points; least impedance 868 kΩ. Supersedes
+  `20261228-161423-081697c`.
+- [`20261228-211156-d7a5cee`](records/20261228-211156-d7a5cee.md): resistor
+  corners, 90 points; least impedance 745 kΩ, sequencing pad current
+  −1.272 µA to +113 nA. Supersedes `20261228-161817-081697c`.
+
+The [corrected single-point replay](records/20261229-024607-50c7823.md)
+at SS / −40 °C / (3.0, 1.08) V passes TX-OFF. On this host the old and
+corrected decks produced byte-identical D+ and D− sweep, sequencing and
+recovery waveforms. With the corrected probes the D− `XCBP` signed VDS
+maximum is −3.000 V in the DC sweep and approximately 0 V during sequencing.
+The shared `XDPD` VGS maximum is 3.421 mV over the two DC sweeps and
+1.635 V during sequencing.
+
+Sequencing differs from `86a9716a` at SS / −40 °C on the paired and
+opposing grids, and these figures are not graded:
+
+- The transient's initial operating point (rails at 0 V, pads forced to
+  3.6 V) reports 12.4 µA into each pad and 28.8 µA into VDD33. It is gone
+  1.3 ns later with no source having moved, and a 100 ms unpowered replay
+  settles at the previous netlist's values. See "Initial-point excursion"
+  in `design/README.md`.
+- The largest current out of a pad during the ramp is 2.44 µA (1.32 µA
+  before), a 4 ns pulse near VDD = 0.46 V.
+
+The recovery readings are unchanged: `mx` and `enp` are 0.098–0.432 V above
+VDD33 at 1.06 µs and 0.027–0.286 V above it at 2.99 µs.
 
 ## Grid records on the released midpoint pull-down (`86a9716a`)
 

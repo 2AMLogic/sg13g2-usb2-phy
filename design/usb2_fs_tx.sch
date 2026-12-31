@@ -90,3 +90,18 @@ C {lab_pin.sym} 620 1150 0 0 {name=l48 lab=dp}
 C {sg13g2_pr/rppd.sym} 0 1400 0 0 {name=RS_M model=rppd w=10.0u l=\{0.77u*rser_scale\} m=1 spiceprefix=X body=vss mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @body @model w=@w l=@l m=@m mm_ok=@mm_ok"}
 C {lab_pin.sym} 0 1370 0 0 {name=l49 lab=pad_m}
 C {lab_pin.sym} 0 1430 0 0 {name=l50 lab=dm}
+C {sg13g2_pr/sg13_hv_pmos.sym} 0 1680 0 0 {name=DEP model=sg13_hv_pmos w=0.3u l=10u ng=1 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 20 1650 0 0 {name=l60 lab=vdd33}
+C {lab_pin.sym} -20 1680 0 0 {name=l61 lab=vss}
+C {lab_pin.sym} 20 1710 0 0 {name=l62 lab=voff}
+C {lab_pin.sym} 20 1680 0 0 {name=l63 lab=vdd33}
+C {sg13g2_pr/sg13_hv_nmos.sym} 310 1680 0 0 {name=DEN model=sg13_hv_nmos w=4u l=0.45u ng=2 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 330 1650 0 0 {name=l64 lab=voff}
+C {lab_pin.sym} 290 1680 0 0 {name=l65 lab=vdd}
+C {lab_pin.sym} 330 1710 0 0 {name=l66 lab=vss}
+C {lab_pin.sym} 330 1680 0 0 {name=l67 lab=vss}
+C {sg13g2_pr/sg13_hv_nmos.sym} 620 1680 0 0 {name=DPD model=sg13_hv_nmos w=4u l=0.45u ng=2 m=1 spiceprefix=X mm_ok=\{mm_en\} format="@spiceprefix@name @pinlist @model w=@w l=@l ng=@ng m=@m mm_ok=@mm_ok"}
+C {lab_pin.sym} 640 1650 0 0 {name=l68 lab=en_h}
+C {lab_pin.sym} 600 1680 0 0 {name=l69 lab=voff}
+C {lab_pin.sym} 640 1710 0 0 {name=l70 lab=vss}
+C {lab_pin.sym} 640 1680 0 0 {name=l71 lab=vss}

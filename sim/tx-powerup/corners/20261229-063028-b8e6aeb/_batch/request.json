@@ -1,0 +1,21 @@
+{
+  "backend": "local",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "decks": [
+    {
+      "id": "tt_25c_3.30v",
+      "deck": "decks/tt_25c_3.30v.spice",
+      "outputs": [],
+      "timeout_s": 900
+    }
+  ],
+  "options": {
+    "max_workers": 8,
+    "timeout_s": 900
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

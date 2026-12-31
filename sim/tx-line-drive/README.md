@@ -66,6 +66,44 @@ SS / −40 °C / (3.0, 1.32) V J→K crossover is 1.375 V.
 [opposing-rail crossover](records/20261228-093701-21851b1.md).
 The grids below supersede these single-deck replays.
 
+## Grid records with the `XNC` gate buffer and supply detector (`688824b8`)
+
+`XNC`'s gate is now driven by its own inverter from `nen`, `XNB5` went from
+1.02 to 0.98 µm, and a supply detector holds the enable off while VDD is
+absent (`design/README.md`). The paired, opposing-rail and resistor-corner
+grids ran on the fleet and pass at every point. The manifest also records the new devices' terminals and the
+`en_h` and `voff` node extrema.
+
+- [`20261228-205654-d7a5cee`](records/20261228-205654-d7a5cee.md): the
+  45-point grid. V_OH 2.992–3.592 V, V_OL 0.077–0.091 V (0.095 V under the
+  table-note loads), 32.8–40.6 Ω, every normalized I–V trace inside the
+  Fig. 7-4 envelope (worst excess −0.066), edges 5.494–7.652 ns, rise/fall
+  0.941–1.085 on D+ and 0.954–1.084 on D−, crossovers 1.397–1.896 V, zero
+  reversal. Supersedes `20261228-160649-081697c` and is the binding grid for
+  the mismatch populations (`sim/tx-mismatch/README.md`).
+- [`20261229-005243-8cd427a`](records/20261229-005243-8cd427a.md): opposing
+  rail extremes (3.0, 1.32) and (3.6, 1.08) V, 45 points. V_OH 2.992–3.592 V,
+  V_OL 0.077–0.091 V (0.095 V under the table-note loads), 32.8–40.6 Ω, worst
+  I–V excess −0.066, edges 5.489–7.655 ns, rise/fall 0.941–1.087 on D+ and
+  0.955–1.090 on D−, crossovers 1.345–1.957 V (43 mV under the 2.0 V bound at
+  SF / 125 °C / (3.6, 1.08) V), zero reversal. Supersedes
+  `20261228-161423-081697c`.
+- [`20261228-211510-d7a5cee`](records/20261228-211510-d7a5cee.md): PDK
+  resistor corners `res_bcs` / `res_wcs`, 90 points; 30.9–42.6 Ω, V_OL at
+  most 0.1003 V under the note loads, edges 5.205–7.962 ns, rise/fall
+  0.919–1.105, crossovers 1.392–1.908 V. Supersedes
+  `20261228-161817-081697c`.
+
+Two earlier candidates of this change have records and are not the current
+design:
+
+- `c08c994` (`XNB5` at 1.02 µm): the paired and resistor grids pass; the
+  opposing rails **fail** at SF / 125 °C / (3.6, 1.08) V, K→J crossover
+  2.007 V against 2.0 V ([record](records/20261228-195937-c08c994.md)).
+- `b985553` (buffer without the supply detector): all three grids pass, but
+  that netlist powers up enabled with VDD absent
+  ([`tx-powerup`](../tx-powerup/README.md)).
+
 ## Grid records on the released midpoint pull-down (`86a9716a`)
 
 The DUT gained `XNPD`, which holds the low-side stack midpoint at `vss`
