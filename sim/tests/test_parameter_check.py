@@ -72,7 +72,7 @@ class RecordedReplayTests(unittest.TestCase):
 
     def argv(self, pvt, second, *options):
         return [str(pvt), str(self.baseline), str(self.baseline) + ".log", "--temp-c", "125",
-                "--draws", str(self.first), str(second), *options]
+                "--draws", str(self.first), str(second), "--uncentred", *options]
 
     def replay(self, pvt, second, *options):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
@@ -109,7 +109,7 @@ class RecordedReplayTests(unittest.TestCase):
         disabled = self.param / "20261228-093433-21851b1/ss_mm_s1_125c_3.00v"
         with redirect_stdout(StringIO()):
             self.assertEqual(main([str(pvt), str(disabled), str(disabled) + ".log",
-                                   "--temp-c", "125"]), 0)
+                                   "--temp-c", "125", "--uncentred"]), 0)
 
     def test_grounded_reference_and_current_outputs_pass(self):
         pvt = self.sim / "tx-line-drive/corners/20261220-055100-d56fd7d/ss_125c_3.00v"
@@ -119,7 +119,7 @@ class RecordedReplayTests(unittest.TestCase):
 
         def check(unit):
             args = [str(pvt), str(unit), str(unit) + ".log", "--temp-c", "125",
-                    "--draws", str(first), str(second)]
+                    "--draws", str(first), str(second), "--uncentred"]
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                 return main(args)
 
@@ -217,6 +217,51 @@ class RecordedReplayTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     self.replay(pvt, second, *opts)
                 self.assertEqual(error.exception.code, 2)
+
+
+class CentredReplayTests(unittest.TestCase):
+    """The re-centring block of a DR-0006 record is checked, not just removed."""
+
+    sim = Path(__file__).resolve().parents[1]
+    pvt = sim / "tx-line-drive/corners/20261225-142753-1ec245c/ss_125c_3.00v"
+    disabled = sim / "tx-param-check/corners/20261225-142722-1ec245c/ss_mm_s1_125c_3.00v"
+
+    def replay(self, unit, *options):
+        stderr = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(stderr):
+            try:
+                code = main([str(self.pvt), str(unit), str(unit) + ".log", "--temp-c", "125", *options])
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, stderr.getvalue()
+
+    def test_recorded_block_passes_and_is_not_an_as_shipped_record(self):
+        self.assertEqual(self.replay(self.disabled)[0], 0)
+        code, message = self.replay(self.disabled, "--uncentred")
+        self.assertEqual(code, 2)
+        self.assertIn("expected no re-centring commands", message)
+
+    def test_altered_blocks_are_refused(self):
+        deck = (self.disabled.parent / (self.disabled.name + ".spice")).read_text()
+        block = [line for line in deck.splitlines(keepends=True) if line.startswith("alter n.")]
+        whole = "".join(block)
+        self.assertEqual(len(block), 15)
+        edits = {
+            "one removed": (whole, "".join(block[1:])),
+            "all removed": (whole, ""),
+            "one duplicated": (whole, block[0] + whole),
+            "repeated later": (".endc", block[0] + ".endc"),
+            "ahead of reset": ("reset\n" + whole, whole + "reset\n"),
+            "reset again": (whole, whole + "reset\n"),
+        }
+        for name, (old, new) in edits.items():
+            with self.subTest(name), TemporaryDirectory() as tmp:
+                root = Path(tmp) / "disabled"
+                shutil.copytree(self.disabled.parent, root)
+                unit = root / self.disabled.name
+                self.assertIn(old, deck)
+                RecordedReplayTests.edit_deck(unit, old, new)
+                self.assertEqual(self.replay(unit)[0], 2)
 
 
 class PerturbationTests(unittest.TestCase):

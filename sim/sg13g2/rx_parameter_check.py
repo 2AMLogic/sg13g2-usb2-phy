@@ -28,8 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import EXTRACTORS, OUTPUTS
-from sg13g2.deck import strip_resistor_centring
-from sg13g2.parameter_check import perturbation, recorded_deck, spice_lines, verify_outputs
+from sg13g2.deck import resistor_centring_lines, strip_resistor_centring
+from sg13g2.parameter_check import CENTRING_NOTE, perturbation, recorded_deck, spice_lines, verify_outputs
 
 #: Largest difference accepted between the PVT unit and the mismatch-disabled
 #: unit: trip voltages and hysteresis in volts, output levels as a fraction
@@ -65,7 +65,7 @@ def compare(pvt: dict, check: dict, names) -> list[tuple[str, float, float, floa
     return rows
 
 
-def unit_setup(unit: Path, role: str) -> dict:
+def unit_setup(unit: Path, role: str, uncentred: bool = False) -> dict:
     """Read one unit's recorded deck and verify it against its own metadata.
 
     ``role`` is ``pvt`` (the plain corner sections, mismatch enabled, no
@@ -105,9 +105,13 @@ def unit_setup(unit: Path, role: str) -> dict:
     lines = spice_lines(deck)
     controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
     if seeds:
-        i = controls.index(f"setseed {seeds[0]}")
-        if controls[i + 1:i + 2] != ["reset"]:
-            raise ValueError(f"{unit}: missing reset after setseed")
+        netlists = ((unit.parent / dut_name).read_text(), fixture_bytes.decode())
+        try:
+            controls = strip_resistor_centring(controls, [] if uncentred else resistor_centring_lines(*netlists))
+        except ValueError as exc:
+            raise ValueError(f"{unit}: {exc}") from None
+        controls.remove("reset")
+        controls.remove(f"setseed {seeds[0]}")
     return {
         "experiment": manifest["name"], "unit": unit, "dut": dut_name, "fixture": fixture_name,
         "fixture_lines": spice_lines(fixture_bytes.decode()), "hashes": hashes,
@@ -116,19 +120,19 @@ def unit_setup(unit: Path, role: str) -> dict:
         "seed": int(seeds[0]) if seeds else None, "mm_en": int(mm_en),
         "sections": [section.removesuffix("_mismatch") for _, section in _LIB.findall(deck)],
         "limits": list(manifest["checks"]),
-        "commands": [line for line in controls if not line.startswith(("setseed ", "reset"))],
+        "commands": controls,
     }
 
 
-def validate_inputs(pvt: Path, check: Path) -> tuple[dict, dict, dict]:
-    reference, disabled = unit_setup(pvt, "pvt"), unit_setup(check, "check")
+def validate_inputs(pvt: Path, check: Path, uncentred: bool = False) -> tuple[dict, dict, dict]:
+    reference, disabled = unit_setup(pvt, "pvt"), unit_setup(check, "check", uncentred)
     if disabled["mm_en"] != 0:
         raise ValueError(f"{check}: the parameter check needs the mismatch-disabled unit (mm_en = 0)")
     shared = ("experiment", "dut", "fixture", "fixture_lines", "hashes", "params", "sections", "limits")
     differences = [name for name in shared if disabled[name] != reference[name]]
     if differences:
         raise ValueError(f"{check}: {', '.join(differences)} differ from the PVT unit")
-    if strip_resistor_centring(disabled["commands"]) != reference["commands"]:
+    if disabled["commands"] != reference["commands"]:
         raise ValueError(f"{check}: analysis commands differ from the PVT unit")
     return reference, disabled, EXTRACTORS[reference["experiment"]]
 
@@ -148,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("LOW", "HIGH"),
                         help="enabled seed units whose transfer curves must differ (see extremes())")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
+    parser.add_argument("--uncentred", action="store_true",
+                        help="the mismatch units predate DR-0006 and keep the PDK's shipped resistor "
+                             "offsets (their decks must carry no re-centring)")
     args = parser.parse_args(argv)
     report: list[str] = []
 
@@ -156,12 +163,12 @@ def main(argv: list[str] | None = None) -> int:
         report.append(text)
 
     try:
-        reference, disabled, extractor = validate_inputs(args.pvt_unit, args.check_unit)
-        draws = [unit_setup(unit, "check") for unit in args.draws] if args.draws else []
+        reference, disabled, extractor = validate_inputs(args.pvt_unit, args.check_unit, args.uncentred)
+        draws = [unit_setup(unit, "check", args.uncentred) for unit in args.draws] if args.draws else []
         for draw in draws:
             if draw["mm_en"] != 1 or draw["unit"] == args.check_unit:
                 raise ValueError(f"{draw['unit']}: a draw needs an enabled seed distinct from the disabled unit")
-            differences = [name for name in ("experiment", "dut", "fixture", "fixture_lines", "hashes", "params", "sections", "limits")
+            differences = [name for name in ("experiment", "dut", "fixture", "fixture_lines", "hashes", "params", "sections", "limits", "commands")
                            if draw[name] != reference[name]]
             if differences:
                 raise ValueError(f"{draw['unit']}: {', '.join(differences)} differ from the PVT unit")
@@ -169,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("the two enabled draws must differ in seed")
     except (OSError, EOFError, KeyError, ValueError) as exc:
         parser.error(str(exc))
+    if args.uncentred:
+        say(CENTRING_NOTE[True])
     names = reference["limits"]
     pvt, check = extractor(args.pvt_unit), extractor(args.check_unit)
     disagreements = compare(pvt, check, names)

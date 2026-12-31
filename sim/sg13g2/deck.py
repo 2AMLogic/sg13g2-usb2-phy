@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.corners import PvtPoint
@@ -30,6 +31,7 @@ from harness.pdk import Pdk
 from harness.runner import absolute_path
 from harness.testbench import (
     Testbench,
+    directive_kind,
     _reserved_param_message,
     load as _load,
     reserved_param_collisions,
@@ -133,44 +135,66 @@ def dut_params(tb: Testbench) -> dict[str, str | float]:
 #: IHP resistor subcircuits whose ``*_mismatch`` form draws its deviation
 #: counts around 1 (DR-0006); each holds one r3_cmc device, ``nr1``.
 RESISTOR_SUBCKTS: tuple[str, ...] = ("rsil", "rhigh", "rppd")
-#: One re-centring control line, as :func:`resistor_centring_lines` writes it.
-_CENTRING_LINE = re.compile(r"alter (n\.\S+) (nsmm_(?:rsh|w|l)) = @\1\[\2\] - 1")
+#: Any control line that rewrites a mismatch count.
+_COUNT_ALTER = re.compile(r"alter\b.*\bnsmm_", re.IGNORECASE)
+
+
+@dataclass
+class _Scope:
+    """One subcircuit body: its X cards and the definitions nested in it."""
+
+    cards: list[str] = field(default_factory=list)
+    subckts: dict[str, "_Scope"] = field(default_factory=dict)
+
+
+def _cards(text: str) -> list[str]:
+    """Logical cards with comments removed, continuations joined and the
+    optional spellings of an instance's parameters (``w = 1u``, ``params:``)
+    reduced to ``w=1u``."""
+    cards: list[str] = []
+    for raw in text.splitlines():
+        line = re.split(r";|(?:^|\s)(?:\$|//)(?:\s|$)", raw.strip())[0].strip()
+        if line.startswith("+") and cards:
+            cards[-1] += " " + line[1:].strip()
+        elif line and not line.startswith("*"):
+            cards.append(line)
+    return [re.sub(r"\s*=\s*", "=", re.sub(r"(?i)(?<!\S)params:", " ", card)).strip() for card in cards]
 
 
 def resistor_instances(*netlists: str) -> list[tuple[str, str]]:
     """``(ngspice device, instance card)`` of every PDK resistor the netlists
-    instantiate, through any depth of their own subcircuits."""
-    subckts: dict[str, list[str]] = {}
-    top: list[str] = []
-    for text in netlists:
-        cards: list[str] = []
-        for raw in text.splitlines():
-            line = re.split(r";|\s\$\s", raw.strip())[0].strip()
-            if line.startswith("+") and cards:
-                cards[-1] += " " + line[1:].strip()
-            elif line and not line.startswith("*"):
-                cards.append(line)
-        scope = top
-        for card in cards:
-            head = card.split()[0].lower()
-            if head == ".subckt":
-                scope = subckts.setdefault(card.split()[1].lower(), [])
-            elif head == ".ends":
-                scope = top
-            elif head.startswith("x"):
-                scope.append(card)
+    instantiate, through any depth of their own subcircuits.
 
-    def walk(cards: list[str], prefix: str) -> Iterator[tuple[str, str]]:
-        for card in cards:
+    Directives are read as ngspice reads them (:func:`directive_kind`), so
+    ``.macro`` / ``.eom`` delimit a subcircuit too, and a definition nested in
+    another is visible only inside it.
+    """
+    top = _Scope()
+    for text in netlists:
+        stack = [top]
+        for card in _cards(text):
+            tokens = card.split()
+            kind = directive_kind(tokens[0])
+            if kind == ".subckt":
+                stack.append(stack[-1].subckts.setdefault(tokens[1].lower(), _Scope()))
+            elif kind == ".ends":
+                if len(stack) > 1:
+                    stack.pop()
+            elif tokens[0][0].lower() == "x":
+                stack[-1].cards.append(card)
+
+    def walk(scope: _Scope, visible: dict[str, _Scope], prefix: str) -> Iterator[tuple[str, str]]:
+        visible = {**visible, **scope.subckts}
+        for card in scope.cards:
             tokens = card.split()
             end = next((i for i, token in enumerate(tokens) if "=" in token), len(tokens))
             name, cell = tokens[0].lower(), tokens[end - 1].lower()
             if cell in RESISTOR_SUBCKTS:
                 yield f"n.{prefix}{name}.nr1", card
-            elif cell in subckts:
-                yield from walk(subckts[cell], f"{prefix}{name}.")
+            elif cell in visible:
+                yield from walk(visible[cell], visible, f"{prefix}{name}.")
 
-    return list(walk(top, ""))
+    return list(walk(top, {}, ""))
 
 
 def resistor_centring_lines(*netlists: str) -> list[str]:
@@ -186,10 +210,27 @@ def resistor_centring_lines(*netlists: str) -> list[str]:
             for device, _ in resistor_instances(*netlists) for what in ("rsh", "w", "l")]
 
 
-def strip_resistor_centring(lines: list[str]) -> list[str]:
-    """``lines`` without the re-centring commands, for the parameter checks
-    that compare a mismatch deck with a plain one."""
-    return [line for line in lines if not _CENTRING_LINE.fullmatch(line.strip())]
+def strip_resistor_centring(controls: list[str], expected: list[str]) -> list[str]:
+    """``controls`` of a seeded mismatch deck without its re-centring block,
+    for the parameter checks that compare it with a plain deck.
+
+    ``expected`` is :func:`resistor_centring_lines` of the deck's own
+    netlists, or empty for a deck recorded before DR-0006 (resistors as the
+    PDK ships them). The block must be exactly those lines, directly after
+    the ``setseed`` / ``reset`` pair and so ahead of every analysis (a
+    ``reset`` discards them), with no other command rewriting a count.
+    """
+    seeds = [i for i, line in enumerate(controls) if line.startswith("setseed ")]
+    if len(seeds) != 1 or controls[seeds[0] + 1:seeds[0] + 2] != ["reset"]:
+        raise ValueError("expected one setseed followed by reset")
+    start = seeds[0] + 2
+    end = start + len(expected)
+    rest = controls[:start] + controls[end:]
+    if controls[start:end] != expected or any(_COUNT_ALTER.match(line) for line in rest):
+        want = (f"the {len(expected)} re-centring commands of its netlists directly after reset"
+                if expected else "no re-centring commands")
+        raise ValueError(f"resistor centring: expected {want}")
+    return rest
 
 
 #: Prefix of a ``measure`` expression that ngspice does not evaluate: the

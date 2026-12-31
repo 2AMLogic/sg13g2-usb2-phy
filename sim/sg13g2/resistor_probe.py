@@ -24,6 +24,7 @@ import argparse
 import csv
 import datetime as _dt
 import json
+import math
 import shutil
 import re
 import statistics
@@ -95,7 +96,7 @@ def drawn_seeds() -> tuple[int, ...]:
 
 def parse(stdout: str, n: int) -> tuple[dict, dict]:
     """``(ohms, counts)`` keyed by the unit ids :func:`grade` reads; a missing
-    seed or print is an error."""
+    seed or print, or a reading that is not finite, is an error."""
     parts = re.split(r"^seed (\d+)\s*$", stdout, flags=re.M)
     if tuple(map(int, parts[1::2])) != drawn_seeds():
         raise ValueError("the deck did not run every seed")
@@ -103,6 +104,9 @@ def parse(stdout: str, n: int) -> tuple[dict, dict]:
     for index, block in enumerate(parts[2::2]):
         values = {name.lower(): float(value) for name, value in
                   re.findall(r"^(i\(v\w+\)|@n\.x\w+\.nr1\[nsmm_\w+\])\s*=\s*(\S+)", block, re.M)}
+        invalid = sorted(name for name, value in values.items() if not math.isfinite(value))
+        if invalid:
+            raise ValueError(f"non-finite reading in seed block {index + 1}: {', '.join(invalid)}")
         key = "repeat1" if index == SEEDS else f"seed{index + 1}"
         ohms[key] = [-BIAS_V / values[f"i(vdraws{i})"] for i in range(n)]
         counts[key] = [tuple(values[f"@n.xdraws{i}.nr1[nsmm_{what}]"] for what in COUNTS) for i in range(n)]

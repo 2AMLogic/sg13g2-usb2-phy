@@ -6,6 +6,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -49,8 +50,37 @@ class InstanceTests(unittest.TestCase):
         lines = resistor_centring_lines(NETLIST)
         self.assertEqual(len(lines), 9)
         self.assertIn("alter n.xref.nr1 nsmm_l = @n.xref.nr1[nsmm_l] - 1", lines)
-        self.assertEqual(strip_resistor_centring(["op", *lines, "alter n.xref.nr1 nsmm_l = 0"]),
-                         ["op", "alter n.xref.nr1 nsmm_l = 0"])
+        controls = ["setseed 1", "reset", *lines, "op"]
+        self.assertEqual(strip_resistor_centring(controls, lines), ["setseed 1", "reset", "op"])
+        with self.assertRaisesRegex(ValueError, "resistor centring"):
+            strip_resistor_centring([*controls, "alter n.xref.nr1 nsmm_l = 0"], lines)
+
+    def test_equivalent_ngspice_spellings_give_the_same_deck(self):
+        forms = {
+            "spaced assignment": NETLIST.replace("w=1u\n+ l=2u", "w = 1u\n+ l =2u"),
+            "params keyword": NETLIST.replace("rppd w=1u", "rppd params: w=1u"),
+            "macro / eom": NETLIST.replace(".subckt", ".macro").replace(".ends", ".eom"),
+            "comment inside a continuation": NETLIST.replace("w=1u\n+", "w=1u $ width\n* note\n\n+"),
+        }
+        leaf = NETLIST[NETLIST.index(".subckt leaf"):NETLIST.index(".subckt wrap")]
+        forms["nested definition"] = NETLIST.replace(leaf, "").replace(".subckt wrap a b\n", ".subckt wrap a b\n" + leaf)
+        tb = load(SIM / "rx-mismatch")
+        register_corners()
+        point = PvtPoint(mismatch_corner(resolve_corners(["tt"])[0]), 25.0, 3.3)
+
+        def alters(text: str) -> list[str]:
+            with TemporaryDirectory() as tmp:
+                design = Path(tmp) / "design.spice"
+                design.write_text(text)
+                deck = compose_deck(tb, PDK, point, seed=1, design_path=design)
+            return [line for line in deck.splitlines() if line.startswith("alter n.")]
+
+        expected = alters(NETLIST)
+        self.assertEqual(len(expected), 9)
+        for name, text in forms.items():
+            with self.subTest(name):
+                self.assertNotEqual(text, NETLIST)
+                self.assertEqual(alters(text), expected)
 
 
 class PinTests(unittest.TestCase):
@@ -110,6 +140,22 @@ class ProbeGradeTests(unittest.TestCase):
         self.assertEqual(resistor_probe.grade(ohms, counts)[0], [])
         shifted = {name: [tuple(v + 1 for v in device) for device in value] for name, value in counts.items()}
         self.assertTrue(resistor_probe.grade(ohms, shifted)[0])
+
+    def test_a_non_finite_reading_fails_every_arm(self):
+        def stdout(bad: str) -> str:
+            blocks = []
+            for seed in resistor_probe.drawn_seeds():
+                blocks.append(f"seed {seed}")
+                for arm in resistor_probe.ARMS:
+                    value = "nan" if arm == bad else "-1e-3"
+                    blocks.append(f"i(v{arm}0) = {value}")
+                    blocks += [f"@n.x{arm}0.nr1[nsmm_{what}] = 0" for what in resistor_probe.COUNTS]
+            return "\n".join(blocks) + "\n"
+
+        resistor_probe.parse(stdout(""), 1)
+        for arm in resistor_probe.ARMS:
+            with self.subTest(arm), self.assertRaisesRegex(ValueError, "non-finite"):
+                resistor_probe.parse(stdout(arm), 1)
 
     def test_a_disabled_offset_fails(self):
         self.assertTrue(resistor_probe.grade(*self.units(0.15))[0])

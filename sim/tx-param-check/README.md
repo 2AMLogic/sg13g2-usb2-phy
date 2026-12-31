@@ -25,6 +25,13 @@ decompression when applicable). With `--draws`,
 the two enabled units must differ only in seed and produce different
 waveforms.
 
+A mismatch unit's deck must carry exactly the re-centring commands of its
+own DUT and fixture
+([DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)),
+directly after `reset`. To replay a comparison recorded before the
+re-centring, add `--uncentred`; those decks must carry none, and the report
+says the resistors were as shipped.
+
 ```sh
 python3 -m sg13g2.parameter_check \
     tx-line-drive/corners/20261225-142753-1ec245c/ss_125c_3.00v \

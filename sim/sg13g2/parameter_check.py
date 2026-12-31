@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sg13g2.benches import LINE_DRIVE_OUTPUTS, edge_metrics, extract_line_drive
 from sg13g2.corners import FAMILY_LIBS
-from sg13g2.deck import DUT_NETLIST, strip_resistor_centring
+from sg13g2.deck import DUT_NETLIST, resistor_centring_lines, strip_resistor_centring
 from sg13g2.extract import level, read_wrdata, slope_ohms
 from harness.runner import parse_measurements
 
@@ -134,7 +134,7 @@ def recorded_circuit(unit: Path, frozen: Path, fixture_name: str, outputs):
     return deck, spice_lines(fixture_bytes.decode()), hashes, (record["key"]["engine"], record["key"]["engine_version"])
 
 
-def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
+def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str, uncentred: bool = False):
     """Compare generated campaign decks, including their frozen DUT and stimulus."""
     frozen = unit.parent / "_batch/frozen"
     manifest = json.loads((frozen / "tb.json").read_text())
@@ -180,13 +180,14 @@ def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
     tx_fixture = [line for line in fixture if bench != "tx-param-check"
                   or line.split()[0].upper() not in ("XREF", "RREF")]
     controls = [line for line in lines if not line.startswith((".lib ", ".param ", ".include "))]
-    if role != "PVT":
-        controls = strip_resistor_centring(controls)
     if seed is not None:
-        i = controls.index(f"setseed {seed}")
-        if controls[i + 1:i + 2] != ["reset"]:
-            raise ValueError(f"{unit}: missing reset after setseed")
-        del controls[i:i + 2]
+        netlists = ((unit.parent / DUT_NETLIST).read_text(), (frozen / manifest["netlist"]).read_text())
+        try:
+            controls = strip_resistor_centring(controls, [] if uncentred else resistor_centring_lines(*netlists))
+        except ValueError as exc:
+            raise ValueError(f"{unit}: {exc}") from None
+        controls.remove("reset")
+        controls.remove(f"setseed {seed}")
     tx_controls = [line for line in controls if bench != "tx-param-check"
                    or not line.startswith(("let m_ref_rppd_ohm =", "print m_ref_rppd_ohm"))]
     # SPICE accepts 1 and 1.0 for the same parameter.
@@ -214,13 +215,19 @@ def recorded_setup(unit: Path, role: str, temp_c: float, resistor: str):
     return common, (draw_deck, hashes), seed
 
 
-def validate_inputs(pvt: Path, baseline: Path, log: Path, draws, temp_c: float, resistor: str):
+#: Which resistor setup a replayed comparison was made on.
+CENTRING_NOTE = {False: "resistor centring: re-centred (DR-0006)",
+                 True: "resistor centring: as shipped (recorded before DR-0006)"}
+
+
+def validate_inputs(pvt: Path, baseline: Path, log: Path, draws, temp_c: float, resistor: str,
+                    uncentred: bool = False):
     if not filecmp.cmp(log, baseline.parent / (baseline.name + ".log"), shallow=False):
         raise ValueError("supply the stdout log from the mismatch-disabled baseline")
     reference, _, _ = recorded_setup(pvt, "PVT", temp_c, resistor)
 
     def match_pvt(unit, role):
-        settings, draw_setup, seed = recorded_setup(unit, role, temp_c, resistor)
+        settings, draw_setup, seed = recorded_setup(unit, role, temp_c, resistor, uncentred)
         differences = [name for name in reference if settings[name] != reference[name]]
         if differences:
             raise ValueError(f"{unit}: {', '.join(differences)} differ from the PVT unit")
@@ -396,6 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--draws", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
                         help="unit directories of two enabled mismatch seeds")
     parser.add_argument("--out", type=Path, help="also append this report to a file")
+    parser.add_argument("--uncentred", action="store_true",
+                        help="TX form: the mismatch units predate DR-0006 and keep the PDK's shipped "
+                             "resistor offsets (their decks must carry no re-centring)")
     parser.add_argument("--population", type=Path,
                         help="with --rx: a mismatch population bundle whose metrics.csv rows are seeds "
                              "of one PVT point and must show a trip-point spread")
@@ -422,9 +432,10 @@ def main(argv: list[str] | None = None) -> int:
         report.append(text)
     try:
         validate_inputs(args.pvt_unit, args.check_unit, args.check_log, args.draws,
-                        args.temp_c, args.resistor_section)
+                        args.temp_c, args.resistor_section, args.uncentred)
     except (OSError, EOFError, KeyError, ValueError) as exc:
         parser.error(str(exc))
+    say(CENTRING_NOTE[args.uncentred])
     names, pvt = recorded_metrics(args.pvt_unit)
     _, check = recorded_metrics(args.check_unit)
     disagreements = compare(pvt, check, names)
