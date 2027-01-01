@@ -65,6 +65,11 @@ draws is 100.2 mV (required > 1 mV). All three single-unit records pass
 their electrical checks. The [parameter check](records/20270101-043304-f10c2dc.parameter-check.txt)
 reports **PASS** and exits 0.
 
+This covers the TX-Z binding point only. The same check and enabled draws
+at the TX-DC and the two TX-EDGE binding points, at their own corners
+(see [`tx-mismatch/README.md`](../tx-mismatch/README.md)), are open under
+[issue #4](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/4).
+
 Replay from `sim/` using the retained units and disabled log.
 
 ```sh
