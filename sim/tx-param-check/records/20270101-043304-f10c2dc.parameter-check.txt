@@ -1,0 +1,43 @@
+resistor centring: re-centred (DR-0006)
+voh_p              pvt      2.992  mismatch-disabled      2.992
+voh_m              pvt      2.992  mismatch-disabled      2.992
+vol_m              pvt   0.090745  mismatch-disabled   0.090745
+vol_p              pvt   0.090745  mismatch-disabled   0.090745
+voh_p_note         pvt     2.9915  mismatch-disabled     2.9915
+voh_m_note         pvt     2.9915  mismatch-disabled     2.9915
+vol_m_note         pvt   0.095402  mismatch-disabled   0.095402
+vol_p_note         pvt   0.095402  mismatch-disabled   0.095402
+z_hi_p             pvt     40.557  mismatch-disabled     40.557
+z_hi_m             pvt     40.557  mismatch-disabled     40.557
+z_lo_p             pvt     38.944  mismatch-disabled     38.944
+z_lo_m             pvt     38.944  mismatch-disabled     38.944
+t_p_jk             pvt     7.2449  mismatch-disabled     7.2449
+t_p_kj             pvt     7.5873  mismatch-disabled     7.5873
+t_p_jk2            pvt     7.3261  mismatch-disabled     7.3261
+t_p_jse0           pvt       7.49  mismatch-disabled       7.49
+t_p_se0j           pvt     7.6042  mismatch-disabled     7.6042
+t_m_jk             pvt     7.4908  mismatch-disabled     7.4908
+t_m_kj             pvt     7.2441  mismatch-disabled     7.2441
+t_m_jk2            pvt     7.4875  mismatch-disabled     7.4875
+t_m_kse0           pvt     7.3974  mismatch-disabled     7.3974
+t_m_se0k           pvt      7.493  mismatch-disabled      7.493
+rf_ratio_p_min     pvt      1.013  mismatch-disabled      1.013
+rf_ratio_p_max     pvt     1.0496  mismatch-disabled     1.0496
+rf_ratio_m_min     pvt     1.0122  mismatch-disabled     1.0122
+rf_ratio_m_max     pvt     1.0344  mismatch-disabled     1.0344
+xc_jk              pvt      1.471  mismatch-disabled      1.471
+xc_kj              pvt     1.5422  mismatch-disabled     1.5422
+xc_jk2             pvt     1.4835  mismatch-disabled     1.4835
+reversal_frac_max  pvt          0  mismatch-disabled          0
+iv_hi_p_excess     pvt  -0.065722  mismatch-disabled  -0.065722
+iv_hi_m_excess     pvt  -0.065722  mismatch-disabled  -0.065722
+iv_lo_p_excess     pvt    -0.1097  mismatch-disabled    -0.1097
+iv_lo_m_excess     pvt    -0.1097  mismatch-disabled    -0.1097
+state_high_min     pvt      2.992  mismatch-disabled      2.992
+state_low_max      pvt   0.090524  mismatch-disabled   0.090524
+rppd reference: 271.3697506 ohm; expected 272.3 ohm (res_typ 260 ohm/sq at 27 C, temperature coefficients to 125 C, plus 7 ohm ends)
+rppd reference source: stdout verified against the unit SHA-256
+Enabled draws: tx-param-check/corners/20270101-043320-f10c2dc/ss_mm_s20001_125c_3.00v and tx-param-check/corners/20270101-043326-f10c2dc/ss_mm_s20002_125c_3.00v
+largest pad-voltage gap between the two seeds: 1.002e-01 V (must exceed 0.001)
+PARAMETER CHECK: PASS
+Exit status: 0

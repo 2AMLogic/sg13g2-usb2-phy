@@ -53,9 +53,16 @@ resolve to:
 `campaign.json` carries these points and their source so a run without
 `--binding-grid` selects the same corners; the earlier selections (SS /
 −40 °C / 3.0 V and FS / 125 °C / 3.0 V from `1c2a9a2`) are stale. The
-final populations, the parameter check and the enabled draws on this
-binding grid wait on #60 (the PDK resistor mismatch centring fix, PR #65);
-the records below predate it and this DUT.
+[re-centred TX-Z parameter check and two enabled draws](../tx-param-check/README.md#tx-z-binding-point-on-dut-86a9716a)
+pass on this DUT at `binding-z`'s SS / 125 °C / 3.0 V point.
+[Issue #4](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/4) owns the
+rest of the binding-point work: the 400-seed runs of all four `binding-*`
+populations, and the parameter check with enabled draws at `binding-dc`,
+`binding-edge-upper` and `binding-edge-lower`, each at that population's
+own corner from the table above.
+[Issue #64](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/64) owns the
+`nominal` rerun (TT / 25 °C / 3.3 V, seeds 10001–10400) and excludes the
+`binding-*` populations.
 
 The gate is the TX-DC / TX-Z / TX-EDGE limit set, unchanged: a trial passes
 only if every limit holds, and the record's summary gives the extrema and

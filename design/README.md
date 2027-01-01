@@ -799,11 +799,14 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
 - A pad-facing receiver input that bounds the gate stress of a pad above
   VDD33: the pad-facing `sg13_hv` gates see the pad voltage itself (see the
   receiver stress section below).
-- Use the `86a9716a` binding grid for the mismatch parameter check, enabled
-  draws and 400-seed populations at the four resolved binding points (the
-  same corners as on `436e59d3`); the populations wait on #60. The
-  one-point PVT-to-disabled replay at SS / 125 °C / 3.0 V passes on the
-  earlier DUT and has not been repeated on this one.
+- Finish the mismatch qualification at the four binding points resolved on
+  the `86a9716a` grid, under #4: the 400-seed `binding-*` populations at all
+  four points, and the parameter check with enabled draws at the remaining
+  three, each at its own corner — TX-DC (FF / −40 °C / 3.6 V) and the two
+  TX-EDGE points (SS / −40 °C / 3.6 V and FF / 125 °C / 3.6 V). The [TX-Z parameter check and two enabled draws](../sim/tx-param-check/README.md#tx-z-binding-point-on-dut-86a9716a)
+  are complete and pass at SS / 125 °C / 3.0 V on this DUT. #64 owns the
+  `nominal` TT / 25 °C / 3.3 V rerun only; it excludes the `binding-*`
+  populations.
 - Extracted-view repetition of the affected measurements once a layout exists.
 - xschem sheets for the receiver subcircuits, and one shared copy of the
   LV-to-HV shifter once the TX and RX slices are integrated (the TX sheets
