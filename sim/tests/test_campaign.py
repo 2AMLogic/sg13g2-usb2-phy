@@ -663,6 +663,25 @@ class ReceiverCampaignTests(unittest.TestCase):
         self.assertEqual(campaign.negative_control("rx-mismatch", offset_mv=220.0), {"vos_mv": "220.0"})
         self.assertEqual(campaign.negative_control("rx-mismatch"), {"vos_mv": "0.0"})
 
+    def test_mismatch_resolves_the_control_once_per_population(self):
+        config = {"populations": [
+            {"label": "a", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 3, "first_seed": 11},
+            {"label": "b", "corner": "tt", "temp_c": 25, "vdd33": 3.3, "count": 2, "first_seed": 21, "mm_en": 0}]}
+        for experiment, options, control in (("tx-mismatch", {"scale": 1.6}, {"rser_scale": "1.6"}),
+                                             ("rx-mismatch", {"offset_mv": 220.0}, {"vos_mv": "220.0"})):
+            with self.subTest(experiment=experiment), TemporaryDirectory() as tmp:
+                path = Path(tmp) / "campaign.json"
+                path.write_text(json.dumps(config))
+                with patch.object(campaign, "run", return_value=0) as run, \
+                        patch.object(campaign, "negative_control", wraps=campaign.negative_control) as lookup:
+                    self.assertEqual(campaign.mismatch(experiment, path, backend="local", no_write=True, **options), 0)
+                self.assertEqual(lookup.call_count, 2)
+                for call, seeds, mm_en in zip(run.call_args_list, ([11, 12, 13], [21, 22]), (1, 0), strict=True):
+                    params = call.kwargs["point_params"]
+                    self.assertEqual([params[p.corner_id] for p in call.kwargs["points"]],
+                                     [{"mc_seed": seed, "mm_en": mm_en, **control} for seed in seeds])
+                    self.assertEqual({k: call.kwargs["extra"][k] for k in control}, control)
+
     def test_rx_binding_allows_an_unanswered_report_only_delay(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
