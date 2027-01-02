@@ -672,9 +672,10 @@ the other pad anywhere in that range:
 The `rx-diff` bench records these stresses per device (`st_*`, `td_*`) and
 grades the pad-coupled maximum `st_pad_max_v` against 3.3 V, the drain-source
 limit quoted in `cornerMOShv.lib` and the gate limit of the process
-specification (§§2.4–2.5, 27 °C). Internal devices see at most `vdd33`, so
-at a 3.6 V rail they are over the 3.3 V limit like every `sg13_hv` device on
-that rail (`st_int_max_v`). Row SUP stays open until the assembled
+specification (§§2.4–2.5, 27 °C). The bench reports the internal and
+sequencing maxima (`st_int_max_v` and `st_seq_max_v`) without grading them.
+Internal stress exceeds 3.3 V at the 3.6 V rail and can also exceed 3.3 V
+at the nominal rail under mismatch. Row SUP stays open until the assembled
 connector path has stress and recovery evidence (DR-0001).
 
 ### Recorded results
@@ -739,11 +740,14 @@ The two mismatch populations and the negative control ran on the fleet
 through the `rx-mismatch` bench
 ([records](../sim/rx-mismatch/README.md#records)).
 
-- **Mismatch, nominal condition.** 400 seeds at TT / 25 °C / 3.3 V / 1.2 V,
-  resistor counts re-centred under DR-0006: 400 of 400 within every RX-DIFF,
-  suspend, current and stress limit
-  ([record](../sim/rx-mismatch/records/20270102-190858-ebbe6b8.md)). The
-  rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
+- **Mismatch, nominal condition.** With resistor counts re-centred under
+  DR-0006, [all 400 seeds](../sim/rx-mismatch/records/20270102-190858-ebbe6b8.md)
+  at TT / 25 °C / 3.3 V / 1.2 V passed every graded check, including
+  RX-DIFF, suspend, current and the 3.3 V pad-coupled stress limit
+  (`st_pad_max_v`). Both ungraded stress measurements exceeded 3.3 V.
+  Stress during rail sequencing reached 3.60 V at every seed, and internal
+  stress peaked at 3.30225 V at seed 10271. Row SUP remains open.
+  The rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
   +18.5 mV, so the worst magnitude needed for either decision is
   **18.5 mV** of the 200 mV allowed. Hysteresis is below 0.6 µV. Suspend
   current is at most 0.19 nA summed, active VDD33 current 73.5–100.3 µA,

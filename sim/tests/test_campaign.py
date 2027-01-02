@@ -70,9 +70,12 @@ RETAINED_VERDICTS = (
     "rx-diff/corners/20261224-140820-35c1768",
     "rx-mismatch/corners/20261224-142716-72c51e3",
     "rx-mismatch/corners/20261224-171643-1e53a21",
+    "rx-mismatch/corners/20270102-190858-ebbe6b8",
+    "rx-mismatch/corners/20270102-192331-ebbe6b8",
     "rx-se/corners/20261226-070932-65b451c",
     "rx-se/corners/20261226-110700-a44f251",
     "tx-line-drive/corners/20261220-073441-55e061f",
+    "tx-mismatch/corners/20270102-193812-ebbe6b8",
     "tx-off/corners/20261220-074211-87e9c04",
     "tx-off/corners/20261228-082543-922a212",
 )
@@ -88,7 +91,7 @@ def point_of(corner_id: str) -> PvtPoint:
 
 def metrics_of(row: dict) -> dict:
     return {name: float(value) for name, value in row.items()
-            if name not in ("corner_id", "status", "verdict") and value}
+            if name not in ("corner_id", "status", "verdict", "deck_sha256") and value}
 
 
 #: A report-only measurement of each shipped bench that is not one of its

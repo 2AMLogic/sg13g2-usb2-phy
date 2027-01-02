@@ -98,13 +98,14 @@ deviation. [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centr
 [20270102-193812-ebbe6b8](records/20270102-193812-ebbe6b8.md) re-takes the
 `nominal` population (TT / 25 °C / 3.3 V, seeds 10001–10400) on the fleet
 with the counts re-centred on the ten resistor instances of DUT `86a9716a`,
-and supersedes `20261220-040517-1c2a9a2` with its reconciliation. It
-accounts for all 400 trials: **400 of 400 seeds pass every TX-DC, TX-Z and
-TX-EDGE limit**, with no limit failure and no simulator error. Rise/fall
-ratios span 0.934 to 1.060 against 0.900 and 1.1111; the four line
-impedances 34.3 to 35.9 Ω against 28 and 44 Ω; no reversal at any seed; the
-Fig. 7-4 envelope excess −0.220 to −0.177, inside the envelope throughout;
-crossover delays 1.49 to 1.84 ns.
+and supersedes `20261220-040517-1c2a9a2` with its reconciliation.
+
+**400 of 400 seeds pass every TX-DC, TX-Z and TX-EDGE limit** with no
+simulator errors. D+/D− crossover voltages span 1.49–1.84 V, within the
+1.3–2.0 V TX-EDGE window. Rise/fall ratios span 0.9335–1.0600 against limits
+of 0.9000–1.1111, with no reversal at any seed. The four line impedances
+span 34.3–35.9 Ω against limits of 28–44 Ω. The Fig. 7-4 envelope excess
+ranges from −0.220 to −0.177, inside the envelope throughout.
 
 This is **not a like-for-like re-run**, and its supersede reason says so.
 The superseded record ran DUT `588f3f32` on the earlier line-drive fixture
