@@ -745,7 +745,7 @@ through the `rx-mismatch` bench
   ([record](../sim/rx-mismatch/records/20270102-190858-ebbe6b8.md)). The
   rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
   +18.5 mV, so the worst magnitude needed for either decision is
-  **18.5 mV** of the 200 mV allowed; hysteresis is below 0.6 mV. Suspend
+  **18.5 mV** of the 200 mV allowed. Hysteresis is below 0.6 µV. Suspend
   current is at most 0.19 nA summed, active VDD33 current 73.5–100.3 µA,
   rise 3.9–4.9 ns and fall 5.3–6.5 ns.
 - **Mismatch, binding condition.** The 400-seed population at SS / −40 °C /
