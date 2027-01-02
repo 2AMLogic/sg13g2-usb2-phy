@@ -73,8 +73,10 @@ takes a fleet launch reservation.
 | Record | Population | Result |
 |---|---|---|
 | [20261224-142715-72c51e3](records/20261224-142715-72c51e3.md) | `parameter-check`, binding point SS / −40 °C / 3.6 V, `mos_ss_mismatch` + `res_typ_mismatch`, `mm_en` 0 | both units `ok`; FAIL on `st_pad_max_v` only (3.6 V rail) |
-| [20261224-142716-72c51e3](records/20261224-142716-72c51e3.md) | `binding`, 400 seeds 20001–20400 at SS / −40 °C / 3.6 V | 400 of 400 completed; **400 of 400 within every RX-DIFF, suspend and current limit**: rising trip point −13.5…+7.5 mV, falling effort 0.5…33.5 mV (mean 15.0 mV), suspend current ≤ 12.7 pA summed, active VDD33 current 66–95 µA. The record reads FAIL because `st_pad_max_v` is 3.60 V at every seed — the 3.6 V-rail stress the binding point carries, independent of mismatch |
-| [20261224-171643-1e53a21](records/20261224-171643-1e53a21.md) | `nominal`, 400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V, `mos_tt_mismatch` + `res_typ_mismatch` | **pass: 400 of 400 completed and within every RX-DIFF, suspend, current and stress limit.** Rising trip point −17.5…+5.5 mV, falling effort −3.5…+18.5 mV, so the worst magnitude needed for either decision is 18.5 mV of the 200 mV allowed; hysteresis below 0.7 mV; `rx_diff` at ±200 mV within 8 × 10⁻⁸ of the rail; suspend current ≤ 0.19 nA summed (4 × 10⁻⁶ of the 50 µA budget); active VDD33 current 73–100 µA, VDD 10.7–11.1 µA; rise 3.9–5.0 ns, fall 5.3–6.6 ns; `st_pad_max_v` 3.30 V |
+| [20261224-142716-72c51e3](records/20261224-142716-72c51e3.md) | `binding`, 400 seeds 20001–20400 at SS / −40 °C / 3.6 V, resistors as shipped | 400 of 400 completed; **400 of 400 within every RX-DIFF, suspend and current limit**: rising trip point −13.5…+7.5 mV, falling effort 0.5…33.5 mV (mean 15.0 mV), suspend current ≤ 12.7 pA summed, active VDD33 current 66–95 µA. The record reads FAIL because `st_pad_max_v` is 3.60 V at every seed — the 3.6 V-rail stress the binding point carries, independent of mismatch. Superseded by 20270102-192331-ebbe6b8 (re-centred resistors) |
+| [20270102-192331-ebbe6b8](records/20270102-192331-ebbe6b8.md) | `binding`, 400 seeds 20001–20400 at SS / −40 °C / 3.6 V / 1.32 V, `mos_ss_mismatch` + `res_typ_mismatch`, resistors re-centred (DR-0006); supersedes 20261224-142716-72c51e3 | 400 of 400 completed; **400 of 400 within every RX-DIFF, suspend and current limit**: rising trip point −13.5…+7.5 mV, falling effort 0.5…33.5 mV (mean 15.0 mV), suspend current ≤ 12.6 pA summed, active VDD33 current 66–96 µA, VDD 10.2–10.6 µA; rise 3.9–5.7 ns, fall 5.9–8.0 ns. The record reads FAIL because `st_pad_max_v` is 3.60 V at every seed (400 limit failures, no other) — the 3.6 V-rail stress the binding point carries, independent of mismatch |
+| [20261224-171643-1e53a21](records/20261224-171643-1e53a21.md) | `nominal`, 400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V, `mos_tt_mismatch` + `res_typ_mismatch`, resistors as shipped | **pass: 400 of 400 completed and within every RX-DIFF, suspend, current and stress limit.** Rising trip point −17.5…+5.5 mV, falling effort −3.5…+18.5 mV, so the worst magnitude needed for either decision is 18.5 mV of the 200 mV allowed; hysteresis below 0.7 mV; `rx_diff` at ±200 mV within 8 × 10⁻⁸ of the rail; suspend current ≤ 0.19 nA summed (4 × 10⁻⁶ of the 50 µA budget); active VDD33 current 73–100 µA, VDD 10.7–11.1 µA; rise 3.9–5.0 ns, fall 5.3–6.6 ns; `st_pad_max_v` 3.30 V. Superseded by 20270102-190858-ebbe6b8 (re-centred resistors) |
+| [20270102-190858-ebbe6b8](records/20270102-190858-ebbe6b8.md) | `nominal`, 400 seeds 10001–10400 at TT / 25 °C / 3.3 V / 1.2 V, `mos_tt_mismatch` + `res_typ_mismatch`, resistors re-centred (DR-0006); supersedes 20261224-171643-1e53a21 | **pass: 400 of 400 completed and within every RX-DIFF, suspend, current and stress limit.** Rising trip point −17.5…+5.5 mV, falling effort −3.5…+18.5 mV, so the worst magnitude needed for either decision is 18.5 mV of the 200 mV allowed; hysteresis below 0.6 mV; `rx_diff` at ±200 mV within 8 × 10⁻⁸ of the rail; suspend current ≤ 0.19 nA summed (3.7 × 10⁻⁶ of the 50 µA budget); active VDD33 current 73.5–100.3 µA, VDD 10.8–11.1 µA; rise 3.9–4.9 ns, fall 5.3–6.5 ns; `st_pad_max_v` 3.30 V |
 | [20261224-174235-1e53a21](records/20261224-174235-1e53a21.md) | `negative-control`, 8 seeds 30001–30008, `vos_mv` 220 | **error** (superseded): every point failed on the absent `tpd_fall_ns` and `tpd_rise_ns`; no limit was evaluated |
 | [20261224-180727-c101b4a](records/20261224-180727-c101b4a.md) | `negative-control`, the same 8 seeds and offset, graded by the corrected gate; supersedes 20261224-174235-1e53a21 | **fail on the RX-DIFF limits**: `trip_hi_mv_max` 209.5–220.5 mV against 200 mV, `v_hi_frac_min`, `ep_08_dp_hi` and `ep_25_dp_hi` about 5 × 10⁻⁸ against 0.7, at 8 of 8 seeds (32 violations; no other limit fails). No delay is derived, and the record's summary says so for both `tpd_*` |
 
@@ -82,11 +84,33 @@ takes a fleet launch reservation.
 
 The PDK's mismatch resistors draw their counts around one standard
 deviation. [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md)
-re-centres them. Of the records above, **all ran the model as shipped** (bias
-resistors one standard deviation high). The populations `-142716` and
-`-171643` need a re-run before they are cited as populations on their
-corner; the negative control `-180727` stands, since the 220 mV offset
-decides it.
+re-centres them. Of the records above, those up to `-180727` **ran the model
+as shipped** (bias resistors one standard deviation high).
+
+[20270102-190858-ebbe6b8](records/20270102-190858-ebbe6b8.md) and
+[20270102-192331-ebbe6b8](records/20270102-192331-ebbe6b8.md) re-take the
+`nominal` and `binding` populations on the fleet with the counts re-centred
+on the receiver's two resistor instances, each on the same DUT
+(`usb2_fs_rx.spice` `f6839f69`), fixture, point and seeds as the record it
+supersedes, `-171643` and `-142716`. Each accounts for 400 of 400 trials with
+no simulator error. The nominal population passes every limit and the
+binding population reads FAIL on `st_pad_max_v` alone (3.60 V at every
+seed), as before. The two resistors are bias devices: every seed's trip
+point is at the same 0.5 mV step as in the superseded record, and the
+currents and delays move by under 0.5 %, so neither verdict changed. The
+negative control `-180727` stands, since the 220 mV offset decides it.
+
+The re-centred parameter check replays against the new binding population
+and passes: it verifies the frozen inputs and each of the 400 enabled decks
+against the disabled unit, and reads the same 21 mV rising and 33 mV falling
+trip-point spread as the superseded record.
+
+```sh
+python3 -m sg13g2.parameter_check --rx \
+    rx-diff/corners/20261224-140820-35c1768/ss_-40c_3.60v \
+    rx-mismatch/corners/20261225-161742-9ef6e94/ss_mm_s1_-40c_3.60v - \
+    --population rx-mismatch/corners/20270102-192331-ebbe6b8
+```
 
 [20261225-161742-9ef6e94](records/20261225-161742-9ef6e94.md) re-takes the
 parameter check with re-centred resistors (one unit, seed 1, this host) and
