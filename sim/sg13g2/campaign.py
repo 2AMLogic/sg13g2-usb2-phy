@@ -343,7 +343,7 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
     by_id = {unit["id"]: unit for unit in units
              if unit["id"] in requested and counts[unit["id"]] == 1}
     results = []
-    for index, point in enumerate(points):
+    for point in points:
         cid = point.corner_id
         unit = by_id.get(cid, {})
         unit_dir = outdir / cid
@@ -398,7 +398,7 @@ def collect(tb, points, units: list[dict], outdir: Path, bundle: Path | None,
                         shutil.copyfileobj(src, dst)
                     wave.unlink()
         results.append(PointResult(
-            point=replace(point, index=index), status=status, measurements=measurements,
+            point=point, status=status, measurements=measurements,
             missing=missing, seconds=float(unit.get("duration_s") or 0.0),
             deck=deck_ref, log=log_ref, message="; ".join([*problems, *notes]),
         ))
