@@ -16,7 +16,9 @@ from harness.report import analyze_results
 from sg13g2 import campaign
 from sg13g2.benches import evaluate, extract_rx_diff
 from sg13g2.extract import MeasurementError
-from sg13g2.rx import COMMON_MODES_V, PAD_DEVICES, RX_DELAY_METRICS, STRESS_STATES, INTERNAL_DEVICES, SUSPEND_CASES
+from sg13g2.rx import (
+    COMMON_MODES_V, INTERNAL_DEVICES, PAD_DEVICES, RX_DELAY_METRICS, STRESS_STATES, SUSPEND_CASES, sensitivity,
+)
 from sg13g2.corners import register_corners
 
 VDD = 1.2
@@ -127,6 +129,19 @@ class SensitivityTests(unittest.TestCase):
         self.assertLess(metrics["hyst_mv_max"], 1.0)
         self.assertEqual((metrics["v_hi_frac_min"], metrics["v_lo_frac_max"]), (1.0, 0.0))
         self.assertEqual(evaluate(CHECKS, metrics), [])
+
+    def test_interpolated_trip_points_and_hysteresis_in_millivolts(self):
+        # Both sweeps cross 0.6 V between the 0 and 1 mV samples. The
+        # crossings are 0.5 µV apart, even though they share a sweep step.
+        n = len(COMMON_MODES_V)
+        dv = [-0.2, 0.0, 0.001, 0.2] * n
+        up = [0.0, 0.1, 0.9, VDD] * n
+        down = [VDD, 0.9004, 0.1004, 0.0] * n
+        vcm = [common for common in COMMON_MODES_V for _ in range(4)]
+        metrics = sensitivity(dv, up, vcm, [VDD] * len(dv), dv[::-1], down)
+        self.assertAlmostEqual(metrics["trip_hi_mv_max"], 0.625)
+        self.assertAlmostEqual(metrics["trip_lo_mv_max"], -0.6245)
+        self.assertAlmostEqual(metrics["hyst_mv_max"], 0.0005)
 
     def test_out_of_limit_offset_fails_trip_point_and_valid_high(self):
         metrics = self.metrics(offset_mv=220.0)

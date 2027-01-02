@@ -574,10 +574,15 @@ same corners as `436e59d3`, with margins 0.00789 (TX-DC), 0.0657 (TX-Z),
 0.0242 (TX-EDGE upper) and 0.0256 (TX-EDGE lower); `sim/tx-mismatch/campaign.json`
 carries them.
 
-The nominal mismatch population of the earlier fixture completed 399 of 400
-seeds with 28 rise/fall matching failures; it predates this design change
-and has not been re-run.
-[Per-seed reconciliation](../sim/tx-mismatch/records/20261220-040517-1c2a9a2-reconciliation.md)
+The nominal mismatch population on this DUT (TT / 25 °C / 3.3 V, seeds
+10001–10400, resistor counts re-centred under DR-0006) passes 400 of 400
+seeds within every TX-DC, TX-Z and TX-EDGE limit
+([record](../sim/tx-mismatch/records/20270102-193812-ebbe6b8.md)). It
+supersedes the earlier fixture's population, which completed 399 of 400 seeds
+with 28 rise/fall matching failures and one simulator error
+([per-seed reconciliation](../sim/tx-mismatch/records/20261220-040517-1c2a9a2-reconciliation.md));
+the DUT and the fixture both changed in between, so the two populations are
+not like-for-like.
 
 The earlier [mismatch parameter check](../sim/tx-param-check/README.md)
 passes the PVT-to-disabled comparison with the reference resistor substrate
@@ -667,9 +672,10 @@ the other pad anywhere in that range:
 The `rx-diff` bench records these stresses per device (`st_*`, `td_*`) and
 grades the pad-coupled maximum `st_pad_max_v` against 3.3 V, the drain-source
 limit quoted in `cornerMOShv.lib` and the gate limit of the process
-specification (§§2.4–2.5, 27 °C). Internal devices see at most `vdd33`, so
-at a 3.6 V rail they are over the 3.3 V limit like every `sg13_hv` device on
-that rail (`st_int_max_v`). Row SUP stays open until the assembled
+specification (§§2.4–2.5, 27 °C). The bench reports the internal and
+sequencing maxima (`st_int_max_v` and `st_seq_max_v`) without grading them.
+Internal stress exceeds 3.3 V at the 3.6 V rail and can also exceed 3.3 V
+at the nominal rail under mismatch. Row SUP stays open until the assembled
 connector path has stress and recovery evidence (DR-0001).
 
 ### Recorded results
@@ -734,19 +740,24 @@ The two mismatch populations and the negative control ran on the fleet
 through the `rx-mismatch` bench
 ([records](../sim/rx-mismatch/README.md#records)).
 
-- **Mismatch, nominal condition.** 400 seeds at TT / 25 °C / 3.3 V / 1.2 V:
-  400 of 400 within every RX-DIFF, suspend, current and stress limit
-  ([record](../sim/rx-mismatch/records/20261224-171643-1e53a21.md)). The
-  rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
+- **Mismatch, nominal condition.** With resistor counts re-centred under
+  DR-0006, [all 400 seeds](../sim/rx-mismatch/records/20270102-190858-ebbe6b8.md)
+  at TT / 25 °C / 3.3 V / 1.2 V passed every graded check, including
+  RX-DIFF, suspend, current and the 3.3 V pad-coupled stress limit
+  (`st_pad_max_v`). Both ungraded stress measurements exceeded 3.3 V.
+  Stress during rail sequencing reached 3.60 V at every seed, and internal
+  stress peaked at 3.30225 V at seed 10271. Row SUP remains open.
+  The rising trip point is −17.5 to +5.5 mV and the falling effort −3.5 to
   +18.5 mV, so the worst magnitude needed for either decision is
-  **18.5 mV** of the 200 mV allowed; hysteresis is below 0.7 mV. Suspend
-  current is at most 0.19 nA summed, active VDD33 current 73–100 µA, rise
-  3.9–5.0 ns and fall 5.3–6.6 ns.
+  **18.5 mV** of the 200 mV allowed. Hysteresis is below 0.6 µV. Suspend
+  current is at most 0.19 nA summed, active VDD33 current 73.5–100.3 µA,
+  rise 3.9–4.9 ns and fall 5.3–6.5 ns.
 - **Mismatch, binding condition.** The 400-seed population at SS / −40 °C /
-  3.6 V / 1.32 V is within every RX-DIFF, suspend and current limit at 400
-  of 400 (worst effort 33.5 mV falling); its record reads FAIL on
-  `st_pad_max_v` alone, the 3.6 V-rail stress that point carries
-  ([record](../sim/rx-mismatch/records/20261224-142716-72c51e3.md)).
+  3.6 V / 1.32 V, resistor counts re-centred under DR-0006, is within every
+  RX-DIFF, suspend and current limit at 400 of 400 (worst effort 33.5 mV
+  falling); its record reads FAIL on `st_pad_max_v` alone, the 3.6 V-rail
+  stress that point carries
+  ([record](../sim/rx-mismatch/records/20270102-192331-ebbe6b8.md)).
 - **Negative control.** An ideal 220 mV offset in series with D− fails the
   gate on the row's own limits: trip point 209.5–220.5 mV against 200 mV,
   and the valid high at +200 mV and at both endpoint highs about
@@ -804,9 +815,9 @@ The opposing rail extremes ran on the fleet too: five MOS sections ×
   four points, and the parameter check with enabled draws at the remaining
   three, each at its own corner — TX-DC (FF / −40 °C / 3.6 V) and the two
   TX-EDGE points (SS / −40 °C / 3.6 V and FF / 125 °C / 3.6 V). The [TX-Z parameter check and two enabled draws](../sim/tx-param-check/README.md#tx-z-binding-point-on-dut-86a9716a)
-  are complete and pass at SS / 125 °C / 3.0 V on this DUT. #64 owns the
-  `nominal` TT / 25 °C / 3.3 V rerun only; it excludes the `binding-*`
-  populations.
+  are complete and pass at SS / 125 °C / 3.0 V on this DUT, and so is the
+  `nominal` TT / 25 °C / 3.3 V population with re-centred resistors (#64);
+  the `binding-*` populations are what remains.
 - Extracted-view repetition of the affected measurements once a layout exists.
 - xschem sheets for the receiver subcircuits, and one shared copy of the
   LV-to-HV shifter once the TX and RX slices are integrated (the TX sheets

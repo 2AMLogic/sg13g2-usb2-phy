@@ -60,9 +60,10 @@ rest of the binding-point work: the 400-seed runs of all four `binding-*`
 populations, and the parameter check with enabled draws at `binding-dc`,
 `binding-edge-upper` and `binding-edge-lower`, each at that population's
 own corner from the table above.
-[Issue #64](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/64) owns the
-`nominal` rerun (TT / 25 °C / 3.3 V, seeds 10001–10400) and excludes the
-`binding-*` populations.
+The `nominal` rerun (TT / 25 °C / 3.3 V, seeds 10001–10400) is recorded as
+[20270102-193812-ebbe6b8](records/20270102-193812-ebbe6b8.md) under
+[Issue #64](https://github.com/2AMLogic/sg13g2-usb2-phy/issues/64), which
+excludes the `binding-*` populations.
 
 The gate is the TX-DC / TX-Z / TX-EDGE limit set, unchanged: a trial passes
 only if every limit holds, and the record's summary gives the extrema and
@@ -93,8 +94,25 @@ The PDK's mismatch resistors draw their counts around one standard
 deviation. [DR-0006](../../spec/decision-records/DR-0006-resistor-mismatch-centring.md) re-centres them on every deck composed from that change on.
 
 **The records here up to 20261220-045328 ran the model as shipped**
-(resistors one standard deviation high in rsh, w and l). The nominal
-population `20261220-040517-1c2a9a2`, with its reconciliation, needs a
-re-run before it is cited as a population on its corner. The negative
-controls `20261220-035148` and `-045328` stand: a 1.6× termination decides
+(resistors one standard deviation high in rsh, w and l).
+[20270102-193812-ebbe6b8](records/20270102-193812-ebbe6b8.md) re-takes the
+`nominal` population (TT / 25 °C / 3.3 V, seeds 10001–10400) on the fleet
+with the counts re-centred on the ten resistor instances of DUT `86a9716a`,
+and supersedes `20261220-040517-1c2a9a2` with its reconciliation.
+
+**400 of 400 seeds pass every TX-DC, TX-Z and TX-EDGE limit** with no
+simulator errors. D+/D− crossover voltages span 1.49–1.84 V, within the
+1.3–2.0 V TX-EDGE window. Rise/fall ratios span 0.9335–1.0600 against limits
+of 0.9000–1.1111, with no reversal at any seed. The four line impedances
+span 34.3–35.9 Ω against limits of 28–44 Ω. The Fig. 7-4 envelope excess
+ranges from −0.220 to −0.177, inside the envelope throughout.
+
+This is **not a like-for-like re-run**, and its supersede reason says so.
+The superseded record ran DUT `588f3f32` on the earlier line-drive fixture
+(`d3aa89d8`); the current fixture is `c357b537` (the per-pad load controls,
+the `vdd_lv_ovr` rail override and the ramp-bias `.nodeset` came later), and
+the design changed several times in between. The difference from that
+record's 371 passes, 28 limit failures and 1 simulator error therefore
+cannot be attributed to the centring alone. The negative controls
+`20261220-035148` and `-045328` stand: a 1.6× termination decides
 their verdict.
