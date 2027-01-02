@@ -34,7 +34,7 @@ as-is). Two ways to extend:
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # Default PVT axes: this block's ratified grid (spec/target-spec.md, "Analog
 # corners"): -40 / 25 / 125 C and the USB 3.0-3.6 V VDD33 window in place of
@@ -243,7 +243,6 @@ class PvtPoint:
     corner: Corner
     temp_c: float
     vdd: float
-    index: int = field(default=0, compare=False)
 
     @property
     def corner_id(self) -> str:
@@ -274,8 +273,6 @@ def build_grid(
 ) -> list[PvtPoint]:
     """Full factorial P x V x T grid, in a stable, reproducible order."""
     return [
-        PvtPoint(corner=corner, temp_c=float(temp), vdd=float(vdd), index=i)
-        for i, (corner, temp, vdd) in enumerate(
-            itertools.product(corners, temperatures, supplies)
-        )
+        PvtPoint(corner=corner, temp_c=float(temp), vdd=float(vdd))
+        for corner, temp, vdd in itertools.product(corners, temperatures, supplies)
     ]
