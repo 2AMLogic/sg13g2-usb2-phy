@@ -882,16 +882,16 @@ def mismatch(
         first = int(population["first_seed"])
         mm_en = int(population.get("mm_en", 1))
         points, params, seeds = [], {}, {}
+        control = negative_control(experiment, scale, offset_mv)
         for k in range(count):
             seed = first + k
             name = f"{mm.name}_s{seed}"
             CORNERS.setdefault(name, Corner(name, mm.sections, f"seed {seed}"))
             point = PvtPoint(CORNERS[name], temp, rail)
             points.append(point)
-            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, **negative_control(experiment, scale, offset_mv)}
+            params[point.corner_id] = {"mc_seed": seed, "mm_en": mm_en, **control}
             seeds[point.corner_id] = seed
         tag = population["label"]
-        control = negative_control(experiment, scale, offset_mv)
         rc |= run(
             experiment, backend=backend, no_write=no_write, points=points, point_params=params, seeds=seeds,
             subset_reason=f"Monte-Carlo population {tag}: {count} seeds at one PVT point, not a PVT grid"
